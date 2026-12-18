@@ -6,7 +6,7 @@
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
-import type { Layout, Widget } from '../src/rendering';
+import type { Layout, Widget, WidgetBox } from '../src/rendering';
 
 /** A black-to-white ramp: bands when thresholded, a smooth wash when dithered. */
 export const gradientWidget: Widget = () => (
@@ -41,6 +41,63 @@ export const gradientLayout: Layout = {
     },
   ],
 };
+
+/**
+ * A value widget: the "one widget's number changes" case the refresh planner
+ * diffs. It is a pure function of its data, so a test swaps `data.value` to
+ * change exactly one small part of the panel.
+ */
+export const valueWidget: Widget = (data) => (
+  <div
+    style={{
+      display: 'flex',
+      width: '100%',
+      height: '100%',
+      justifyContent: 'center',
+      alignItems: 'center',
+      fontSize: 48,
+      fontWeight: 600,
+      color: '#000000',
+    }}
+  >
+    {String(data.value ?? '')}
+  </div>
+);
+
+/** One small value widget on an otherwise white panel. */
+export const valueLayout: Layout = {
+  id: 'value',
+  widgets: [
+    {
+      id: 'value',
+      widget: valueWidget,
+      box: { x: 24, y: 40, w: 112, h: 64 },
+    },
+  ],
+};
+
+/**
+ * A solid block the data can turn black (`block: true`) or leave white, so a
+ * test can make the changed bounding box an exact, chosen rectangle.
+ */
+export const blockWidget: Widget = (data) => (
+  <div
+    style={{
+      display: 'flex',
+      width: '100%',
+      height: '100%',
+      backgroundColor: data.block ? '#000000' : '#ffffff',
+    }}
+  />
+);
+
+/** A layout whose only content, and only possible change, is one block at `box`. */
+export function blockLayout(id: string, box: WidgetBox): Layout {
+  return {
+    id,
+    widgets: [{ id: 'block', widget: blockWidget, box }],
+  };
+}
 
 /** The same hello text, but as a different widget, to prove the diff is readable. */
 export const goodbyeWidget: Widget = () => (

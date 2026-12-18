@@ -14,6 +14,7 @@ export {
   weatherPrecipitationWidget,
   weatherWidget,
 } from './widgets/weather';
+export { WIDGETS, widgetFor } from './widgets';
 export { FONT_FAMILY, loadFonts } from './fonts';
 export type {
   Layout,

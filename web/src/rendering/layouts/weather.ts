@@ -21,12 +21,14 @@ export const weatherLayout: Layout = {
     {
       id: 'weather-conditions',
       widget: weatherWidget,
+      type: 'weather',
       box: { x: 0, y: 0, w: PANEL_WIDTH, h: CONDITIONS_HEIGHT },
       quantise: 'threshold',
     },
     {
       id: 'weather-precipitation',
       widget: weatherPrecipitationWidget,
+      type: 'weather-precipitation',
       box: {
         x: 0,
         y: CONDITIONS_HEIGHT,
