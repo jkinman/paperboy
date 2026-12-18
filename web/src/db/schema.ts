@@ -4,18 +4,25 @@
  * local SQLite file in dev and Turso in production.
  *
  * This ticket needs devices, their hashed tokens and the pending pairing codes
- * the owner claims; later tickets add layouts, rotations, schedules, sources and
- * readings.
+ * the owner claims; #16 adds the layouts a device shows, the rotations that
+ * order them, and the device's position in one. Later tickets add schedules,
+ * sources and readings.
  */
 
 import type { Status } from 'protocol';
 import {
   blob,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+
+import type { StoredWidgetInstance } from '../layouts/types';
+
+/** How a device moves through its rotation (web/SPEC.md → Cycling / pinned). */
+export type DeviceMode = 'cycling' | 'pinned';
 
 /** One physical paperboy unit. Device tokens are stored only as hashes. */
 export const devices = sqliteTable(
@@ -39,6 +46,18 @@ export const devices = sqliteTable(
     lastStatusAt: integer('last_status_at', { mode: 'timestamp_ms' }),
     /** The last `POST /status` body this device sent (protocol/SPEC.md). */
     lastStatus: text('last_status', { mode: 'json' }).$type<Status>(),
+    /** Cycling follows the rotation on a timer; pinned stays put (#16). */
+    mode: text('mode').$type<DeviceMode>().notNull().default('pinned'),
+    /** The device's active rotation; null uses the default (oldest) one. */
+    rotationId: text('rotation_id').references(() => rotations.id, {
+      onDelete: 'set null',
+    }),
+    /** The layout the device is anchored on; null means the rotation's first. */
+    activeLayoutId: text('active_layout_id').references(() => layouts.id, {
+      onDelete: 'set null',
+    }),
+    /** When the current layout's dwell started, for the cycling timer. */
+    dwellStartedAt: integer('dwell_started_at', { mode: 'timestamp_ms' }),
   },
   (table) => [
     uniqueIndex('devices_token_hash_unique').on(table.tokenHash),
@@ -131,6 +150,66 @@ export const frames = sqliteTable('frames', {
 
 /** A cached frame row as read from the database. */
 export type FrameRow = typeof frames.$inferSelect;
+
+/**
+ * A layout: an arrangement of widgets that fills the panel (web/SPEC.md →
+ * Layout). The widget instances are JSON — a rendered layout's widget
+ * *functions* can't be stored — and the store resolves them back through the
+ * widget registry.
+ */
+export const layouts = sqliteTable('layouts', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** The ordered widget instances; see {@link StoredWidgetInstance}. */
+  widgets: text('widgets', { mode: 'json' })
+    .$type<StoredWidgetInstance[]>()
+    .notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A layout row as read from the database. */
+export type LayoutRow = typeof layouts.$inferSelect;
+
+/** A rotation: an ordered list of layouts (web/SPEC.md → Rotation). */
+export const rotations = sqliteTable('rotations', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A rotation row as read from the database. */
+export type RotationRow = typeof rotations.$inferSelect;
+
+/**
+ * One layout's place in a rotation, with its dwell (web/SPEC.md → Rotation).
+ *
+ * A layout can appear in several rotations and a rotation can order the same
+ * layouts differently, so the pairing is its own row. `dwellSeconds` null means
+ * the rotation-wide default (five minutes).
+ */
+export const rotationLayouts = sqliteTable(
+  'rotation_layouts',
+  {
+    rotationId: text('rotation_id')
+      .notNull()
+      .references(() => rotations.id, { onDelete: 'cascade' }),
+    layoutId: text('layout_id')
+      .notNull()
+      .references(() => layouts.id, { onDelete: 'cascade' }),
+    /** 0-based order within the rotation. */
+    position: integer('position').notNull(),
+    /** The layout's dwell override in seconds; null uses the default. */
+    dwellSeconds: integer('dwell_seconds'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.rotationId, table.layoutId] }),
+  ],
+);
+
+/** A rotation-layout row as read from the database. */
+export type RotationLayoutRow = typeof rotationLayouts.$inferSelect;
 
 /**
  * One source's last result (web/SPEC.md → Modules → Source registry).
