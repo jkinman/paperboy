@@ -49,21 +49,21 @@ Two complete units (one bench, one desk). Full details, links and live-price che
 
 **Estimated total: ~$115 plus shipping** (optional external charger extra). No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery pigtail.
 
-### Where to order
+### Where to order (Canada)
 
-Check live prices and stock; links are examples, not endorsements.
+Canadian links — Amazon.ca, DigiKey Canada, Canada Robotix and RobotShop Canada. Check live prices, stock and shipping; links are examples, not endorsements. Seeed Studio ships to Canada in USD; watch for duties/customs.
 
 | Item | Order links |
 |---|---|
-| EE05 board | [Seeed Studio](https://www.seeedstudio.com/XIAO-ePaper-Display-Board-EE05-p-6755.html) · [Amazon listing](https://www.amazon.com/dp/B0GZP18LLC) (third-party seller, compare price) · [OpenELAB](https://openelab.com/products/seeed-studio-xiao-epaper-board-ee05) |
-| 7.5" UC8179 panel | [Seeed Studio](https://www.seeedstudio.com/7-5-Monochrome-ePaper-Display-with-800x480-Pixels-p-5788.html) · [Adafruit #6396](https://www.adafruit.com/product/6396) (bare display, same UC8179 chipset; check FPC adapter) |
-| USB-C data cable | [Anker USB-C to USB-C 2-pack, 1 m](https://www.amazon.com/dp/B088NMR44C) |
-| USB power adapter | [Anker 20W USB-C charger](https://www.amazon.com/dp/B09491172V) |
-| 18650 cells (spares) | [Samsung 35E protected button-top, 18650BatteryStore](https://www.18650batterystore.com/products/samsung-35e-protected) — measure your owned cells first |
-| 18650 holder | [SparkFun wired holder](https://www.sparkfun.com/products/12899) · [SparkFun PTH holder](https://www.sparkfun.com/battery-holder-18650-pth.html) · [BerryBase holder with JST-PH 2.0 lead](https://www.berrybase.de/en/battery-holder-for-1x-18650-with-connection-cable-and-jst-ph-2.0-connector) · [Amazon 2-pack with bare leads](https://www.amazon.com/dp/B092TGQ7PB) |
-| JST-PH 2.0 female pigtail | [Adafruit #261](https://www.adafruit.com/product/261) · [Amazon JST-PH 2.0 connector kit](https://www.amazon.com/dp/B0F9PD2LPW) |
-| Optional 2-bay charger | [XTAR VC2SL](https://www.amazon.com/dp/B09WRDVS34) |
-| PLA/PETG filament | [Creality Hyper PLA black, 1 kg](https://www.amazon.com/dp/B0C4PGN3NY) · [OVERTURE PLA black, 1 kg](https://www.amazon.com/dp/B07PGY2JP1) |
+| EE05 board | [Amazon.ca](https://www.amazon.ca/dp/B0GZP18LLC) · [Seeed Studio](https://www.seeedstudio.com/XIAO-ePaper-Display-Board-EE05-p-6755.html) |
+| 7.5" UC8179 panel | [Amazon.ca XIAO 7.5" ePaper Panel](https://www.amazon.ca/dp/B0FCF1X6Y7) (check it is UC8179) · [DigiKey Canada (Seeed 104990861)](https://www.digikey.ca/en/products/detail/seeed-technology-co-ltd/104990861/22109367) · [Seeed Studio](https://www.seeedstudio.com/7-5-Monochrome-ePaper-Display-with-800x480-Pixels-p-5788.html) |
+| USB-C data cable | [Amazon.ca Anker USB-C to USB-C 100W, 1 m, 2-pack](https://www.amazon.ca/dp/B09LCD851Z) (480 Mbps data) |
+| USB power adapter | [Amazon.ca Anker 20W USB-C charger](https://www.amazon.ca/dp/B09491172V) |
+| 18650 cells (spares) | Already owned — [Amazon.ca search: protected 18650 button-top](https://www.amazon.ca/s?k=protected+18650+button+top+battery); measure your owned cells first |
+| 18650 holder | [Amazon.ca 2-pack with bare leads](https://www.amazon.ca/dp/B092TGQ7PB) · [Canada Robotix 1x holder](https://canadarobotix.com/products/2913) · [RobotShop Canada SparkFun PTH holder](https://ca.robotshop.com/products/sparkfun-battery-holder-18650-pth) · [RobotShop Canada 1x holder with wire leads](https://ca.robotshop.com/products/18650-battery-cell-holder) |
+| JST-PH 2.0 female pigtail | [DigiKey Canada Adafruit #261](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/261/5353586) · [Amazon.ca JST-PH 2.0 connector kit](https://www.amazon.ca/dp/B0F9PD2LPW) (includes female sockets) |
+| Optional 2-bay charger | [Amazon.ca XTAR VC2SL](https://www.amazon.ca/dp/B09WRDVS34) · [Canada Robotix Nitecore D2](https://www.canadarobotix.com/products/3049) |
+| PLA/PETG filament | [Amazon.ca OVERTURE PLA black, 1 kg](https://www.amazon.ca/dp/B07PGY2JP1) |
 
 ## Decisions so far
 - Battery powered: single 18650 charged over USB-C by the EE05, desk size (~7.5", 800×480) ([ADR 0008](docs/adr/0008-battery-power.md)). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
