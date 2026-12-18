@@ -9,8 +9,15 @@
  *
  * Cycling is a pure function of the rotation, the anchor layout and the dwell
  * anchor: after `dwell` seconds the position advances one layout, per layout
- * override, wrapping at the end. Nothing is written on a poll; only a mode or
- * layout change writes, so polls never drift the timer.
+ * override, wrapping at the end. A poll only writes when a schedule has just
+ * switched rotations (see {@link resolveDeviceLayout}); within a window it is
+ * pure, so polls never drift the timer.
+ *
+ * Schedules and quiet hours (#22) sit on top: `resolve` reads the owner's
+ * timezone and the weekly rules, so the rotation a device shows follows the
+ * time of day, and quiet hours overlay the night layout without touching the
+ * device's stored rotation, layout or mode — which is what lets the previous
+ * state resume when they end.
  */
 
 import { eq } from 'drizzle-orm';
@@ -25,6 +32,8 @@ import {
   type RotationEntry,
 } from '../layouts';
 import { helloLayout, type Layout } from '../rendering';
+import { activeQuietHours, activeSchedule } from '../schedule';
+import { readSettings } from '../settings/settings';
 import { findDeviceById } from './devices';
 
 /** A device row as the state machine reads it. */
@@ -44,16 +53,54 @@ export interface ResolvedDeviceLayout {
 /** Every device mode, for the dashboard's toggle (ticket #17). */
 export const DEVICE_MODES: readonly DeviceMode[] = ['cycling', 'pinned'];
 
+/** Options for {@link resolveDeviceLayout}. */
+export interface ResolveLayoutOptions {
+  /**
+   * Skip the quiet-hours overlay and resolve the device's rotation layout, as
+   * pinning needs (it freezes what the rotation shows, not the night layout).
+   */
+  readonly ignoreQuietHours?: boolean;
+}
+
 /**
- * The layout a device should draw at `now`: the first layout of its rotation
- * (pinned, for a new device), or its position in the rotation's timed cycle.
+ * The layout a device should draw at `now`: the night layout while quiet hours
+ * are open, otherwise the first layout of the schedule-selected rotation (pinned,
+ * for a new device) or its position in the rotation's timed cycle.
+ *
+ * A schedule that switches rotations starts the device on the new rotation's
+ * first layout and restarts its dwell. This is the one write a poll makes: the
+ * device's anchor belongs to the rotation it was on, so when it is not in the
+ * scheduled one the reset is stored once and later polls stay pure.
  */
 export async function resolveDeviceLayout(
   db: Db,
   device: DeviceRecord,
   now: Date,
+  options: ResolveLayoutOptions = {},
 ): Promise<ResolvedDeviceLayout> {
-  const rotationId = device.rotationId ?? (await defaultRotationId(db));
+  const settings = await readSettings(db);
+  const timeZone = settings.timezone;
+
+  // Quiet hours overlay the night layout and do not touch stored state, so the
+  // device's rotation, layout and mode are all still there when they end.
+  if (options.ignoreQuietHours !== true) {
+    const quiet = await activeQuietHours(db, now, timeZone);
+    if (quiet !== null) {
+      const night = await getLayout(db, quiet.rule.layoutId);
+      if (night !== null) {
+        return {
+          layout: toRenderLayout(night),
+          layoutId: night.id,
+          mode: device.mode,
+          rotationId: device.rotationId,
+        };
+      }
+    }
+  }
+
+  const schedule = await activeSchedule(db, now, timeZone);
+  const rotationId =
+    schedule?.rotationId ?? device.rotationId ?? (await defaultRotationId(db));
   if (rotationId === null) {
     return fallback(device, null);
   }
@@ -63,7 +110,24 @@ export async function resolveDeviceLayout(
     return fallback(device, rotationId);
   }
 
-  const entry = entries[resolveIndex(device, entries, now)];
+  // A schedule switch starts on the new rotation's first layout. The device's
+  // anchor belongs to the rotation it was on, so when it is not in this one,
+  // reset to the first layout and restart its dwell (stored, so cycling
+  // advances from the switch and later polls stay pure).
+  let anchored = device;
+  if (
+    schedule !== null &&
+    !entries.some((entry) => entry.layoutId === device.activeLayoutId)
+  ) {
+    const first = entries[0]!;
+    anchored = { ...device, activeLayoutId: first.layoutId, dwellStartedAt: now };
+    await db
+      .update(devices)
+      .set({ activeLayoutId: first.layoutId, dwellStartedAt: now })
+      .where(eq(devices.id, device.id));
+  }
+
+  const entry = entries[resolveIndex(anchored, entries, now)];
   const stored = await getLayout(db, entry.layoutId);
   if (stored === null) {
     return fallback(device, rotationId);
@@ -91,7 +155,11 @@ export async function setDeviceMode(
     if (device === null) {
       return;
     }
-    const shown = await resolveDeviceLayout(db, device, now);
+    // Freeze the rotation's current layout, not the quiet-hours night layout:
+    // quiet hours overlay without changing what the device is anchored on.
+    const shown = await resolveDeviceLayout(db, device, now, {
+      ignoreQuietHours: true,
+    });
     await db
       .update(devices)
       .set({ mode, activeLayoutId: shown.layoutId, dwellStartedAt: now })
