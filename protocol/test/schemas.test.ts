@@ -60,10 +60,11 @@ describe('pair', () => {
 describe('status', () => {
   const report = {
     fw: '0.1.0',
-    uptimeS: 3600,
+    awakeMs: 2_400,
+    wakes: 17,
+    resetReason: 'ESP_RST_DEEPSLEEP',
     rssi: -62,
     heapFree: 120_000,
-    psramFree: 2_000_000,
     refreshCounts: { full: 3, fast: 5, partial: 40 },
   };
 
@@ -89,8 +90,23 @@ describe('status', () => {
     expect(result.success).toBe(false);
   });
 
-  it('rejects a report missing psramFree', () => {
-    const { psramFree: _psramFree, ...incomplete } = report;
+  it('accepts optional batteryMv and log lines', () => {
+    const result = statusSchema.safeParse({
+      ...report,
+      batteryMv: 3_720,
+      log: ['wifi up 812ms', 'frame 304'],
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a report missing awakeMs', () => {
+    const { awakeMs: _awakeMs, ...incomplete } = report;
+    expect(statusSchema.safeParse(incomplete).success).toBe(false);
+  });
+
+  it('rejects a report missing resetReason', () => {
+    const { resetReason: _resetReason, ...incomplete } = report;
     expect(statusSchema.safeParse(incomplete).success).toBe(false);
   });
 });
