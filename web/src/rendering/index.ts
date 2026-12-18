@@ -7,7 +7,13 @@
 
 export { render } from './render';
 export { helloLayout } from './layouts/hello';
+export { weatherLayout } from './layouts/weather';
 export { helloWidget } from './widgets/hello';
+export {
+  weatherFrom,
+  weatherPrecipitationWidget,
+  weatherWidget,
+} from './widgets/weather';
 export { FONT_FAMILY, loadFonts } from './fonts';
 export type {
   Layout,
