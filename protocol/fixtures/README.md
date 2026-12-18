@@ -19,8 +19,8 @@ which writes the fixtures through the same seam the drift test reads them from.
 | File | What it is |
 |---|---|
 | `frame-full.gray2` + `frame-full.json` | the `gray2` `full` frame `GET /api/v1/frame` serves, and its `X-Paperboy-*` headers |
-| `frame-fast.bw1` + `frame-fast.json` | the full-screen `bw1` `fast` body the renderer produces, and its headers |
-| `frame-partial-64x32.json` | **stub**: the `partial` window body waits on #11 (refresh planner) |
+| `frame-fast.bw1` + `frame-fast.json` | the full-screen `bw1` `fast` frame `GET /api/v1/frame` serves after a large change, and its headers |
+| `frame-partial-64x32.bw1` + `frame-partial-64x32.json` | the `bw1` `partial` frame `GET /api/v1/frame` serves after a small change: a 64x32 window and its `X-Paperboy-Window` header |
 | `pair-request.json` | a device's `POST /api/v1/devices/pair` request |
 | `pair-pending.json` | the `202 {pairingCode, expiresS}` response |
 | `pair-paired.json` | the `200 {deviceId, token}` response |
