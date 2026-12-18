@@ -94,6 +94,10 @@ The device debounces presses and waits for the button response before accepting 
 - If the server is unreachable, the device keeps the last frame and retries with backoff (60 s, then 2 m and 5 m, up to 5 m).
 - After 3 consecutive failures, it draws a small **offline badge** with a partial refresh. A `next` or `mode` press does nothing; Key3 still works.
 
-## Fixtures (to create)
+## Fixtures
+Committed under [`fixtures/`](fixtures/) and generated from the real server; see
+[`fixtures/README.md`](fixtures/README.md). Regenerate them with
+`pnpm generate-fixtures`; a test fails when the server and the fixtures drift.
 - `fixtures/frame-full.gray2` and `frame-fast.bw1`, plus `frame-partial-64x32.bw1` with its headers in `.json`
 - `fixtures/pair-*.json`, `status.json`, `button-*.json`
+- `frame-partial-64x32` and the `button-*` fixtures are stubbed with a TODO until #11 and #17 exist.
