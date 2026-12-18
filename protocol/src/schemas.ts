@@ -53,12 +53,20 @@ export type RefreshCounts = z.infer<typeof refreshCountsSchema>;
 /** `POST /api/v1/status` request body. */
 export const statusSchema = z.object({
   fw: z.string().min(1),
-  uptimeS: z.number().int().nonnegative(),
+  /** How long this wake took, from wake to sleep, in milliseconds. */
+  awakeMs: z.number().int().nonnegative(),
+  /** Wakes since the last power-on. */
+  wakes: z.number().int().nonnegative(),
+  /** From `esp_reset_reason` (catches crashes and brownouts). */
+  resetReason: z.string().min(1),
   rssi: z.number().int(),
   heapFree: z.number().int().nonnegative(),
-  psramFree: z.number().int().nonnegative(),
   refreshCounts: refreshCountsSchema,
+  /** Battery voltage in millivolts. */
+  batteryMv: z.number().int().nonnegative().optional(),
   lastError: z.string().optional(),
+  /** Recent device log lines, cleared once reported. */
+  log: z.array(z.string()).optional(),
 });
 export type Status = z.infer<typeof statusSchema>;
 
