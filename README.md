@@ -41,6 +41,10 @@ pnpm test      # Vitest across protocol, web and reporter
 pnpm typecheck # tsc --noEmit
 ```
 
+The frame renderer in [`web/src/rendering/`](web/src/rendering/) is pinned by
+**golden frames** (a PNG plus the packed `gray2`/`bw1` bytes). A mismatch fails
+with a byte-level diff; regenerate them deliberately with `pnpm update-goldens`.
+
 The [`protocol/`](protocol/) package is the device↔server contract: zod schemas
 for every request and response body, the `X-Paperboy-*` header names, and the
 `gray2`/`bw1` frame codecs. Both the server and the emulator import it by name

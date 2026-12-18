@@ -1,10 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "moduleDetection": "force",
+    "jsx": "react-jsx",
     "types": ["node"],
     "strict": true,
     "noImplicitOverride": true,
@@ -22,6 +23,7 @@
   "include": [
     "protocol/src",
     "protocol/test",
+    "web/src",
     "web/test",
     "reporter/test",
     "vitest.config.ts"
