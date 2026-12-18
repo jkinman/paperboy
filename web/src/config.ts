@@ -19,6 +19,8 @@ export interface AppConfig {
   readonly databaseUrl: string;
   /** The Turso auth token, when the URL is remote. */
   readonly databaseAuthToken?: string;
+  /** The Vercel cron secret the source cron route must be called with. */
+  readonly cronSecret?: string;
   /** The firmware release the owner has registered, or null when there is none. */
   readonly firmwareRelease: FirmwareRelease | null;
 }
@@ -29,6 +31,7 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseUrl:
       env.TURSO_DATABASE_URL ?? env.PAPERBOY_DATABASE_URL ?? DEFAULT_DATABASE_URL,
     databaseAuthToken: env.TURSO_AUTH_TOKEN,
+    cronSecret: env.CRON_SECRET,
     firmwareRelease: firmwareReleaseFromEnv(env),
   };
 }

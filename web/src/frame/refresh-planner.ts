@@ -12,9 +12,10 @@
  * - `fast` (`bw1`, whole screen): a change too large to be worth a window.
  *
  * It also reports `none` when the input changed but the rendered pixels did not
- * (a source update that rounds to the same picture), so the device can keep the
- * frame it already shows. The diff is on the 4-gray pixels, and the changed box
- * is aligned so every window row maps onto whole bytes.
+ * (a source update that rounds to the same picture), so the frame service can
+ * re-send what the device already shows rather than a needless refresh. The diff
+ * is on the 4-gray pixels, and the changed box is aligned so every window row
+ * maps onto whole bytes.
  */
 
 import {

@@ -13,8 +13,8 @@
  * against the device's last frame to pick `full`, `fast` or `partial`. The last
  * rendered 4-gray body, the layout id and the last full time are kept with the
  * frame so the next diff has something to compare against. When the inputs
- * change but the pixels do not, the poll is answered `304`: the panel is
- * already right, and the new inputs are remembered so the next poll is free.
+ * change but the pixels do not, the frame the device is showing is re-sent under
+ * the new `ETag`, so its validator advances without a needless refresh.
  *
  * Rendering is the only thing that writes `renderedAt`, so it is observable
  * that a `304` of unchanged inputs did no work; the clock is injected, so it
@@ -85,16 +85,6 @@ export interface Frame {
   readonly gray2: Uint8Array | null;
 }
 
-/** The outcome of a poll: the frame, and whether the panel already shows it. */
-export interface PlannedFrame {
-  readonly frame: Frame;
-  /**
-   * True when the inputs changed but the pixels did not: the panel is already
-   * correct, so the poll is a bare `304` and no body is sent.
-   */
-  readonly unchanged: boolean;
-}
-
 /** Options for {@link frameFor}. */
 export interface FrameForOptions {
   /**
@@ -131,7 +121,7 @@ export async function frameFor(
   inputs: FrameInputs,
   now: Date,
   options: FrameForOptions = {},
-): Promise<PlannedFrame> {
+): Promise<Frame> {
   const forceFull = options.forceFull === true;
   const etag = frameEtag(inputs);
   const previous = await lastFrame(db, deviceId);
@@ -139,7 +129,7 @@ export async function frameFor(
   // Same inputs, no work: the caller decides 200 from cache or 304. A forced
   // full skips this, because the device wants a gray frame the cache may not be.
   if (!forceFull && previous !== null && previous.etag === etag) {
-    return { frame: previous, unchanged: false };
+    return previous;
   }
 
   const rendered = await render(inputs.layout, inputs.data);
@@ -155,9 +145,9 @@ export async function frameFor(
         });
 
   if (plan.kind === 'none') {
-    // The inputs changed but the pixels did not: keep the frame the device is
-    // showing, remember the new inputs so the next poll is free, and tell the
-    // caller nothing was drawn.
+    // The inputs changed but the pixels did not: the panel is already right.
+    // Re-send the frame the device is showing under the new ETag, so its
+    // validator advances without a needless refresh.
     if (previous === null) {
       throw new Error('the refresh planner chose `none` with no previous frame');
     }
@@ -169,12 +159,12 @@ export async function frameFor(
       gray2: rendered.gray2,
     };
     await storeFrame(db, deviceId, frame, now);
-    return { frame, unchanged: true };
+    return frame;
   }
 
   const frame = buildFrame(plan, etag, rendered, inputs, previous, now);
   await storeFrame(db, deviceId, frame, now);
-  return { frame, unchanged: false };
+  return frame;
 }
 
 /** The last frame stored for a device, or null before its first render. */

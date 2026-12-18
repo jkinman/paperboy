@@ -131,3 +131,50 @@ export const frames = sqliteTable('frames', {
 
 /** A cached frame row as read from the database. */
 export type FrameRow = typeof frames.$inferSelect;
+
+/**
+ * One source's last result (web/SPEC.md → Modules → Source registry).
+ *
+ * A source keeps its **last good value** with the time it was fetched and its
+ * **last error** with the time it happened, so a failing feed shows stale data
+ * instead of a blank widget. `value` is the JSON-encoded fetched value (or the
+ * last pushed value); a failure never overwrites it, and a success clears the
+ * error.
+ */
+export const sourceStates = sqliteTable('source_states', {
+  /** The source id from the registry (protocol/SPEC.md has none; sources are internal). */
+  sourceId: text('source_id').primaryKey(),
+  /** The last good value, JSON-encoded; null until the first success or push. */
+  value: text('value'),
+  /** When the last good value arrived. */
+  fetchedAt: integer('fetched_at', { mode: 'timestamp_ms' }),
+  /** The last error message; null after a success. */
+  error: text('error'),
+  /** When the last error was recorded. */
+  errorAt: integer('error_at', { mode: 'timestamp_ms' }),
+});
+
+/** A source-state row as read from the database. */
+export type SourceStateRow = typeof sourceStates.$inferSelect;
+
+/**
+ * The app's settings (web/SPEC.md → Dashboard screens → Settings): timezone,
+ * units, weather location and weekly budgets, held as one row and read by
+ * sources and widgets (through the frame's inputs).
+ */
+export const settings = sqliteTable('settings', {
+  /** The single settings row; always `app`. */
+  id: text('id').primaryKey(),
+  /** An IANA timezone, e.g. `Europe/London`. */
+  timezone: text('timezone').notNull(),
+  /** `metric` or `imperial`. */
+  units: text('units').notNull(),
+  /** JSON `{ name, latitude, longitude }`, or null when unset. */
+  weatherLocation: text('weather_location'),
+  /** JSON `{ [providerId]: weeklyBudget }`; empty for none. */
+  budgets: text('budgets').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A settings row as read from the database. */
+export type SettingsRow = typeof settings.$inferSelect;

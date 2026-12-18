@@ -80,7 +80,7 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     expect(next.body).toHaveLength((next.window!.w * next.window!.h) / 8);
   });
 
-  it('answers an input change with identical pixels as a 304', async () => {
+  it('keeps the shown frame, under a new ETag, when the pixels do not change', async () => {
     const api = await harness({
       frameInputs: createFakeFrameInputs({
         layout: valueLayout,
@@ -91,13 +91,13 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     const first = await api.device().getFrame();
 
     // A change the widget does not draw: the inputs hash moves, the pixels do
-    // not, so the device keeps its frame and gets the new ETag.
+    // not, so the device gets the frame it already shows under the new ETag.
     api.frameInputs.set({ data: { value: '1', unseen: 42 } });
     const idle = await api.device().getFrame({ ifNoneMatch: first.etag! });
 
-    expect(idle.status).toBe(304);
-    expect(idle.body).toHaveLength(0);
+    expect(idle.status).toBe(200);
     expect(idle.etag).not.toBe(first.etag);
+    expect(idle.body).toEqual(first.body);
   });
 
   it('sends a large change as a fast, whole-screen bw1 frame', async () => {

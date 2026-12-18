@@ -62,14 +62,11 @@ export async function handleFrame(
   const forceFull = new URL(request.url).searchParams.get('full') === '1';
 
   const inputs = await deps.frameInputs(device, now);
-  const { frame, unchanged } = await frameFor(deps.db, device.id, inputs, now, {
-    forceFull,
-  });
+  const frame = await frameFor(deps.db, device.id, inputs, now, { forceFull });
 
   if (
-    unchanged ||
-    (!forceFull &&
-      ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag))
+    !forceFull &&
+    ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)
   ) {
     // Nothing changed: no body, no rendering, and the device keeps its frame.
     return notModified(frame.etag, update);
