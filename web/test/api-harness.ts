@@ -57,6 +57,13 @@ import {
   storedFrameInputs,
   withFrameInputOverrides,
 } from '../src/frame/inputs';
+import {
+  readGauges,
+  readReadings,
+  recordReadings,
+  type Gauge,
+  type Reading,
+} from '../src/gauges';
 import { readSettings, writeSettings, type Settings } from '../src/settings/settings';
 import {
   createSourceRegistry,
@@ -163,6 +170,19 @@ export interface SettingsClient {
   saveForm(form: FormData): Promise<SettingsFormState>;
 }
 
+/**
+ * The gauge model's read/write, as a provider's source and the gauge widget use
+ * them (web/SPEC.md → Modules → Usage/gauge model; ticket #23).
+ */
+export interface GaugesClient {
+  /** Records readings the way a source would: coalescing and pruning apply. */
+  record(readings: readonly Reading[], now?: Date): Promise<void>;
+  /** The gauges the readings describe, using the stored settings and clock. */
+  read(): Promise<Gauge[]>;
+  /** A gauge's stored readings, oldest first, for storage assertions. */
+  readings(gaugeId?: string): Promise<Reading[]>;
+}
+
 /** A cron run's outcome: the status, and the body when it was accepted. */
 export interface CronRun {
   readonly status: number;
@@ -193,6 +213,8 @@ export interface ApiHarness {
   sourceStatuses(): Promise<SourceStatus[]>;
   /** The Settings page's read/write, as the page and its form use them. */
   readonly settings: SettingsClient;
+  /** The gauge model's read/write, as a source and the widget use them. */
+  readonly gauges: GaugesClient;
   /** The owner's dashboard actions, not yet behind a route of their own. */
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
@@ -341,6 +363,17 @@ export async function createApiHarness(
       },
       saveForm(form) {
         return applySettingsForm(db, form, clock.now());
+      },
+    },
+    gauges: {
+      record(readings, now) {
+        return recordReadings(db, readings, now ?? clock.now());
+      },
+      async read() {
+        return readGauges(db, await readSettings(db), clock.now());
+      },
+      readings(gaugeId) {
+        return readReadings(db, gaugeId === undefined ? {} : { gaugeId });
       },
     },
     dashboard: {

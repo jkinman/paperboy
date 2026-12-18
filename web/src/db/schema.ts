@@ -12,6 +12,7 @@ import type { Status } from 'protocol';
 import {
   blob,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -137,6 +138,31 @@ export const sourceStates = sqliteTable('source_states', {
 
 /** A source-state row as read from the database. */
 export type SourceStateRow = typeof sourceStates.$inferSelect;
+
+/**
+ * One stored gauge reading (web/SPEC.md → Modules → Usage/gauge model).
+ *
+ * A provider's source emits **readings**; the model stores at most one per gauge
+ * per five minutes (readings closer than that coalesce into the cluster's first
+ * row) and prunes anything older than ninety days. `reading` is the JSON-encoded
+ * `Reading` (its `at` matches the row's `at`), so the model's shapes can evolve
+ * without a migration.
+ */
+export const gaugeReadings = sqliteTable(
+  'gauge_readings',
+  {
+    /** The gauge the reading is for, e.g. `anthropic.week` (`provider.window`). */
+    gaugeId: text('gauge_id').notNull(),
+    /** When the reading was taken (the newest reading in its five-minute cluster). */
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+    /** The JSON-encoded reading value. */
+    reading: text('reading').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.gaugeId, table.at] })],
+);
+
+/** A gauge-reading row as read from the database. */
+export type GaugeReadingRow = typeof gaugeReadings.$inferSelect;
 
 /**
  * The app's settings (web/SPEC.md → Dashboard screens → Settings): timezone,
