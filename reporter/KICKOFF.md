@@ -1,6 +1,6 @@
 # reporter: kickoff
 
-**Status:** not started · **Kickoff order:** 6 of 7 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** not started · **Kickoff order:** 6 of 8 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 A helper on your computers that pushes local Claude Code and Codex plan limits to the server.

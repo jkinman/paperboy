@@ -1,6 +1,6 @@
 # dashboard: kickoff
 
-**Status:** not started · **Kickoff order:** 5 of 7 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** not started · **Kickoff order:** 5 of 8 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 The web CMS: devices, the layout editor with a live frame preview, data sources, schedules and reporters.

@@ -23,7 +23,11 @@ Status: draft, 2026-12-18. TypeScript on Node.js LTS ([ADR 0002](../docs/adr/000
 - **Source:** a data fetcher with an interval and a schema, e.g. `calendar.ics`, `anthropic.usage`, `openai.usage`, `openrouter.credits`, `claude-code.limits`, `weather`. Each source stores its last good value, a timestamp and its last error.
 - **Widget:** a render function `(data, size, theme) → HTML`. Widgets read source data and never fetch themselves.
 - **Layout:** a grid of widget instances, each with a position, a size and settings.
-- **Schedule:** rules choosing a layout per device by time or day, e.g. a "night" layout.
+- **Rotation:** an ordered list of layouts for a device. Each layout has a dwell time (5 minutes by default, overridable).
+- **Cycling / pinned:** per-device state, stored on the server. Cycling advances on the dwell timer; pinned holds. New devices start pinned.
+- **Schedule:** rules choosing the active rotation by time or day. A switch starts on the first layout and keeps cycling or pinned as it was.
+- **Quiet hours:** a night layout, plus a long `X-Paperboy-Next`; the previous state resumes after.
+- **Badge:** a small ↻ or 📌 drawn in a corner of every frame, which can be turned off per device.
 - **Frame:** rendered output plus its ETag, kept per device. The server compares it with the device's last frame to choose the refresh mode and the partial window.
 
 ## Pipeline
@@ -40,6 +44,9 @@ Status: draft, 2026-12-18. TypeScript on Node.js LTS ([ADR 0002](../docs/adr/000
 | Claude Code plan limits | **Pushed by the reporter** (see [`../reporter/SPEC.md`](../reporter/SPEC.md)) | Comes from the Claude Code status-line JSON (`rate_limits.five_hour`, `seven_day`) |
 | Codex / ChatGPT plan limits | Pushed by the reporter | From the local `codex app-server` `account/rateLimits/read` |
 | Weather | Open-Meteo (no key) | |
+
+## Device API
+Implements [`../protocol/SPEC.md`](../protocol/SPEC.md) v1: pairing, `GET /frame`, `POST /button` (`next` / `mode`, answered with the new frame), status, firmware.
 
 ## Ingest API (for the reporter)
 `POST /api/v1/ingest/:source`, authenticated with a per-reporter token. Several machines can report, and the server adds their numbers together.

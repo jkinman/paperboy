@@ -1,6 +1,6 @@
 # firmware: kickoff
 
-**Status:** not started · **Kickoff order:** 4 of 7 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** not started · **Kickoff order:** 4 of 8 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 The C++ code on the ESP32-S3: Wi‑Fi, provisioning, fetching frames, the panel driver, the refresh policy and OTA.

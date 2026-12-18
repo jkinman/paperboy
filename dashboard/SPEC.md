@@ -11,10 +11,11 @@ Status: draft, 2026-12-18. A web CMS for paperboy, served by the server.
 
 | Screen | What it does |
 |---|---|
-| **Devices** | Each device's status (online or last seen, Wi‑Fi signal, firmware), a thumbnail of the current frame, the assigned layout or schedule, buttons to force a full refresh or rename, and pairing by code |
+| **Devices** | Each device's status (online or last seen, Wi‑Fi signal, firmware), a thumbnail of the current frame, the active rotation and current layout, a cycling/pinned toggle, a badge on/off setting, buttons to force a full refresh or rename, and pairing by code |
 | **Layout editor** | An 800×480 canvas on a grid. Add, move and resize widgets and edit their settings. **Live preview** shows the actual dithered frame from the server at 1:1 and 2× |
 | **Widgets / Sources** | Connect data sources (API keys, ICS URLs), see the last fetch, the last error and a sample of the data |
-| **Schedules** | Rules like "weekdays 08–18 → Work layout; nights → Clock only" |
+| **Rotations** | Ordered lists of layouts, with a dwell time per layout (5 minutes by default) |
+| **Schedules** | Rules like "weekdays 08–18 → Work rotation; evenings → Home rotation", plus **quiet hours** with a night layout |
 | **Reporters** | Create or revoke tokens for laptops running the reporter; see the last push per machine |
 | **Settings** | Admin password, timezone, units, backups |
 

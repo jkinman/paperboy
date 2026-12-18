@@ -1,6 +1,6 @@
 # tools: kickoff
 
-**Status:** not started · **Kickoff order:** 7 of 7 · **Spec:** _(no spec yet; write one in the kickoff)_
+**Status:** not started · **Kickoff order:** 7 of 8 · **Spec:** _(no spec yet; write one in the kickoff)_
 
 ## Purpose
 Developer helpers: a frame previewer, a dithering lab, flashing scripts and a fake device.

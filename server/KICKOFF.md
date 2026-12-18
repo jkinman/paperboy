@@ -1,6 +1,6 @@
 # server: kickoff
 
-**Status:** not started · **Kickoff order:** 3 of 7 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** not started · **Kickoff order:** 3 of 8 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 Fetch data, render each layout to a panel-ready frame, and serve frames, the dashboard API and the reporter ingest API.

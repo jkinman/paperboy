@@ -1,52 +1,86 @@
-# Device ↔ server protocol spec (preliminary)
+# Device ↔ server protocol spec (v1)
 
-Status: draft, 2026-12-18. Firmware (C++) and server (TypeScript) both build against this document and the fixtures in `fixtures/`.
+Status: **v1 agreed** in the protocol kickoff, 2026-12-18 (see [KICKOFF.md](KICKOFF.md)). Firmware (C++) and server (TypeScript) both build against this document and the fixtures in [`fixtures/`](fixtures/). Terms are as defined in [`../GLOSSARY.md`](../GLOSSARY.md).
 
 ## Principles
-- **The device knows nothing about content.** It gets a bitmap and a refresh hint, and nothing else.
-- **LAN-first:** plain HTTP on the home network in v1. Each request carries a device token.
-- **Cheap when idle:** polling with `ETag`, so an unchanged frame costs one `304` response.
+- **The device knows nothing about content.** It shows the frames the server sends and follows the refresh hint. It draws only its own system screens: Wi‑Fi setup, the pairing code, and the offline badge. No clock.
+- **LAN-only, plain HTTP plus a per-device token** ([ADR 0005](../docs/adr/0005-plain-http-on-lan.md)).
+- **Polling, not push.** Freshness target: about 1 minute. An unchanged frame costs one `304`.
+- **The server owns state:** rotation, cycling or pinned, schedules and quiet hours all live on the server.
 
 ## Lifecycle
-1. **Provision:** on first boot the device starts a SoftAP called `paperboy-XXXX` with a captive portal. The user enters the Wi‑Fi details and the server URL. mDNS lookup of `_paperboy._tcp` would be nicer later.
-2. **Pair:** `POST /api/v1/devices/pair` with `{ hwId, fw, panel }` returns `{ pairingCode }`. The device shows the code on screen, and the user types it into the dashboard. The device then polls the same endpoint until it gets back `{ deviceId, token }`, which it stores in NVS.
-3. **Run:** poll `GET /api/v1/frame`, draw, sleep for the hinted interval, repeat.
-4. **Report:** `POST /api/v1/status` every N minutes and after errors.
-5. **Update:** the frame response can say a firmware update is available; the device then downloads it from `/api/v1/firmware`.
+1. **Provision:** on first boot, or after a factory reset, the device starts a SoftAP `paperboy-XXXX` with a captive portal, where the user enters Wi‑Fi details.
+2. **Discover:** the device looks up `_paperboy._tcp` over mDNS. TXT record: `api=/api/v1`. If nothing answers within 10 s, the portal asks for the server URL instead.
+3. **Pair:** `POST /devices/pair` returns a 6-character pairing code, which the device shows on the panel. The user types it into the dashboard. The device re-posts every 5 s until it receives `{deviceId, token}`, then stores it in NVS. The code expires after 15 minutes.
+4. **Run:** `GET /frame` every `X-Paperboy-Next` seconds (60 by default).
+5. **Buttons:** `POST /button`, whose response is the new frame.
+6. **Report:** `POST /status` every 15 minutes and after any error.
+7. **Update:** when `X-Paperboy-Fw` names a newer version, `GET /firmware`, verify it, install it, and roll back if it never checks in.
 
-## Endpoints (v1)
+All paths below are under `/api/v1`. Every call except pairing sends `Authorization: Bearer <token>`. A `401` means the device was removed in the dashboard, so the device wipes its token and goes back to pairing.
+
+## Endpoints
 
 | Method & path | Request | Response |
 |---|---|---|
-| `POST /api/v1/devices/pair` | `{hwId, fw, panel:"uc8179-800x480"}` | `202 {pairingCode}`, later `200 {deviceId, token}` |
-| `GET /api/v1/frame` | `Authorization: Bearer <token>`, `If-None-Match` | `200` with the frame body, or `304` |
-| `POST /api/v1/status` | `{fw, uptimeS, rssi, heapFree, psramFree, lastError?, refreshCounts}` | `204` |
-| `GET /api/v1/firmware?v=<current>` | auth | `200` binary or `204` none |
+| `POST /devices/pair` | `{hwId, fw, panel:"uc8179-800x480"}` | `202 {pairingCode, expiresS}` while waiting; `200 {deviceId, token}` once paired |
+| `GET /frame` | `If-None-Match: <etag>` | `200` frame, or `304` |
+| `POST /button` | `{key:"next"}` or `{key:"mode"}` | `200` frame, the same as `GET /frame` |
+| `POST /status` | see below | `204` |
+| `GET /firmware?v=<current>` | — | `200` binary with `X-Paperboy-Sha256`, or `204` if there's nothing newer |
 
 ### Frame response headers
 
 | Header | Meaning |
 |---|---|
-| `ETag` | Content hash |
+| `ETag` | Content hash of this frame |
 | `X-Paperboy-Format` | `gray2` (2 bpp, 4 levels) or `bw1` (1 bpp) |
-| `X-Paperboy-Refresh` | `full` (4-gray), `fast` (whole screen, 1-bit) or `partial` |
-| `X-Paperboy-Window` | `x,y,w,h` for partial updates; x and w are multiples of 8 |
-| `X-Paperboy-Next` | Seconds until the next poll |
-| `X-Paperboy-Fw` | Latest firmware version, if it's newer |
+| `X-Paperboy-Refresh` | `full`, `fast` or `partial` |
+| `X-Paperboy-Window` | `x,y,w,h` for `partial`. `x` and `w` are multiples of 8, and the body covers only the window |
+| `X-Paperboy-Next` | Seconds until the next poll: 60 normally, longer during quiet hours |
+| `X-Paperboy-Fw` | The latest firmware version, sent only when newer than the device's |
 
 ### Frame body
-- Raw, packed, row-major, with the top-left pixel first and MSB first.
-- `gray2`: 4 pixels per byte; 0 = black and 3 = white. 96,000 bytes at 800×480.
-- `bw1`: 8 pixels per byte; 1 = white. 48,000 bytes, or `w*h/8` bytes for a partial window.
-- Optional `Content-Encoding: gzip`, since UI frames compress very well.
+- Raw, packed, row-major, top-left first, MSB first.
+- `gray2`: 4 pixels per byte; 0 = black, 3 = white. 96,000 bytes at 800×480. Always used with `full`.
+- `bw1`: 8 pixels per byte; 1 = white. 48,000 bytes for `fast`, or `w*h/8` bytes for a `partial` window.
+- `Content-Encoding: gzip` whenever it's smaller.
+- The device rejects a body whose decoded length doesn't match the format and window, keeps the current frame, and reports the error.
 
-## Refresh policy (decided by the server, enforced by the firmware)
-- The server picks the mode: content changed in a small area → `partial`; a big change → `fast`; otherwise `full`.
-- **The firmware forces a `full` refresh after 5 non-full refreshes**, or when the server asks for one. Panel health is the device's job.
-- Minimum gap between refreshes: 1 s for partial and 3 s for full, enforced by the device.
+### Status body
+`{fw, uptimeS, rssi, heapFree, psramFree, refreshCounts:{full,fast,partial}, lastError?}`. The dashboard marks a device **offline** after 3 missed polls.
 
-## Open questions
-- [ ] Polling vs push. Polling every 30–60 s is simple and robust. Long-poll or SSE would make updates instant (e.g. a clock tick or a meeting starting). Lean: polling in v1, with SSE as v2.
-- [ ] Should we support HTTPS on the LAN? It needs a cert on the home server. Lean: HTTP plus a token in v1.
-- [ ] Should the clock be drawn by the device (it has NTP) with partial updates, so the server needn't push every minute? This is the one exception to "the device draws nothing".
-- [ ] Should the firmware's OTA binary be signed? It's cheap to add later with ESP-IDF secure OTA.
+## Buttons
+
+| Key | Press | Handled by |
+|---|---|---|
+| Key1 | `next`: the next layout in the rotation. When cycling, the timer resets and cycling continues | server, via `POST /button` |
+| Key2 | `mode`: toggle **cycling ↔ pinned** | server, via `POST /button` |
+| Key3, short | Force a **full** refresh of the current frame, to clear ghosting | device only |
+| Key3, held 10 s | Factory reset: wipe Wi‑Fi, server and token, then provision again | device only |
+
+The device debounces presses and waits for the button response before accepting another `next` or `mode`.
+
+## Refresh policy
+- **The server chooses the kind of refresh:**
+  - `full` (gray2) for layout changes, button presses, and when 30 minutes have passed since the last full refresh.
+  - `partial` (bw1 window) for small changes. The server computes the bounding box of the changed area.
+  - `fast` (bw1, whole screen) for large changes that don't need gray.
+- **The device enforces panel health:**
+  - After 5 non-full refreshes, it turns the next refresh into a `full` by fetching the full frame with `GET /frame?full=1`.
+  - Minimum gaps: 1 s between partial refreshes and 3 s between full ones.
+
+## Rotation, cycling and pinned (server behaviour the device relies on)
+- Each device has one active **rotation**, which the schedule picks. A new device starts **pinned** on the rotation's first layout.
+- **Cycling:** the server moves to the next layout after its dwell time (5 minutes by default; each layout can override it). The device just sees a new frame on its next poll.
+- A schedule switching rotations starts on the new rotation's first layout. Whether the device is cycling or pinned stays the same.
+- **Quiet hours:** the server sends the night layout and an `X-Paperboy-Next` that lasts until the end of quiet hours. Buttons still work. The previous state resumes after quiet hours.
+- Every frame carries a small **↻ (cycling) or 📌 (pinned) badge**, drawn by the server. It can be turned off per device.
+
+## Offline behaviour (device)
+- If the server is unreachable, the device keeps the last frame and retries with backoff (60 s, then 2 m and 5 m, up to 5 m).
+- After 3 consecutive failures, it draws a small **offline badge** with a partial refresh. A `next` or `mode` press does nothing; Key3 still works.
+
+## Fixtures (to create)
+- `fixtures/frame-full.gray2` and `frame-fast.bw1`, plus `frame-partial-64x32.bw1` with its headers in `.json`
+- `fixtures/pair-*.json`, `status.json`, `button-*.json`
