@@ -12,7 +12,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
-import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
+import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 
 import {
   Card,
@@ -30,6 +30,12 @@ import {
   type EmulatorFrame,
   type EmulatorState,
 } from '@/emulator/device';
+import {
+  NON_FULL_REFRESH_LIMIT,
+  refreshAnimation,
+  shouldForceFull,
+  type RefreshStep,
+} from '@/emulator/refresh';
 
 /** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
 const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
@@ -89,6 +95,14 @@ export function EmulatorPanel() {
             <Fact
               label="Refreshes"
               value={`${state.refreshCounts.full} full · ${state.refreshCounts.fast} fast · ${state.refreshCounts.partial} partial`}
+            />
+            <Fact
+              label="Since full"
+              value={
+                shouldForceFull(state.nonFullRefreshes)
+                  ? `${state.nonFullRefreshes} → full`
+                  : `${state.nonFullRefreshes}/${NON_FULL_REFRESH_LIMIT}`
+              }
             />
             <Fact
               label="Failed attempts"
@@ -179,10 +193,38 @@ function Controls({
 /** The fake panel: the pairing code, or the last frame, with pixel zoom. */
 function Panel({ state }: { readonly state: EmulatorState }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const speedRef = useRef(state.speed);
+  useEffect(() => {
+    speedRef.current = state.speed;
+  }, [state.speed]);
   const [zoom, setZoom] = useState<number>(ZOOMS[0]);
 
+  // Play each refresh as the real panel would: a full flashes black then white
+  // before the frame appears, a fast flashes once, and a partial redraws only
+  // its window. The steps scale with the debug speed, so a 60× tab does not
+  // wait in real time. A 304 leaves the frame object untouched, so nothing is
+  // replayed.
   useEffect(() => {
-    drawFrame(canvasRef.current, state.frame);
+    const canvas = canvasRef.current;
+    if (canvas === null) {
+      return;
+    }
+    const frame = state.frame;
+    if (frame === null) {
+      drawFrame(canvas, null);
+      return;
+    }
+    const handles = refreshAnimation(frame.refresh, speedRef.current).steps.map(
+      (step) =>
+        window.setTimeout(() => {
+          paintStep(canvas, step, frame);
+        }, step.atMs),
+    );
+    return () => {
+      for (const handle of handles) {
+        window.clearTimeout(handle);
+      }
+    };
   }, [state.frame]);
 
   return (
@@ -339,10 +381,30 @@ function Fact({
   );
 }
 
-/** Paints a decoded frame onto the canvas, one pixel per panel pixel. */
+/** The rectangle a refresh touches: a partial's window, or the whole panel. */
+function regionOf(window: FrameWindow | undefined): FrameWindow {
+  return window ?? { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT };
+}
+
+/** Paints one step of a refresh onto the canvas. */
+function paintStep(
+  canvas: HTMLCanvasElement,
+  step: RefreshStep,
+  frame: EmulatorFrame,
+): void {
+  const region = regionOf(step.region === 'window' ? frame.window : undefined);
+  if (step.look === 'frame') {
+    drawFrame(canvas, frame, region);
+    return;
+  }
+  fillRegion(canvas, step.look === 'flash-black' ? 0x00 : 0xff, region);
+}
+
+/** Paints a decoded frame onto the canvas, whole or only a partial's window. */
 function drawFrame(
   canvas: HTMLCanvasElement | null,
   frame: EmulatorFrame | null,
+  window?: FrameWindow,
 ): void {
   if (canvas === null) {
     return;
@@ -352,20 +414,39 @@ function drawFrame(
     return;
   }
 
-  const image = context.createImageData(PANEL_WIDTH, PANEL_HEIGHT);
+  const region = regionOf(window);
+  const image = context.createImageData(region.w, region.h);
   if (frame === null) {
     image.data.fill(0xff);
   } else {
-    for (let pixel = 0; pixel < frame.pixels.length; pixel += 1) {
-      const shade = PANEL_SHADES[frame.pixels[pixel]] ?? 0xff;
-      const offset = pixel * 4;
-      image.data[offset] = shade;
-      image.data[offset + 1] = shade;
-      image.data[offset + 2] = shade;
-      image.data[offset + 3] = 0xff;
+    for (let row = 0; row < region.h; row += 1) {
+      for (let column = 0; column < region.w; column += 1) {
+        const level =
+          frame.pixels[(region.y + row) * PANEL_WIDTH + region.x + column];
+        const shade = PANEL_SHADES[level] ?? 0xff;
+        const offset = (row * region.w + column) * 4;
+        image.data[offset] = shade;
+        image.data[offset + 1] = shade;
+        image.data[offset + 2] = shade;
+        image.data[offset + 3] = 0xff;
+      }
     }
   }
-  context.putImageData(image, 0, 0);
+  context.putImageData(image, region.x, region.y);
+}
+
+/** Fills one rectangle with a solid gray, for a refresh's flash. */
+function fillRegion(
+  canvas: HTMLCanvasElement,
+  shade: number,
+  region: FrameWindow,
+): void {
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return;
+  }
+  context.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
+  context.fillRect(region.x, region.y, region.w, region.h);
 }
 
 /** A colour for the log's status, so a failure stands out. */
