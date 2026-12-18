@@ -273,6 +273,30 @@ describe('emulator tab', () => {
     );
   });
 
+  it('gets a 304 from the real server when nothing changed', async () => {
+    const api = await harness();
+    const tab = openTab(api);
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+    const pixels = Uint8Array.from(tab.emulator.getState().frame!.pixels);
+
+    // The next poll offers the ETag of the frame it holds, so the server can
+    // answer 304 with no body at all.
+    await tab.timers.fire();
+
+    const state = tab.emulator.getState();
+    expect(state.log[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame',
+      status: 304,
+      bytes: 0,
+    });
+    expect(state.frame!.pixels).toEqual(pixels);
+    expect(state.nextPollSeconds).toBe(60);
+    expect(tab.timers.pendingMs).toBe(60_000);
+  });
+
   it('wipes its token and returns to pairing when it gets a 401', async () => {
     const api = await harness();
     const tab = openTab(api);
