@@ -11,11 +11,18 @@
 import type { Db } from '../db/client';
 import type { DeviceRecord } from '../device/devices';
 import type { FrameInputs } from '../frame/frame-service';
+import type { Settings } from '../settings/settings';
+import type { SourceRegistry } from '../sources/registry';
 import type { Clock } from '../time/clock';
 
 /** What a source fetcher is given when it runs. */
 export interface SourceFetchContext {
   readonly signal?: AbortSignal;
+  /**
+   * The owner's settings (web/SPEC.md → Dashboard screens → Settings), so a
+   * source can fetch for the configured location, in the configured units.
+   */
+  readonly settings: Settings;
 }
 
 /** One source's fetcher: returns its value or throws. Never called by widgets. */
@@ -39,6 +46,14 @@ export type FrameInputsProvider = (
 export interface ApiDeps {
   readonly db: Db;
   readonly clock: Clock;
+  /** The sources the server is configured with (web/SPEC.md → Source registry). */
+  readonly sources: SourceRegistry;
   readonly fetchers: SourceFetchers;
   readonly frameInputs: FrameInputsProvider;
+  /**
+   * The Vercel cron secret the cron route checks, so only the scheduler can
+   * trigger a refresh. Undefined in a deployment that has not set it, in which
+   * case the cron route refuses everyone.
+   */
+  readonly cronSecret?: string;
 }

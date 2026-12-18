@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { packGray2 } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { DEFAULT_SETTINGS } from '../src/settings/settings';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { decodeFrameResponse } from './frame-decoder';
 
@@ -69,7 +70,9 @@ describe('the API test harness', () => {
     const api = await harness();
     api.fetchers.value('weather', { high: 20 });
 
-    const result = await api.deps.fetchers.weather({});
+    const result = await api.deps.fetchers.weather!({
+      settings: DEFAULT_SETTINGS,
+    });
 
     expect(result).toEqual({ high: 20 });
     expect(api.fetchers.calls).toEqual(['weather']);
