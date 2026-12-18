@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "399ba41b-0131-4e5f-b12c-95fb4836bb91",
+  "id": "13005abe-49c8-4aeb-9ce4-0207aadac9ee",
   "prevId": "d644002f-b44b-4663-9ac5-1f36f9d73218",
   "tables": {
     "devices": {
@@ -70,35 +70,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pinned'"
-        },
-        "rotation_id": {
-          "name": "rotation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "active_layout_id": {
-          "name": "active_layout_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "dwell_started_at": {
-          "name": "dwell_started_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -117,34 +88,7 @@
           "isUnique": true
         }
       },
-      "foreignKeys": {
-        "devices_rotation_id_rotations_id_fk": {
-          "name": "devices_rotation_id_rotations_id_fk",
-          "tableFrom": "devices",
-          "tableTo": "rotations",
-          "columnsFrom": [
-            "rotation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "devices_active_layout_id_layouts_id_fk": {
-          "name": "devices_active_layout_id_layouts_id_fk",
-          "tableFrom": "devices",
-          "tableTo": "layouts",
-          "columnsFrom": [
-            "active_layout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -229,51 +173,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "layouts": {
-      "name": "layouts",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "widgets": {
-          "name": "widgets",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "pairing_codes": {
       "name": "pairing_codes",
       "columns": {
@@ -341,81 +240,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "rotation_layouts": {
-      "name": "rotation_layouts",
-      "columns": {
-        "rotation_id": {
-          "name": "rotation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "layout_id": {
-          "name": "layout_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "dwell_seconds": {
-          "name": "dwell_seconds",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "rotation_layouts_rotation_id_rotations_id_fk": {
-          "name": "rotation_layouts_rotation_id_rotations_id_fk",
-          "tableFrom": "rotation_layouts",
-          "tableTo": "rotations",
-          "columnsFrom": [
-            "rotation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rotation_layouts_layout_id_layouts_id_fk": {
-          "name": "rotation_layouts_layout_id_layouts_id_fk",
-          "tableFrom": "rotation_layouts",
-          "tableTo": "layouts",
-          "columnsFrom": [
-            "layout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "rotation_layouts_rotation_id_layout_id_pk": {
-          "columns": [
-            "rotation_id",
-            "layout_id"
-          ],
-          "name": "rotation_layouts_rotation_id_layout_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "rotations": {
-      "name": "rotations",
+    "settings": {
+      "name": "settings",
       "columns": {
         "id": {
           "name": "id",
@@ -424,16 +250,30 @@
           "notNull": true,
           "autoincrement": false
         },
-        "name": {
-          "name": "name",
+        "timezone": {
+          "name": "timezone",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
+        "units": {
+          "name": "units",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weather_location": {
+          "name": "weather_location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "budgets": {
+          "name": "budgets",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -443,6 +283,51 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "source_states": {
+      "name": "source_states",
+      "columns": {
+        "source_id": {
+          "name": "source_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fetched_at": {
+          "name": "fetched_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error_at": {
+          "name": "error_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },

@@ -11,7 +11,8 @@
 import { appConfig } from '../config';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
-import { createDeviceFrameInputs } from './frame-inputs';
+import { storedFrameInputsProvider } from '../frame/inputs';
+import { appSources } from '../sources/definitions';
 import { systemClock } from '../time/clock';
 import type { ApiDeps } from './deps';
 
@@ -54,10 +55,19 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
   return {
     db,
     clock: systemClock,
-    // Sources arrive in later tickets; the registry starts empty.
+    sources: appSources,
+    // Source fetchers arrive with their sources (#20, #21, #23); the registry
+    // above and this record are filled in together.
     fetchers: {},
-    // The device's active layout: its rotation's current layout, cycling on the
-    // dwell or pinned in place (#16). Source data and the badge layer on later.
-    frameInputs: createDeviceFrameInputs(db),
+    // The frame's inputs: #16's active layout/rotation state composed with
+    // #19's stored source data and settings. The badge and attention layers
+    // arrive with later tickets.
+    frameInputs: storedFrameInputsProvider(db),
+    // Vercel signs the source cron with this; unset locally, where the cron
+    // route is simply never called.
+    cronSecret: config.cronSecret,
+    // The owner registers a firmware release through the environment (Doppler);
+    // with none set the server has nothing to offer.
+    firmwareRelease: config.firmwareRelease,
   };
 }

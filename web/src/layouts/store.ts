@@ -128,6 +128,8 @@ export function toRenderLayout(record: LayoutRecord): Layout {
       {
         id: stored.id,
         widget,
+        type: stored.type,
+        settings: stored.settings,
         box: stored.box,
         quantise: stored.quantise,
       },
