@@ -1,22 +1,36 @@
 /**
  * `GET /api/v1/frame` (protocol/SPEC.md → Endpoints).
  *
- * The device's poll. It authenticates the bearer token, renders the device's
- * current layout and returns the packed frame body with the `X-Paperboy-*`
- * headers the device follows.
+ * The device's poll. It authenticates the bearer token, resolves the device's
+ * current frame inputs, and asks the frame service for the frame the device
+ * should draw. When the inputs are unchanged the service hands back the cached
+ * frame: a poll carrying `If-None-Match: <etag>` is then a bare `304`, so idle
+ * polling costs the server no rendering.
  *
- * Ticket #4 serves the fixed hello frame as a full `gray2` with a 60-second next
- * poll; caching, ETag/304 (#10) and the refresh planner (#11) build on this same
- * handler. The body is sent raw here: protocol v1's gzip `Content-Encoding` is
- * ticket #10's concern (and Next strips that header from route-handler
- * responses, so it belongs with the frame cache work, not the endpoint).
+ * A served frame carries the `X-Paperboy-*` headers the device follows, its
+ * `ETag`, and a gzipped body whenever that is smaller (protocol v1's
+ * `Content-Encoding: gzip`). Ticket #11 layers the refresh planner on top of
+ * this same handler.
+ *
+ * Known hosting caveat: Next.js 16.4.5+ drops `Content-Encoding` from every
+ * Route Handler response (`server/send-response.ts` FORBIDDEN_HEADERS) while
+ * still streaming the body, so on Vercel/`next start` a self-gzipped frame
+ * arrives undecodable until the upstream fix lands (vercel/next.js #101465,
+ * #101192). The in-process seam tests below see the header as sent; this note
+ * is the deviation to re-check when the dependency is bumped.
  */
 
-import { HEADERS, type FrameFormat, type RefreshKind } from 'protocol';
+import { HEADERS } from 'protocol';
 
+import {
+  encodeBody,
+  frameFor,
+  ifNoneMatchSatisfied,
+  recordFrameSent,
+  type Frame,
+} from '../frame/frame-service';
 import { findDeviceByToken, recordDeviceSeen } from '../device/devices';
 import { bearerToken } from '../device/tokens';
-import { helloLayout, render } from '../rendering';
 import type { ApiDeps } from './deps';
 
 /** Seconds until the device's next poll, in normal operation (protocol v1). */
@@ -37,29 +51,50 @@ export async function handleFrame(
     return unauthorized('unknown device token');
   }
 
-  await recordDeviceSeen(deps.db, device.id, deps.clock.now());
+  const now = deps.clock.now();
+  await recordDeviceSeen(deps.db, device.id, now);
 
-  const frame = await render(helloLayout);
-  return encodeFrame(frame.gray2, 'gray2', 'full');
+  const inputs = await deps.frameInputs(device, now);
+  const frame = await frameFor(deps.db, device.id, inputs, now);
+
+  if (ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)) {
+    // Nothing changed: no body, no rendering, and the device keeps its frame.
+    return notModified(frame.etag);
+  }
+
+  await recordFrameSent(deps.db, device.id, now);
+  return encodeFrame(frame);
 }
 
 /**
- * Wraps a packed frame body in the response the device expects, adding the
- * protocol headers and the body as sent.
+ * Wraps a frame in the response the device expects: the protocol headers, the
+ * `ETag`, and the body gzipped when that is smaller.
  */
 export function encodeFrame(
-  body: Uint8Array,
-  format: FrameFormat,
-  refresh: RefreshKind,
+  frame: Frame,
   nextSeconds: number = NEXT_POLL_SECONDS,
 ): Response {
-  return new Response(toBody(body), {
-    status: 200,
+  const { body, contentEncoding } = encodeBody(frame.body);
+  const headers: Record<string, string> = {
+    'content-type': 'application/octet-stream',
+    [HEADERS.format]: frame.format,
+    [HEADERS.refresh]: frame.refresh,
+    [HEADERS.next]: String(nextSeconds),
+    etag: frame.etag,
+  };
+  if (contentEncoding !== null) {
+    headers['content-encoding'] = contentEncoding;
+  }
+  return new Response(toBody(body), { status: 200, headers });
+}
+
+/** The `304` a poll gets when its `If-None-Match` matches the cached frame. */
+function notModified(etag: string): Response {
+  return new Response(null, {
+    status: 304,
     headers: {
-      'content-type': 'application/octet-stream',
-      [HEADERS.format]: format,
-      [HEADERS.refresh]: refresh,
-      [HEADERS.next]: String(nextSeconds),
+      etag,
+      [HEADERS.next]: String(NEXT_POLL_SECONDS),
     },
   });
 }

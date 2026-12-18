@@ -49,15 +49,16 @@ describe('GET /api/v1/frame', () => {
     expect(frame.status).toBe(401);
   });
 
-  it('serves the body raw, at the exact size the panel expects', async () => {
+  it('gzips the body when that is smaller, decoding to the exact panel size', async () => {
     const api = await harness();
 
     const frame = await api.device().getFrame();
 
-    // Nothing is transparently decoded: the device gets all 96,000 bytes.
-    expect(frame.rawBody).toHaveLength(96_000);
+    // The hello frame is mostly flat, so gzip shrinks it on the wire...
+    expect(frame.headers.get('content-encoding')).toBe('gzip');
+    expect(frame.rawBody.length).toBeLessThan(96_000);
+    // ...and the decoded body is still exactly what the panel expects.
     expect(frame.body).toHaveLength(96_000);
-    expect(frame.headers.get('content-encoding')).toBeNull();
   });
 
   it('renders the same frame whatever the clock says', async () => {

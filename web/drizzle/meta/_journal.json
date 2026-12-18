@@ -15,6 +15,13 @@
       "when": 1797631547593,
       "tag": "0001_smart_screwball",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797631926545,
+      "tag": "0002_sparkling_doctor_octopus",
+      "breakpoints": true
     }
   ]
 }

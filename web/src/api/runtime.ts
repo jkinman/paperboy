@@ -11,6 +11,7 @@
 import { appConfig } from '../config';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
+import { defaultFrameInputs } from '../frame/frame-service';
 import { systemClock } from '../time/clock';
 import type { ApiDeps } from './deps';
 
@@ -55,5 +56,8 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     clock: systemClock,
     // Sources arrive in later tickets; the registry starts empty.
     fetchers: {},
+    // The real inputs (active layout, source data, badge, attention) arrive
+    // with layouts and sources (#16, #19); until then the hello layout.
+    frameInputs: () => defaultFrameInputs(),
   };
 }
