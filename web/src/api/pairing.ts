@@ -12,6 +12,7 @@ import { pairRequestSchema } from 'protocol';
 
 import { resolvePairRequest } from '../device/pairing';
 import type { ApiDeps } from './deps';
+import { badRequest, json, readJson } from './responses';
 
 /** Resolves a pairing post into the response the device expects. */
 export async function handlePairRequest(
@@ -45,24 +46,4 @@ export async function handlePairRequest(
     pairingCode: resolution.pairingCode,
     expiresS: resolution.expiresS,
   });
-}
-
-/** The parsed JSON body, or undefined when the request has no valid JSON. */
-async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    return undefined;
-  }
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}
-
-function badRequest(reason: string): Response {
-  return json(400, { error: 'invalid_request', reason });
 }

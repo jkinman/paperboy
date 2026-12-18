@@ -18,6 +18,7 @@ import { z } from 'zod';
 
 import type { SourceFetchContext } from '../api/deps';
 import type { BalanceReading, Reading } from '../gauges/types';
+import { clamp } from '../lib/clamp';
 import type { SourceDefinition, SourceSchema } from './registry';
 
 /** The source's id, as the registry, fetcher record and gauge key it. */
@@ -178,7 +179,3 @@ export const openRouterSource: SourceDefinition = {
   schema: openRouterBalanceSchema,
   readings: openRouterReadings,
 };
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(Math.max(value, low), high);
-}

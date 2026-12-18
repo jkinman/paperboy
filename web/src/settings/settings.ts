@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { settings } from '../db/schema';
+import { decodeJson } from '../lib/json';
 
 /** The unit system the owner reads temperatures and distances in. */
 export type Units = 'metric' | 'imperial';
@@ -67,7 +68,7 @@ export async function readSettings(db: Db): Promise<Settings> {
 export async function writeSettings(
   db: Db,
   patch: Partial<Settings>,
-  now: Date = new Date(),
+  now: Date,
 ): Promise<Settings> {
   const next: Settings = { ...(await readSettings(db)), ...patch };
   const values = {
@@ -118,15 +119,4 @@ function decodeBudgets(text: string): Record<string, number> {
     }
   }
   return budgets;
-}
-
-function decodeJson(text: string | null): unknown {
-  if (text === null) {
-    return null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }

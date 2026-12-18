@@ -19,7 +19,7 @@ import type { Db } from '../db/client';
 import type { ReporterRow } from '../db/schema';
 import { recordReadings } from '../gauges';
 import type { SourceDefinition } from '../sources/registry';
-import { recordSourcePush } from '../sources/state';
+import { recordSourceSuccess } from '../sources/state';
 import { readReporterPushes, storeReporterPush } from './reporters';
 
 /** Everything one recorded push needs; the body is already validated. */
@@ -45,6 +45,6 @@ export async function recordIngestPush(push: IngestPush): Promise<void> {
   await storeReporterPush(db, reporter.id, definition.id, body, now);
 
   const combined = ingest.combine(await readReporterPushes(db, definition.id));
-  await recordSourcePush(db, definition.id, combined, now);
+  await recordSourceSuccess(db, definition.id, combined, now);
   await recordReadings(db, ingest.readings(combined, now), now);
 }

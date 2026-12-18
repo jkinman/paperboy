@@ -9,8 +9,29 @@ import { z } from 'zod';
 /** The only panel protocol v1 supports. */
 export const PANEL_ID = 'uc8179-800x480';
 
+/**
+ * The characters a pairing code is drawn from: A–Z and 2–9 without `I`, `O`,
+ * `0` or `1`. The owner reads the code off a 4-gray panel and types it on a
+ * phone, so the ambiguous characters are dropped; 32 characters also divide a
+ * byte evenly, so generating a code has no modulo bias.
+ */
+export const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** How many characters a pairing code has, as the panel shows it. */
+export const PAIRING_CODE_LENGTH = 6;
+
+/** Whether `value` is a well-formed pairing code: right length, right alphabet. */
+export function isPairingCode(value: string): boolean {
+  return (
+    value.length === PAIRING_CODE_LENGTH &&
+    [...value].every((character) => PAIRING_CODE_ALPHABET.includes(character))
+  );
+}
+
 /** A six-character code the device shows on the panel for the user to type in. */
-export const pairingCodeSchema = z.string().length(6);
+export const pairingCodeSchema = z.string().refine(isPairingCode, {
+  message: 'a pairing code is six characters from the pairing alphabet',
+});
 export type PairingCode = z.infer<typeof pairingCodeSchema>;
 
 /** `POST /api/v1/devices/pair` request body. */

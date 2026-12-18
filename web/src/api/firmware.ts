@@ -18,6 +18,7 @@ import { findDeviceByToken } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import { firmwareUpdateFor } from '../firmware/firmware';
 import type { ApiDeps } from './deps';
+import { unauthorized } from './responses';
 
 /** Authenticates the check and returns the update, or `204` when there is none. */
 export async function handleFirmware(
@@ -44,16 +45,6 @@ export async function handleFirmware(
     headers: {
       location: update.url,
       [HEADERS.sha256]: update.sha256,
-    },
-  });
-}
-
-function unauthorized(reason: string): Response {
-  return new Response(JSON.stringify({ error: 'unauthorized', reason }), {
-    status: 401,
-    headers: {
-      'content-type': 'application/json',
-      'www-authenticate': 'Bearer',
     },
   });
 }

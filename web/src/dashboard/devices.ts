@@ -20,7 +20,7 @@
  */
 
 import { desc, eq } from 'drizzle-orm';
-import type { Status } from 'protocol';
+import { isPairingCode, type Status } from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices, frames, type DeviceMode } from '../db/schema';
@@ -29,9 +29,6 @@ import {
   renameDevice as renameDeviceRow,
   requestForceFull,
 } from '../device/devices';
-
-/** A code is exactly six of the characters the panel shows. */
-export const PAIRING_CODE_PATTERN = /^[A-Z0-9]{6}$/;
 
 /** The longest name the owner can give a device, so the list stays readable. */
 export const MAX_DEVICE_NAME_LENGTH = 60;
@@ -110,7 +107,7 @@ export async function pairDeviceByCode(
   now: Date,
 ): Promise<PairByCodeResult> {
   const code = normalisePairingCode(rawCode);
-  if (!PAIRING_CODE_PATTERN.test(code)) {
+  if (!isPairingCode(code)) {
     return {
       ok: false,
       code,

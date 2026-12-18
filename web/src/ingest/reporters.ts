@@ -26,6 +26,7 @@ import {
   type ReporterRow,
 } from '../db/schema';
 import { hashToken } from '../device/tokens';
+import { decodeJson } from '../lib/json';
 import type { IngestPushSample } from '../sources/registry';
 
 /** The longest name the owner can give a machine, so the list stays readable. */
@@ -159,12 +160,4 @@ function normaliseReporterName(raw: string): string {
 
 function encodeJson(value: unknown): string {
   return JSON.stringify(value ?? null);
-}
-
-function decodeJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }
