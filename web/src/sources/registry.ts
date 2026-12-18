@@ -11,6 +11,8 @@
  * data) instead of being fetched, so the cron skips it.
  */
 
+import type { Reading } from '../gauges';
+
 /** A value validator, structurally compatible with a zod schema. */
 export interface SourceSchema {
   safeParse(
@@ -18,6 +20,33 @@ export interface SourceSchema {
   ):
     | { readonly success: true; readonly data: unknown }
     | { readonly success: false; readonly error: { readonly message: string } };
+}
+
+/** One machine's most recent push of a push-fed source, for combining. */
+export interface IngestPushSample {
+  /** The body that machine pushed, already validated. */
+  readonly value: unknown;
+  /** When that machine pushed it. */
+  readonly at: Date;
+}
+
+/**
+ * How a push-fed source turns reporters' pushes into its value and its gauges
+ * (web/SPEC.md → Modules → Ingest service: "validates reporter pushes per
+ * source with zod ... stores per-machine values and sums them per source").
+ *
+ * `combine` gets one sample per machine and returns the single value the source
+ * keeps, which is what "summed per source" means for this source; `readings`
+ * maps that value onto the gauge model, and is empty for a source that feeds no
+ * gauge.
+ */
+export interface IngestDefinition {
+  /** Validates one machine's push body. */
+  readonly schema: SourceSchema;
+  /** Combines the machines' latest pushes into the stored source value. */
+  readonly combine: (samples: readonly IngestPushSample[]) => unknown;
+  /** The gauge readings the combined value describes; empty for non-gauges. */
+  readonly readings: (value: unknown, at: Date) => readonly Reading[];
 }
 
 /** One source's definition: how often to fetch it and what it needs. */
@@ -30,6 +59,8 @@ export interface SourceDefinition {
   readonly credentials?: readonly string[];
   /** Validates each fetched value; a value that fails is recorded as an error. */
   readonly schema?: SourceSchema;
+  /** Present when the source is push-fed: how to validate and combine pushes. */
+  readonly ingest?: IngestDefinition;
 }
 
 /** The set of sources the server knows about, in registration order. */
