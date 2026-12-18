@@ -18,7 +18,9 @@
  *   up to 5 m) and, after 3 consecutive failures, draws the offline badge over
  *   the frame it kept — a local partial refresh, as the device does;
  * - it can be sped up, so a manual tester does not wait 15 minutes for a report;
- * - it logs every call's method, path, status and size.
+ * - it enforces panel health: after 5 non-full refreshes the next poll asks for
+ *   a full frame with `GET /frame?full=1` ({@link shouldForceFull}), and it logs
+ *   every call's method, path, status and size.
  *
  * It uses only the public device protocol: the same paths, headers and bodies
  * the firmware uses.
@@ -49,10 +51,23 @@ import {
   type Status,
 } from 'protocol';
 
+import { shouldForceFull } from './refresh';
+
 /** The pairing call's path (protocol v1: every path is under `/api/v1`). */
 export const PAIR_PATH = '/api/v1/devices/pair';
 /** The frame poll's path. */
 export const FRAME_PATH = '/api/v1/frame';
+/**
+ * The frame poll's path for a device: `?full=1` once {@link shouldForceFull},
+ * so the server hands back a full `gray2` frame (protocol/SPEC.md → Refresh
+ * policy). The request log then shows the rule in action.
+ */
+function framePollPath(nonFullRefreshes: number): string {
+  return shouldForceFull(nonFullRefreshes)
+    ? `${FRAME_PATH}?full=1`
+    : FRAME_PATH;
+}
+
 /** The status report's path. */
 export const STATUS_PATH = '/api/v1/status';
 /** The firmware version the emulator reports; like a device it always sends one. */
@@ -170,6 +185,11 @@ export interface EmulatorState {
   readonly wakes: number;
   /** Refreshes drawn, by kind, reported as `refreshCounts`. */
   readonly refreshCounts: RefreshCounts;
+  /**
+   * Refreshes drawn since the last full. At {@link NON_FULL_REFRESH_LIMIT} the
+   * next poll asks for a full (`GET /frame?full=1`).
+   */
+  readonly nonFullRefreshes: number;
   /** The fake battery voltage the tab reports, in millivolts. */
   readonly batteryMv: number;
   /** How much faster than real time the tab runs, for manual testing. */
@@ -288,6 +308,7 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     failedAttempts: 0,
     wakes: 0,
     refreshCounts: { full: 0, fast: 0, partial: 0 },
+    nonFullRefreshes: 0,
     batteryMv: options.batteryMv ?? DEFAULT_BATTERY_MV,
     speed: normaliseSpeed(options.speed ?? 1),
   };
@@ -558,7 +579,11 @@ export function createEmulator(options: EmulatorOptions): Emulator {
 
     // The toggle makes the network fail like it would when unreachable.
     if (state.offline) {
-      await offlineAttempt('GET', FRAME_PATH, pollFrame);
+      await offlineAttempt(
+        'GET',
+        framePollPath(state.nonFullRefreshes),
+        pollFrame,
+      );
       return;
     }
 
@@ -568,12 +593,16 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     let response: Response;
     let bytes: Uint8Array;
     try {
-      ({ response, bytes } = await call('GET', FRAME_PATH, {
-        headers: {
-          authorization: `Bearer ${token}`,
-          ...(etag === null ? {} : { 'if-none-match': etag }),
+      ({ response, bytes } = await call(
+        'GET',
+        framePollPath(state.nonFullRefreshes),
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(etag === null ? {} : { 'if-none-match': etag }),
+          },
         },
-      }));
+      ));
     } catch (error) {
       await pollFailed(describeError(error), pollFrame);
       return;
@@ -598,6 +627,10 @@ export function createEmulator(options: EmulatorOptions): Emulator {
         nextPollSeconds: next,
         lastError: null,
         refreshCounts: countRefresh(frame.refresh),
+        // A full clears the streak; anything else extends it. Once it reaches
+        // the limit the next poll forces a full (see {@link framePollPath}).
+        nonFullRefreshes:
+          frame.refresh === 'full' ? 0 : state.nonFullRefreshes + 1,
       });
       await reportStatusIfDue();
       schedule(next * 1000, pollFrame);
