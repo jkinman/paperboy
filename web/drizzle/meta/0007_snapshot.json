@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ab7cbe34-8b0e-4963-9f3b-a48aa778f24b",
+  "id": "66211d68-49d4-4f52-9804-12c2f3423e72",
   "prevId": "115e6945-b750-40e7-99d0-60ed2f9dad4b",
   "tables": {
     "devices": {
@@ -99,14 +99,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "force_full": {
-          "name": "force_full",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {
@@ -262,6 +254,45 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "gauge_readings": {
+      "name": "gauge_readings",
+      "columns": {
+        "gauge_id": {
+          "name": "gauge_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reading": {
+          "name": "reading",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "gauge_readings_gauge_id_at_pk": {
+          "columns": [
+            "gauge_id",
+            "at"
+          ],
+          "name": "gauge_readings_gauge_id_at_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

@@ -54,8 +54,15 @@
     {
       "idx": 7,
       "version": "6",
-      "when": 1797633170474,
-      "tag": "0007_calm_dark_beast",
+      "when": 1797633157826,
+      "tag": "0007_ordinary_brood",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797633233630,
+      "tag": "0008_narrow_shaman",
       "breakpoints": true
     }
   ]
