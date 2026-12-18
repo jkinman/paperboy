@@ -1,0 +1,19 @@
+{
+  "fw": "0.1.0",
+  "awakeMs": 4200,
+  "wakes": 137,
+  "resetReason": "power-on",
+  "rssi": -58,
+  "heapFree": 184320,
+  "refreshCounts": {
+    "full": 12,
+    "fast": 40,
+    "partial": 96
+  },
+  "batteryMv": 3968,
+  "lastError": "wifi: disconnected",
+  "log": [
+    "wake: timer 60s",
+    "frame: 304 untouched"
+  ]
+}
