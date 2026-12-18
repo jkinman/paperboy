@@ -37,12 +37,20 @@ import {
   type ClaimOutcome,
 } from '../src/device/pairing';
 import {
+  lastFrame as lastFrameOf,
+  type Frame,
+} from '../src/frame/frame-service';
+import {
   listDevices,
   pairDeviceByCode,
   type DeviceSummary,
   type PairByCodeResult,
 } from '../src/dashboard/devices';
 import { createFakeClock, type FakeClock } from './fake-clock';
+import {
+  createFakeFrameInputs,
+  type FakeFrameInputs,
+} from './fake-frame-inputs';
 import { createFakeFetchers, type FakeFetchers } from './fake-fetchers';
 import { decodeFrameResponse, type DeviceFrame } from './frame-decoder';
 
@@ -63,6 +71,8 @@ export interface ApiHarnessOptions {
   readonly devToken?: string;
   /** Reuse a fake-fetcher set instead of creating a fresh one. */
   readonly fetchers?: FakeFetchers;
+  /** Reuse a fake-input set instead of creating a fresh one. */
+  readonly frameInputs?: FakeFrameInputs;
 }
 
 export interface SeedDeviceOptions {
@@ -76,7 +86,10 @@ export interface SeedDeviceOptions {
 export interface DeviceClient {
   readonly token: string;
   /** Polls the frame endpoint, decoding the response like the firmware would. */
-  getFrame(options?: { readonly full?: boolean }): Promise<DeviceFrame>;
+  getFrame(options?: {
+    readonly full?: boolean;
+    readonly ifNoneMatch?: string;
+  }): Promise<DeviceFrame>;
 }
 
 /** A decoded `POST /devices/pair` response: pending or paired. */
@@ -108,6 +121,8 @@ export interface ApiHarness {
   readonly deps: ApiDeps;
   readonly clock: FakeClock;
   readonly fetchers: FakeFetchers;
+  /** The frame inputs the next poll renders from; change one and poll again. */
+  readonly frameInputs: FakeFrameInputs;
   /** The token of the device seeded at startup. */
   readonly devToken: string;
   /** Sends a request through the real route handler for its method and path. */
@@ -122,6 +137,8 @@ export interface ApiHarness {
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
   /** The stored device row for a token, for clock and state assertions. */
   deviceRecord(token: string): Promise<DeviceRecord | null>;
+  /** The last frame stored for a token's device, for cache/thumbnail assertions. */
+  lastFrame(token: string): Promise<Frame | null>;
   /** Releases the harness's database. */
   close(): Promise<void>;
 }
@@ -135,13 +152,19 @@ export async function createApiHarness(
 ): Promise<ApiHarness> {
   const clock = createFakeClock(options.now ?? '2026-01-01T00:00:00.000Z');
   const fetchers = options.fetchers ?? createFakeFetchers();
+  const frameInputs = options.frameInputs ?? createFakeFrameInputs();
   const devToken = options.devToken ?? 'test-dev-token';
 
   const db = createInMemoryDb();
   await migrateDb(db);
   await seedDevDevice(db, devToken, clock.now());
 
-  const deps: ApiDeps = { db, clock, fetchers: fetchers.fetchers };
+  const deps: ApiDeps = {
+    db,
+    clock,
+    fetchers: fetchers.fetchers,
+    frameInputs: frameInputs.provider,
+  };
 
   async function request(
     input: string | URL | Request,
@@ -166,9 +189,13 @@ export async function createApiHarness(
         const path = frameOptions.full
           ? '/api/v1/frame?full=1'
           : '/api/v1/frame';
-        const response = await request(path, {
-          headers: { authorization: `Bearer ${token}` },
-        });
+        const headers: Record<string, string> = {
+          authorization: `Bearer ${token}`,
+        };
+        if (frameOptions.ifNoneMatch !== undefined) {
+          headers['if-none-match'] = frameOptions.ifNoneMatch;
+        }
+        const response = await request(path, { headers });
         return decodeFrameResponse(response);
       },
     };
@@ -178,6 +205,7 @@ export async function createApiHarness(
     deps,
     clock,
     fetchers,
+    frameInputs,
     devToken,
     request,
     device,
@@ -215,6 +243,10 @@ export async function createApiHarness(
     },
     async deviceRecord(token) {
       return findDeviceByToken(db, token);
+    },
+    async lastFrame(token) {
+      const device = await findDeviceByToken(db, token);
+      return device === null ? null : lastFrameOf(db, device.id);
     },
     async close() {
       await closeDb(db);
