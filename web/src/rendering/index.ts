@@ -8,6 +8,7 @@
 export { render } from './render';
 export { helloLayout } from './layouts/hello';
 export { helloWidget } from './widgets/hello';
+export { calendarWidget } from './widgets/calendar';
 export { FONT_FAMILY, loadFonts } from './fonts';
 export type {
   Layout,

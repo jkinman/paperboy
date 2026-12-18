@@ -9,6 +9,7 @@
  */
 
 import { appConfig } from '../config';
+import { CALENDAR_SOURCE_ID, createCalendarFetcher } from '../calendar';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
@@ -56,9 +57,11 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     db,
     clock: systemClock,
     sources: appSources,
-    // Source fetchers arrive with their sources (#20, #21, #23); the registry
-    // above and this record are filled in together.
-    fetchers: {},
+    // Source fetchers, keyed by source id, are registered with their sources.
+    // The calendar reads its private ICS URLs from Doppler and merges them.
+    fetchers: {
+      [CALENDAR_SOURCE_ID]: createCalendarFetcher({ urls: config.icsUrls }),
+    },
     // The frame's real inputs (active layout, source data, settings, badge,
     // attention) arrive with layouts (#16) and sources (#19/#20/#21/#23).
     frameInputs: storedFrameInputsProvider(db),
