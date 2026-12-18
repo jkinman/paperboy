@@ -43,8 +43,10 @@ import {
   type Frame,
 } from '../src/frame/frame-service';
 import {
+  forceFullRefresh,
   listDevices,
   pairDeviceByCode,
+  renameDevice,
   type DeviceSummary,
   type PairByCodeResult,
 } from '../src/dashboard/devices';
@@ -116,8 +118,12 @@ export interface DashboardActions {
    * code in, a result the UI can render out.
    */
   pairByCode(code: string): Promise<PairByCodeResult>;
-  /** The Devices page's list, newest first. */
+  /** The Devices page's list, newest first (each with its last frame thumbnail). */
   listDevices(): Promise<DeviceSummary[]>;
+  /** Renames a device the way the Devices page's rename form does. */
+  rename(deviceId: string, name: string): Promise<boolean>;
+  /** Forces the device's next poll to be a full `gray2` refresh (ticket #14). */
+  forceFull(deviceId: string): Promise<boolean>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
 }
@@ -249,6 +255,12 @@ export async function createApiHarness(
       },
       listDevices() {
         return listDevices(db, clock.now());
+      },
+      rename(deviceId, name) {
+        return renameDevice(db, deviceId, name);
+      },
+      forceFull(deviceId) {
+        return forceFullRefresh(db, deviceId);
       },
       remove(deviceId) {
         return removeDevice(db, deviceId);

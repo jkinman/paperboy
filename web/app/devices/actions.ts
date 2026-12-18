@@ -1,22 +1,25 @@
 'use server';
 
 /**
- * The Devices page's server action (web/SPEC.md → Dashboard screens → Devices).
+ * The Devices page's server actions (web/SPEC.md → Dashboard screens →
+ * Devices).
  *
- * A thin wrapper: it reads the typed code out of the form, runs the dashboard's
- * real {@link pairDeviceByCode} against the app's database and clock, and hands
- * the result back to the form. A successful claim changes what the page lists,
- * so it revalidates `/devices`; the device itself appears once it collects its
- * token on its next poll (#5).
+ * Thin wrappers: they read the device id (and, for rename, the new name) out of
+ * the form and run the dashboard's real module against the app's database.
+ * Every action changes what the page shows, so each revalidates `/devices`; the
+ * device observes the effect on its next poll.
  */
 
 import { revalidatePath } from 'next/cache';
 
 import { runtimeDeps } from '@/api/runtime';
 import {
+  forceFullRefresh,
   pairDeviceByCode,
+  renameDevice,
   type PairByCodeResult,
 } from '@/dashboard/devices';
+import { removeDevice } from '@/device/devices';
 
 /** The form's state: untouched, or the outcome of the last submit. */
 export type PairFormState = { readonly ok: 'idle' } | PairByCodeResult;
@@ -32,4 +35,29 @@ export async function pairDeviceAction(
     revalidatePath('/devices');
   }
   return result;
+}
+
+/** Renames a device from the inline name form. */
+export async function renameDeviceAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const name = String(formData.get('name') ?? '');
+  const deps = await runtimeDeps();
+  await renameDevice(deps.db, id, name);
+  revalidatePath('/devices');
+}
+
+/** Asks for the device's next poll to be a full refresh. */
+export async function forceFullRefreshAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const deps = await runtimeDeps();
+  await forceFullRefresh(deps.db, id);
+  revalidatePath('/devices');
+}
+
+/** Removes a device, so its next request gets a `401` and it re-pairs. */
+export async function removeDeviceAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const deps = await runtimeDeps();
+  await removeDevice(deps.db, id);
+  revalidatePath('/devices');
 }

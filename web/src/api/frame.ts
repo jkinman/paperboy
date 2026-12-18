@@ -8,7 +8,9 @@
  * polling costs the server no rendering.
  *
  * A served frame carries the `X-Paperboy-*` headers the device follows and its
- * `ETag`. Ticket #11 layers the refresh planner on top of this same handler.
+ * `ETag`. A force-full request from the dashboard (#14) makes the next poll a
+ * full `gray2` frame even when nothing changed, and is consumed by it. Ticket
+ * #11 layers the refresh planner on top of this same handler.
  *
  * The body is sent raw, without protocol v1's optional `Content-Encoding:
  * gzip`. Next.js 16.4.5+ drops `Content-Encoding` from every Route Handler
@@ -25,7 +27,11 @@ import {
   recordFrameSent,
   type Frame,
 } from '../frame/frame-service';
-import { findDeviceByToken, recordDevicePoll } from '../device/devices';
+import {
+  clearForceFull,
+  findDeviceByToken,
+  recordDevicePoll,
+} from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import type { ApiDeps } from './deps';
 
@@ -50,15 +56,27 @@ export async function handleFrame(
   const now = deps.clock.now();
   await recordDevicePoll(deps.db, device.id, now, NEXT_POLL_SECONDS);
 
-  const inputs = await deps.frameInputs(device, now);
+  // A pending force-full request (#14) makes this poll a full `gray2` frame
+  // even if nothing changed, and is consumed by it.
+  const forced = device.forceFull;
+  let inputs = await deps.frameInputs(device, now);
+  if (forced) {
+    inputs = { ...inputs, format: 'gray2' };
+  }
   const frame = await frameFor(deps.db, device.id, inputs, now);
 
-  if (ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)) {
+  if (
+    !forced &&
+    ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)
+  ) {
     // Nothing changed: no body, no rendering, and the device keeps its frame.
     return notModified(frame.etag);
   }
 
   await recordFrameSent(deps.db, device.id, now);
+  if (forced) {
+    await clearForceFull(deps.db, device.id);
+  }
   return encodeFrame(frame);
 }
 
