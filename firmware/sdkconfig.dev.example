@@ -1,0 +1,7 @@
+# Example local dev config. Copy to sdkconfig.dev (gitignored) and set your own
+# dev server, e.g. a tunnel:
+#
+#   cp sdkconfig.dev.example sdkconfig.dev
+#
+# HTTPS only: there is no plain-HTTP code path (firmware/SPEC.md).
+CONFIG_PAPERBOY_SERVER_URL="https://your-tunnel.trycloudflare.com/api/v1"
