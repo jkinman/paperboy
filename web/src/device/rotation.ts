@@ -228,7 +228,13 @@ export async function pressNextLayout(
   device: DeviceRecord,
   now: Date,
 ): Promise<string | null> {
-  const resolved = await resolveDeviceLayout(db, device, now);
+  // Advance from the rotation's own layout, not the quiet-hours night layout:
+  // quiet hours overlay without changing what the device is anchored on, so the
+  // night layout is not in the rotation and would send `next` back to the first
+  // entry instead of the one after (story 22).
+  const resolved = await resolveDeviceLayout(db, device, now, {
+    ignoreQuietHours: true,
+  });
   if (resolved.rotationId === null) {
     return null;
   }
