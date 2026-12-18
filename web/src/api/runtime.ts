@@ -65,5 +65,8 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     // Vercel signs the source cron with this; unset locally, where the cron
     // route is simply never called.
     cronSecret: config.cronSecret,
+    // The owner registers a firmware release through the environment (Doppler);
+    // with none set the server has nothing to offer.
+    firmwareRelease: config.firmwareRelease,
   };
 }
