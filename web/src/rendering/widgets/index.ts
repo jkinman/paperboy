@@ -11,6 +11,7 @@ import type { Widget } from '../types';
 import { calendarWidget } from './calendar';
 import { gaugeSparklineWidget, gaugeWidget } from './gauge';
 import { helloWidget } from './hello';
+import { openRouterModelsWidget } from './openrouter-models';
 import { weatherPrecipitationWidget, weatherWidget } from './weather';
 
 /** Every widget type v1 can render, keyed by the name stored on a layout. */
@@ -21,6 +22,7 @@ export const WIDGETS: Readonly<Record<string, Widget>> = {
   'weather-precipitation': weatherPrecipitationWidget,
   gauge: gaugeWidget,
   'gauge-sparkline': gaugeSparklineWidget,
+  'openrouter-models': openRouterModelsWidget,
 };
 
 /** The widget for a stored `type`, or null when no widget is registered. */

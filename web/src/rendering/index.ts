@@ -10,6 +10,7 @@ export { Badge } from './badge';
 export { helloLayout } from './layouts/hello';
 export { gaugesLayout } from './layouts/gauges';
 export { weatherLayout } from './layouts/weather';
+export { openRouterModelsLayout } from './layouts/openrouter-models';
 export {
   formatInstant,
   gaugeSparklineWidget,
@@ -21,6 +22,10 @@ export {
   secondaryGauge,
 } from './widgets/gauge';
 export { helloWidget } from './widgets/hello';
+export {
+  openRouterModelsFrom,
+  openRouterModelsWidget,
+} from './widgets/openrouter-models';
 export { calendarWidget } from './widgets/calendar';
 export {
   weatherFrom,

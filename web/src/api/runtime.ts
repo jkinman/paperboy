@@ -14,6 +14,10 @@ import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
 import { appSources } from '../sources/definitions';
+import {
+  createOpenRouterActivityFetcher,
+  OPENROUTER_ACTIVITY_SOURCE_ID,
+} from '../sources/openrouter-activity';
 import { createOpenRouterFetcher } from '../sources/openrouter';
 import { weatherFetcher } from '../sources/weather';
 import { systemClock } from '../time/clock';
@@ -66,6 +70,9 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
       weather: weatherFetcher,
       [CALENDAR_SOURCE_ID]: createCalendarFetcher({ urls: config.icsUrls }),
       openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
+      [OPENROUTER_ACTIVITY_SOURCE_ID]: createOpenRouterActivityFetcher({
+        managementKey: config.openRouterManagementKey,
+      }),
     },
     // The frame's inputs: #16's active layout/rotation state composed with
     // #19's stored source data and settings. The badge and attention layers
