@@ -51,6 +51,17 @@ export default function DashboardHome() {
             </CardHeader>
           </Card>
         </Link>
+        <Link href="/schedules" className="block">
+          <Card className="h-full transition-colors hover:border-foreground/30">
+            <CardHeader>
+              <CardTitle>Schedules</CardTitle>
+              <CardDescription>
+                Choose a rotation by time and day, and set quiet hours with a
+                night layout.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
       </div>
     </DashboardShell>
   );

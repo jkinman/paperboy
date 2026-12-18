@@ -8,7 +8,14 @@
 export { render } from './render';
 export { Badge } from './badge';
 export { helloLayout } from './layouts/hello';
+export { weatherLayout } from './layouts/weather';
 export { helloWidget } from './widgets/hello';
+export { calendarWidget } from './widgets/calendar';
+export {
+  weatherFrom,
+  weatherPrecipitationWidget,
+  weatherWidget,
+} from './widgets/weather';
 export { WIDGETS, widgetFor } from './widgets';
 export { FONT_FAMILY, loadFonts } from './fonts';
 export type {

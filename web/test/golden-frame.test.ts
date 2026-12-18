@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { helloLayout, render } from '../src/rendering';
+import {
+  busyAgenda,
+  calendarData,
+  calendarLayout,
+  emptyAgenda,
+} from './calendar-fixtures';
 import { goodbyeWidget, gradientLayout } from './fixtures';
 import { compareGoldenFrame, expectGoldenFrame } from './golden-frame';
 
@@ -68,5 +74,29 @@ describe('quantisation', () => {
 
     await expectGoldenFrame('gradient', dithered);
     expect(dithered.gray2).not.toEqual(thresholded.gray2);
+  });
+});
+
+describe('the calendar frame', () => {
+  it('renders a busy day', async () => {
+    const frame = await render(calendarLayout, calendarData(busyAgenda));
+
+    expect(frame.gray2).toHaveLength(96_000);
+    expect(frame.bw1).toHaveLength(48_000);
+    await expectGoldenFrame('calendar-busy', frame);
+  });
+
+  it('renders an empty day', async () => {
+    const frame = await render(calendarLayout, calendarData(emptyAgenda));
+
+    await expectGoldenFrame('calendar-empty', frame);
+  });
+
+  it('renders the busy frame the same bytes on every run', async () => {
+    const first = await render(calendarLayout, calendarData(busyAgenda));
+    const second = await render(calendarLayout, calendarData(busyAgenda));
+
+    expect(second.gray2).toEqual(first.gray2);
+    expect(second.bw1).toEqual(first.bw1);
   });
 });

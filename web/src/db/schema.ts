@@ -63,6 +63,12 @@ export const devices = sqliteTable(
     }),
     /** When the current layout's dwell started, for the cycling timer. */
     dwellStartedAt: integer('dwell_started_at', { mode: 'timestamp_ms' }),
+    /**
+     * Set by the dashboard's "force full refresh" (#14): the device's next poll
+     * is answered with a full `gray2` frame even if nothing changed, then this
+     * is cleared. The refresh planner (#11) reads it as its `force-full` reason.
+     */
+    forceFull: integer('force_full', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     uniqueIndex('devices_token_hash_unique').on(table.tokenHash),
@@ -242,6 +248,31 @@ export const sourceStates = sqliteTable('source_states', {
 export type SourceStateRow = typeof sourceStates.$inferSelect;
 
 /**
+ * One stored gauge reading (web/SPEC.md → Modules → Usage/gauge model).
+ *
+ * A provider's source emits **readings**; the model stores at most one per gauge
+ * per five minutes (readings closer than that coalesce into the cluster's first
+ * row) and prunes anything older than ninety days. `reading` is the JSON-encoded
+ * `Reading` (its `at` matches the row's `at`), so the model's shapes can evolve
+ * without a migration.
+ */
+export const gaugeReadings = sqliteTable(
+  'gauge_readings',
+  {
+    /** The gauge the reading is for, e.g. `anthropic.week` (`provider.window`). */
+    gaugeId: text('gauge_id').notNull(),
+    /** When the reading was taken (the newest reading in its five-minute cluster). */
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+    /** The JSON-encoded reading value. */
+    reading: text('reading').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.gaugeId, table.at] })],
+);
+
+/** A gauge-reading row as read from the database. */
+export type GaugeReadingRow = typeof gaugeReadings.$inferSelect;
+
+/**
  * The app's settings (web/SPEC.md → Dashboard screens → Settings): timezone,
  * units, weather location and weekly budgets, held as one row and read by
  * sources and widgets (through the frame's inputs).
@@ -262,3 +293,116 @@ export const settings = sqliteTable('settings', {
 
 /** A settings row as read from the database. */
 export type SettingsRow = typeof settings.$inferSelect;
+
+/**
+ * A schedule: a rotation that is active during a weekly window (web/SPEC.md →
+ * Schedule). "Weekdays 08–18 → Work" is one row.
+ *
+ * `days` is a bitmask with bit 0 = Monday … bit 6 = Sunday, and it names the
+ * day each window *starts* on: a window that crosses midnight (e.g. 22:00–07:00)
+ * also covers the small hours of the following day. Times are minutes from local
+ * midnight in the configured timezone, `startMinute` inclusive and `endMinute`
+ * exclusive.
+ */
+export const schedules = sqliteTable('schedules', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** The rotation this rule selects; a schedule with no layouts shows hello. */
+  rotationId: text('rotation_id')
+    .notNull()
+    .references(() => rotations.id, { onDelete: 'cascade' }),
+  /** Bit 0 = Monday … bit 6 = Sunday; the days the window starts on. */
+  days: integer('days').notNull(),
+  /** Minutes from local midnight when the window opens (inclusive). */
+  startMinute: integer('start_minute').notNull(),
+  /** Minutes from local midnight when it closes (exclusive). */
+  endMinute: integer('end_minute').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A schedule row as read from the database. */
+export type ScheduleRow = typeof schedules.$inferSelect;
+
+/**
+ * Quiet hours: a night layout shown during a weekly window (web/SPEC.md →
+ * Quiet hours). The window has the same shape as a {@link schedules} one; its
+ * `layoutId` is the single layout the panel rests on.
+ */
+export const quietHours = sqliteTable('quiet_hours', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** The night layout drawn while this window is open. */
+  layoutId: text('layout_id')
+    .notNull()
+    .references(() => layouts.id, { onDelete: 'cascade' }),
+  /** Bit 0 = Monday … bit 6 = Sunday; the days the window starts on. */
+  days: integer('days').notNull(),
+  /** Minutes from local midnight when quiet hours open (inclusive). */
+  startMinute: integer('start_minute').notNull(),
+  /** Minutes from local midnight when they close (exclusive). */
+  endMinute: integer('end_minute').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A quiet-hours row as read from the database. */
+export type QuietHoursRow = typeof quietHours.$inferSelect;
+
+/**
+ * A reporter token, one per machine (web/SPEC.md → Modules → Ingest service, →
+ * Dashboard screens → Reporters).
+ *
+ * The owner creates one per computer in the dashboard; the reporter on that
+ * machine pushes with it. Like device tokens it is stored only as a hash, so a
+ * database leak can't be replayed, and revoking it is deleting the row.
+ * `lastPushAt` is what the Reporters screen shows as "last push per machine".
+ */
+export const reporters = sqliteTable(
+  'reporters',
+  {
+    id: text('id').primaryKey(),
+    /** The owner's label for the machine, e.g. `Work laptop`. */
+    name: text('name').notNull(),
+    /** hex SHA-256 of the reporter token; the token itself is never stored. */
+    tokenHash: text('token_hash').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    /** When this machine last pushed; null until it does. */
+    lastPushAt: integer('last_push_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    uniqueIndex('reporters_token_hash_unique').on(table.tokenHash),
+  ],
+);
+
+/** A reporter row as read from the database. */
+export type ReporterRow = typeof reporters.$inferSelect;
+
+/**
+ * One machine's most recent push for one source (web/SPEC.md → Modules →
+ * Ingest service: "stores per-machine values and sums them per source").
+ *
+ * A push replaces this machine's value for that source and leaves every other
+ * machine's alone, so several machines add up rather than overwrite each other.
+ * The value is the JSON body the reporter sent, unmodified; the source's own
+ * combiner turns the set of them into the stored source value and its gauges.
+ * Rows go with their reporter when it is revoked.
+ */
+export const reporterPushes = sqliteTable(
+  'reporter_pushes',
+  {
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => reporters.id, { onDelete: 'cascade' }),
+    /** The push-fed source id, e.g. `claude-code`. */
+    sourceId: text('source_id').notNull(),
+    /** The machine's last pushed body, JSON-encoded. */
+    value: text('value').notNull(),
+    /** When this machine last pushed this source. */
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.reporterId, table.sourceId] })],
+);
+
+/** A reporter-push row as read from the database. */
+export type ReporterPushRow = typeof reporterPushes.$inferSelect;

@@ -22,6 +22,7 @@ import type { ButtonKey, PairRequest, Status } from 'protocol';
 import { GET as cronGET } from '../app/api/cron/sources/route';
 import { POST as buttonPOST } from '../app/api/v1/button/route';
 import { GET as frameGET } from '../app/api/v1/frame/route';
+import { POST as ingestPOST } from '../app/api/v1/ingest/[source]/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
 import { GET as firmwareGET } from '../app/api/v1/firmware/route';
 import { POST as statusPOST } from '../app/api/v1/status/route';
@@ -30,8 +31,10 @@ import type { ApiDeps } from '../src/api/deps';
 import { injectApiDeps } from '../src/api/runtime';
 import { applySettingsForm, type SettingsFormState } from '../src/dashboard/settings';
 import {
+  forceFullRefresh,
   listDevices,
   pairDeviceByCode,
+  renameDevice,
   type DeviceSummary,
   type PairByCodeResult,
 } from '../src/dashboard/devices';
@@ -72,12 +75,44 @@ import {
   type RotationView,
 } from '../src/dashboard/rotations';
 import {
+  previewWidgets,
+  saveLayout,
+  type SaveLayoutResult,
+} from '../src/dashboard/layouts';
+import {
+  createQuietHours,
+  createSchedule,
+  listQuietHoursViews,
+  listScheduleViews,
+  removeQuietHours,
+  removeSchedule,
+  type NewQuietHoursInput,
+  type NewScheduleInput,
+  type QuietHoursView,
+  type ScheduleView,
+} from '../src/dashboard/schedules';
+import {
   lastFrame as lastFrameOf,
   type Frame,
 } from '../src/frame/frame-service';
 import {
   storedFrameInputsProvider,
 } from '../src/frame/inputs';
+import type { RenderedFrame } from '../src/rendering';
+import {
+  readGauges,
+  readReadings,
+  recordReadings,
+  type Gauge,
+  type Reading,
+} from '../src/gauges';
+import {
+  createReporter,
+  listReporters,
+  revokeReporter,
+  type CreatedReporter,
+  type ReporterSummary,
+} from '../src/ingest';
 import { readSettings, writeSettings, type Settings } from '../src/settings/settings';
 import {
   createSourceRegistry,
@@ -106,6 +141,25 @@ const ROUTES: Readonly<
   'POST /api/v1/devices/pair': pairPOST,
   'POST /api/v1/status': statusPOST,
 };
+
+/** The real dynamic routes, matched by a pattern. Tickets add theirs here. */
+const DYNAMIC_ROUTES: ReadonlyArray<{
+  readonly method: string;
+  readonly pattern: RegExp;
+  readonly handler: (
+    request: Request,
+    match: RegExpMatchArray,
+  ) => Promise<Response>;
+}> = [
+  {
+    method: 'POST',
+    pattern: /^\/api\/v1\/ingest\/([^/]+)$/,
+    handler: (request, match) =>
+      ingestPOST(request, {
+        params: Promise.resolve({ source: decodeURIComponent(match[1]!) }),
+      }),
+  },
+];
 
 export interface ApiHarnessOptions {
   /** The instant the injected clock starts at (default: 2026-01-01T00:00:00Z). */
@@ -163,6 +217,27 @@ export interface RotationActions {
   rename(rotationId: string, name: string): Promise<void>;
 }
 
+/** The Schedules screen's actions, as the page's forms invoke them (#22). */
+export interface ScheduleActions {
+  create(input: NewScheduleInput): Promise<ScheduleView>;
+  list(): Promise<ScheduleView[]>;
+  remove(id: string): Promise<boolean>;
+  createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
+  listQuietHours(): Promise<QuietHoursView[]>;
+  removeQuietHours(id: string): Promise<boolean>;
+}
+
+/** The Layout editor's actions, as its module exposes them (#18). */
+export interface LayoutActions {
+  /** Saves an edited layout's widget instances, snapping and refusing overlaps. */
+  save(
+    layoutId: string,
+    widgets: readonly StoredWidgetInstance[],
+  ): Promise<SaveLayoutResult>;
+  /** The real server-rendered preview of a draft layout, at 1:1. */
+  preview(widgets: readonly StoredWidgetInstance[]): Promise<RenderedFrame>;
+}
+
 /** What a test observes when it acts as a device. */
 export interface DeviceClient {
   readonly token: string;
@@ -198,12 +273,20 @@ export interface DashboardActions {
    * code in, a result the UI can render out.
    */
   pairByCode(code: string): Promise<PairByCodeResult>;
-  /** The Devices page's list, newest first. */
+  /** The Devices page's list, newest first (each with its last frame thumbnail). */
   listDevices(): Promise<DeviceSummary[]>;
+  /** Renames a device the way the Devices page's rename form does. */
+  rename(deviceId: string, name: string): Promise<boolean>;
+  /** Forces the device's next poll to be a full `gray2` refresh (ticket #14). */
+  forceFull(deviceId: string): Promise<boolean>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
   /** The Rotations screen's actions (#16). */
   readonly rotations: RotationActions;
+  /** The Schedules screen's actions (#22). */
+  readonly schedules: ScheduleActions;
+  /** The Layout editor's actions (#18). */
+  readonly layouts: LayoutActions;
   /** Switches a device between cycling and pinned (#16, #17). */
   setMode(deviceId: string, mode: DeviceMode): Promise<void>;
   /** Puts a device on a layout, e.g. the dashboard's layout switch (#16, #17). */
@@ -222,6 +305,39 @@ export interface SettingsClient {
   write(patch: Partial<Settings>): Promise<Settings>;
   /** Saves the Settings form exactly as the page's action does. */
   saveForm(form: FormData): Promise<SettingsFormState>;
+}
+
+/**
+ * The gauge model's read/write, as a provider's source and the gauge widget use
+ * them (web/SPEC.md → Modules → Usage/gauge model; ticket #23).
+ */
+export interface GaugesClient {
+  /** Records readings the way a source would: coalescing and pruning apply. */
+  record(readings: readonly Reading[], now?: Date): Promise<void>;
+  /** The gauges the readings describe, using the stored settings and clock. */
+  read(): Promise<Gauge[]>;
+  /** A gauge's stored readings, oldest first, for storage assertions. */
+  readings(gaugeId?: string): Promise<Reading[]>;
+}
+
+/**
+ * The ingest module, as a reporter and the Reporters screen use it (web/SPEC.md
+ * → Modules → Ingest service; ticket #25). A push goes through the real route;
+ * the reporter actions are the ones the Reporters screen invokes.
+ */
+export interface IngestClient {
+  /** Pushes `body` to `source` through the real route, with a reporter token. */
+  push(
+    source: string,
+    body: unknown,
+    options: { readonly token: string },
+  ): Promise<Response>;
+  /** The Reporters screen: creates a machine's token, returned once. */
+  createReporter(name: string): Promise<CreatedReporter>;
+  /** The Reporters screen's list, newest first. */
+  listReporters(): Promise<ReporterSummary[]>;
+  /** The Reporters screen: revokes a machine's token. */
+  revokeReporter(id: string): Promise<boolean>;
 }
 
 /** A cron run's outcome: the status, and the body when it was accepted. */
@@ -254,6 +370,10 @@ export interface ApiHarness {
   sourceStatuses(): Promise<SourceStatus[]>;
   /** The Settings page's read/write, as the page and its form use them. */
   readonly settings: SettingsClient;
+  /** The gauge model's read/write, as a source and the widget use them. */
+  readonly gauges: GaugesClient;
+  /** The ingest module, as a reporter and the Reporters screen use it. */
+  readonly ingest: IngestClient;
   /** The owner's dashboard actions, not yet behind a route of their own. */
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
@@ -321,10 +441,19 @@ export async function createApiHarness(
         : new Request(new URL(input, BASE_URL), init);
     const url = new URL(received.url);
     const handler = ROUTES[`${received.method} ${url.pathname}`];
-    if (handler === undefined) {
-      return new Response('not found', { status: 404 });
+    if (handler !== undefined) {
+      return handler(injectApiDeps(received, deps));
     }
-    return handler(injectApiDeps(received, deps));
+    for (const route of DYNAMIC_ROUTES) {
+      if (route.method !== received.method) {
+        continue;
+      }
+      const match = url.pathname.match(route.pattern);
+      if (match !== null) {
+        return route.handler(injectApiDeps(received, deps), match);
+      }
+    }
+    return new Response('not found', { status: 404 });
   }
 
   function device({ token = devToken }: { token?: string } = {}): DeviceClient {
@@ -419,6 +548,38 @@ export async function createApiHarness(
         return applySettingsForm(db, form, clock.now());
       },
     },
+    gauges: {
+      record(readings, now) {
+        return recordReadings(db, readings, now ?? clock.now());
+      },
+      async read() {
+        return readGauges(db, await readSettings(db), clock.now());
+      },
+      readings(gaugeId) {
+        return readReadings(db, gaugeId === undefined ? {} : { gaugeId });
+      },
+    },
+    ingest: {
+      push(source, body, options) {
+        return request(`/api/v1/ingest/${encodeURIComponent(source)}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${options.token}`,
+          },
+          body: JSON.stringify(body),
+        });
+      },
+      createReporter(name) {
+        return createReporter(db, name, clock.now());
+      },
+      listReporters() {
+        return listReporters(db);
+      },
+      revokeReporter(id) {
+        return revokeReporter(db, id);
+      },
+    },
     dashboard: {
       claim(code) {
         return claimPairingCode(db, code, clock.now());
@@ -428,6 +589,12 @@ export async function createApiHarness(
       },
       listDevices() {
         return listDevices(db, clock.now());
+      },
+      rename(deviceId, name) {
+        return renameDevice(db, deviceId, name);
+      },
+      forceFull(deviceId) {
+        return forceFullRefresh(db, deviceId);
       },
       remove(deviceId) {
         return removeDevice(db, deviceId);
@@ -450,6 +617,34 @@ export async function createApiHarness(
         },
         rename(rotationId, name) {
           return renameRotation(db, rotationId, name, clock.now());
+        },
+      },
+      schedules: {
+        create(input) {
+          return createSchedule(db, input, clock.now());
+        },
+        list() {
+          return listScheduleViews(db);
+        },
+        remove(id) {
+          return removeSchedule(db, id);
+        },
+        createQuietHours(input) {
+          return createQuietHours(db, input, clock.now());
+        },
+        listQuietHours() {
+          return listQuietHoursViews(db);
+        },
+        removeQuietHours(id) {
+          return removeQuietHours(db, id);
+        },
+      },
+      layouts: {
+        save(layoutId, widgets) {
+          return saveLayout(db, layoutId, widgets, clock.now());
+        },
+        preview(widgets) {
+          return previewWidgets(db, widgets, clock.now());
         },
       },
       setMode(deviceId, mode) {

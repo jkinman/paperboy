@@ -72,6 +72,7 @@ describe('the API test harness', () => {
 
     const result = await api.deps.fetchers.weather!({
       settings: DEFAULT_SETTINGS,
+      now: api.clock.now(),
     });
 
     expect(result).toEqual({ high: 20 });
