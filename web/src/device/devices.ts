@@ -7,6 +7,7 @@
  */
 
 import { eq } from 'drizzle-orm';
+import type { Status } from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices, type DeviceRow } from '../db/schema';
@@ -28,13 +29,39 @@ export async function findDeviceByToken(
   return rows[0] ?? null;
 }
 
-/** Records that the device polled at `at` (updated on every successful poll). */
-export async function recordDeviceSeen(
+/**
+ * Records that the device polled at `at`, and the `nextPollSeconds` the server
+ * just told it to wait before polling again. The stored interval is what
+ * offline marking counts three of (see `isDeviceOnline`), so a device that is
+ * sleeping through quiet hours is not read as dead.
+ */
+export async function recordDevicePoll(
   db: Db,
   id: string,
   at: Date,
+  nextPollSeconds: number,
 ): Promise<void> {
-  await db.update(devices).set({ lastSeenAt: at }).where(eq(devices.id, id));
+  await db
+    .update(devices)
+    .set({ lastSeenAt: at, nextPollSeconds })
+    .where(eq(devices.id, id));
+}
+
+/**
+ * Stores the last status report a device sent (protocol/SPEC.md → Status
+ * body). This is what the Devices page shows: firmware, memory, RSSI, refresh
+ * counts, battery and the device's recent log lines.
+ */
+export async function recordDeviceStatus(
+  db: Db,
+  id: string,
+  status: Status,
+  at: Date,
+): Promise<void> {
+  await db
+    .update(devices)
+    .set({ lastStatus: status, lastStatusAt: at })
+    .where(eq(devices.id, id));
 }
 
 /**
