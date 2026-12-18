@@ -5,6 +5,16 @@ The paperboy web app: a single Next.js app on Vercel that is the **server** (sou
 - Spec: [SPEC.md](SPEC.md)
 - Kickoff and decision log: [KICKOFF.md](KICKOFF.md)
 
+## Setup
+
+Run the GitHub OAuth app wizard to create the app and capture its credentials in Doppler and `web/.env`:
+
+```bash
+./web/scripts/github-oauth-wizard.sh
+```
+
+Environment variable names are documented in [`.env.example`](.env.example).
+
 | Folder | What lives there |
 |---|---|
 | `app/` | Next.js App Router: route handlers (the device and ingest APIs) and, later, dashboard pages |
@@ -13,6 +23,7 @@ The paperboy web app: a single Next.js app on Vercel that is the **server** (sou
 | `test/` | Vitest tests, the golden frames and the API test harness |
 | `public/` | Static assets (icons) |
 | `drizzle/` | Generated SQLite migrations (see Database below) |
+| `scripts/` | Owner setup wizards (GitHub OAuth app) |
 | `notes/` | Working notes and prototypes |
 
 ## Frame renderer
