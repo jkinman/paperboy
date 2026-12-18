@@ -17,7 +17,8 @@
     "baseUrl": ".",
     "paths": {
       "protocol": ["protocol/src/index.ts"],
-      "protocol/*": ["protocol/src/*"]
+      "protocol/*": ["protocol/src/*"],
+      "@/*": ["./web/src/*"]
     }
   },
   "include": [
@@ -26,6 +27,7 @@
     "web/app",
     "web/src",
     "web/test",
+    "web/proxy.ts",
     "reporter/test",
     "vitest.config.ts"
   ]
