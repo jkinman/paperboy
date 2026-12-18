@@ -1,9 +1,11 @@
 /**
  * Reading and updating devices (web/SPEC.md → Schema → devices).
  *
- * This is the server's device store: a deep module behind a small interface.
- * Authentication is by token, which the store hashes before it looks anything
- * up; the token itself never leaves this boundary.
+ * This is the server's device store: a deep module behind a small interface. It
+ * authenticates by token (hashing before it looks anything up — the token
+ * itself never leaves this boundary), records what a poll and a status report
+ * store, and carries the dashboard's device-management mutations (#14): rename,
+ * the one-shot force-full request and removal.
  */
 
 import { eq } from 'drizzle-orm';
@@ -75,6 +77,44 @@ export async function recordDeviceStatus(
     .update(devices)
     .set({ lastStatus: status, lastStatusAt: at })
     .where(eq(devices.id, id));
+}
+
+/**
+ * Renames a device (web/SPEC.md → Device management → Rename). The name is the
+ * only owner-visible label, so this is all "rename" means. Returns whether a
+ * device with that id exists.
+ */
+export async function renameDevice(
+  db: Db,
+  id: string,
+  name: string,
+): Promise<boolean> {
+  const renamed = await db
+    .update(devices)
+    .set({ name })
+    .where(eq(devices.id, id))
+    .returning({ id: devices.id });
+  return renamed.length > 0;
+}
+
+/**
+ * Asks for the device's next poll to be a full refresh (web/SPEC.md → Device
+ * management → Force full refresh). The flag is a one-shot the frame handler
+ * consumes: ghosting is cleared by a full `gray2` frame, not by the render
+ * itself. Returns whether a device with that id exists.
+ */
+export async function requestForceFull(db: Db, id: string): Promise<boolean> {
+  const requested = await db
+    .update(devices)
+    .set({ forceFull: true })
+    .where(eq(devices.id, id))
+    .returning({ id: devices.id });
+  return requested.length > 0;
+}
+
+/** Clears a consumed force-full request, so the next poll plans normally. */
+export async function clearForceFull(db: Db, id: string): Promise<void> {
+  await db.update(devices).set({ forceFull: false }).where(eq(devices.id, id));
 }
 
 /**

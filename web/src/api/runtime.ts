@@ -14,6 +14,7 @@ import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
 import { appSources } from '../sources/definitions';
+import { weatherFetcher } from '../sources/weather';
 import { systemClock } from '../time/clock';
 import type { ApiDeps } from './deps';
 
@@ -60,6 +61,7 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     // Source fetchers, keyed by source id, are registered with their sources.
     // The calendar reads its private ICS URLs from Doppler and merges them.
     fetchers: {
+      weather: weatherFetcher,
       [CALENDAR_SOURCE_ID]: createCalendarFetcher({ urls: config.icsUrls }),
     },
     // The frame's inputs: #16's active layout/rotation state composed with

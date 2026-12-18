@@ -29,8 +29,10 @@ import type { ApiDeps } from '../src/api/deps';
 import { injectApiDeps } from '../src/api/runtime';
 import { applySettingsForm, type SettingsFormState } from '../src/dashboard/settings';
 import {
+  forceFullRefresh,
   listDevices,
   pairDeviceByCode,
+  renameDevice,
   type DeviceSummary,
   type PairByCodeResult,
 } from '../src/dashboard/devices';
@@ -76,6 +78,13 @@ import {
 import {
   storedFrameInputsProvider,
 } from '../src/frame/inputs';
+import {
+  readGauges,
+  readReadings,
+  recordReadings,
+  type Gauge,
+  type Reading,
+} from '../src/gauges';
 import { readSettings, writeSettings, type Settings } from '../src/settings/settings';
 import {
   createSourceRegistry,
@@ -193,8 +202,12 @@ export interface DashboardActions {
    * code in, a result the UI can render out.
    */
   pairByCode(code: string): Promise<PairByCodeResult>;
-  /** The Devices page's list, newest first. */
+  /** The Devices page's list, newest first (each with its last frame thumbnail). */
   listDevices(): Promise<DeviceSummary[]>;
+  /** Renames a device the way the Devices page's rename form does. */
+  rename(deviceId: string, name: string): Promise<boolean>;
+  /** Forces the device's next poll to be a full `gray2` refresh (ticket #14). */
+  forceFull(deviceId: string): Promise<boolean>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
   /** The Rotations screen's actions (#16). */
@@ -215,6 +228,19 @@ export interface SettingsClient {
   write(patch: Partial<Settings>): Promise<Settings>;
   /** Saves the Settings form exactly as the page's action does. */
   saveForm(form: FormData): Promise<SettingsFormState>;
+}
+
+/**
+ * The gauge model's read/write, as a provider's source and the gauge widget use
+ * them (web/SPEC.md → Modules → Usage/gauge model; ticket #23).
+ */
+export interface GaugesClient {
+  /** Records readings the way a source would: coalescing and pruning apply. */
+  record(readings: readonly Reading[], now?: Date): Promise<void>;
+  /** The gauges the readings describe, using the stored settings and clock. */
+  read(): Promise<Gauge[]>;
+  /** A gauge's stored readings, oldest first, for storage assertions. */
+  readings(gaugeId?: string): Promise<Reading[]>;
 }
 
 /** A cron run's outcome: the status, and the body when it was accepted. */
@@ -247,6 +273,8 @@ export interface ApiHarness {
   sourceStatuses(): Promise<SourceStatus[]>;
   /** The Settings page's read/write, as the page and its form use them. */
   readonly settings: SettingsClient;
+  /** The gauge model's read/write, as a source and the widget use them. */
+  readonly gauges: GaugesClient;
   /** The owner's dashboard actions, not yet behind a route of their own. */
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
@@ -401,6 +429,17 @@ export async function createApiHarness(
         return applySettingsForm(db, form, clock.now());
       },
     },
+    gauges: {
+      record(readings, now) {
+        return recordReadings(db, readings, now ?? clock.now());
+      },
+      async read() {
+        return readGauges(db, await readSettings(db), clock.now());
+      },
+      readings(gaugeId) {
+        return readReadings(db, gaugeId === undefined ? {} : { gaugeId });
+      },
+    },
     dashboard: {
       claim(code) {
         return claimPairingCode(db, code, clock.now());
@@ -410,6 +449,12 @@ export async function createApiHarness(
       },
       listDevices() {
         return listDevices(db, clock.now());
+      },
+      rename(deviceId, name) {
+        return renameDevice(db, deviceId, name);
+      },
+      forceFull(deviceId) {
+        return forceFullRefresh(db, deviceId);
       },
       remove(deviceId) {
         return removeDevice(db, deviceId);

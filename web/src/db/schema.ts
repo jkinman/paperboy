@@ -58,6 +58,12 @@ export const devices = sqliteTable(
     }),
     /** When the current layout's dwell started, for the cycling timer. */
     dwellStartedAt: integer('dwell_started_at', { mode: 'timestamp_ms' }),
+    /**
+     * Set by the dashboard's "force full refresh" (#14): the device's next poll
+     * is answered with a full `gray2` frame even if nothing changed, then this
+     * is cleared. The refresh planner (#11) reads it as its `force-full` reason.
+     */
+    forceFull: integer('force_full', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     uniqueIndex('devices_token_hash_unique').on(table.tokenHash),
@@ -235,6 +241,31 @@ export const sourceStates = sqliteTable('source_states', {
 
 /** A source-state row as read from the database. */
 export type SourceStateRow = typeof sourceStates.$inferSelect;
+
+/**
+ * One stored gauge reading (web/SPEC.md → Modules → Usage/gauge model).
+ *
+ * A provider's source emits **readings**; the model stores at most one per gauge
+ * per five minutes (readings closer than that coalesce into the cluster's first
+ * row) and prunes anything older than ninety days. `reading` is the JSON-encoded
+ * `Reading` (its `at` matches the row's `at`), so the model's shapes can evolve
+ * without a migration.
+ */
+export const gaugeReadings = sqliteTable(
+  'gauge_readings',
+  {
+    /** The gauge the reading is for, e.g. `anthropic.week` (`provider.window`). */
+    gaugeId: text('gauge_id').notNull(),
+    /** When the reading was taken (the newest reading in its five-minute cluster). */
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+    /** The JSON-encoded reading value. */
+    reading: text('reading').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.gaugeId, table.at] })],
+);
+
+/** A gauge-reading row as read from the database. */
+export type GaugeReadingRow = typeof gaugeReadings.$inferSelect;
 
 /**
  * The app's settings (web/SPEC.md → Dashboard screens → Settings): timezone,

@@ -10,11 +10,14 @@
 import type { Widget } from '../types';
 import { calendarWidget } from './calendar';
 import { helloWidget } from './hello';
+import { weatherPrecipitationWidget, weatherWidget } from './weather';
 
 /** Every widget type v1 can render, keyed by the name stored on a layout. */
 export const WIDGETS: Readonly<Record<string, Widget>> = {
   hello: helloWidget,
   calendar: calendarWidget,
+  weather: weatherWidget,
+  'weather-precipitation': weatherPrecipitationWidget,
 };
 
 /** The widget for a stored `type`, or null when no widget is registered. */
