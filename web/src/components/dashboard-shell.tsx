@@ -9,6 +9,7 @@ const NAV = [
   { href: '/', label: 'Overview' },
   { href: '/devices', label: 'Devices' },
   { href: '/rotations', label: 'Rotations' },
+  { href: '/schedules', label: 'Schedules' },
   { href: '/sources', label: 'Sources' },
   { href: '/settings', label: 'Settings' },
   { href: '/emulator', label: 'Emulator' },

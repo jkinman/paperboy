@@ -72,6 +72,18 @@ import {
   type RotationView,
 } from '../src/dashboard/rotations';
 import {
+  createQuietHours,
+  createSchedule,
+  listQuietHoursViews,
+  listScheduleViews,
+  removeQuietHours,
+  removeSchedule,
+  type NewQuietHoursInput,
+  type NewScheduleInput,
+  type QuietHoursView,
+  type ScheduleView,
+} from '../src/dashboard/schedules';
+import {
   lastFrame as lastFrameOf,
   type Frame,
 } from '../src/frame/frame-service';
@@ -169,6 +181,16 @@ export interface RotationActions {
   rename(rotationId: string, name: string): Promise<void>;
 }
 
+/** The Schedules screen's actions, as the page's forms invoke them (#22). */
+export interface ScheduleActions {
+  create(input: NewScheduleInput): Promise<ScheduleView>;
+  list(): Promise<ScheduleView[]>;
+  remove(id: string): Promise<boolean>;
+  createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
+  listQuietHours(): Promise<QuietHoursView[]>;
+  removeQuietHours(id: string): Promise<boolean>;
+}
+
 /** What a test observes when it acts as a device. */
 export interface DeviceClient {
   readonly token: string;
@@ -212,6 +234,8 @@ export interface DashboardActions {
   remove(deviceId: string): Promise<boolean>;
   /** The Rotations screen's actions (#16). */
   readonly rotations: RotationActions;
+  /** The Schedules screen's actions (#22). */
+  readonly schedules: ScheduleActions;
   /** Switches a device between cycling and pinned (#16, #17). */
   setMode(deviceId: string, mode: DeviceMode): Promise<void>;
   /** Puts a device on a layout, e.g. the dashboard's layout switch (#16, #17). */
@@ -477,6 +501,26 @@ export async function createApiHarness(
         },
         rename(rotationId, name) {
           return renameRotation(db, rotationId, name, clock.now());
+        },
+      },
+      schedules: {
+        create(input) {
+          return createSchedule(db, input, clock.now());
+        },
+        list() {
+          return listScheduleViews(db);
+        },
+        remove(id) {
+          return removeSchedule(db, id);
+        },
+        createQuietHours(input) {
+          return createQuietHours(db, input, clock.now());
+        },
+        listQuietHours() {
+          return listQuietHoursViews(db);
+        },
+        removeQuietHours(id) {
+          return removeQuietHours(db, id);
         },
       },
       setMode(deviceId, mode) {
