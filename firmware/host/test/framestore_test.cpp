@@ -274,8 +274,8 @@ TEST_CASE("the old image of a bw1 frame is the frame itself") {
 TEST_CASE("the old image of a gray2 frame is thresholded") {
   FakeFlash flash(kRegion);
   FrameStore store(flash, kSmall, kRegion);
-  // 0x1B is levels 0, 1, 2, 3, so the two nibbles 0-1 go black and 2-3 white:
-  // a bit per pixel across two gray2 bytes gives 0b00110011 = 0x33.
+  // 0x1B holds the levels 0, 1, 2, 3 (bits 00 01 10 11): levels 0-1 go black
+  // and 2-3 white, so two gray2 bytes give 0b00110011 = 0x33.
   REQUIRE(store.save(gray2Frame(0x1B, "\"etag\"")));
 
   const auto old = store.oldImage();
@@ -350,7 +350,4 @@ TEST_CASE("a window that is not a multiple of eight is refused") {
   REQUIRE(loaded.has_value());
   CHECK(loaded->data == filled(kSmall.bw1Bytes(), 0xFF));
 }
-
-
-
 
