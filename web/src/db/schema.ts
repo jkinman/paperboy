@@ -288,3 +288,61 @@ export const settings = sqliteTable('settings', {
 
 /** A settings row as read from the database. */
 export type SettingsRow = typeof settings.$inferSelect;
+
+/**
+ * A reporter token, one per machine (web/SPEC.md → Modules → Ingest service, →
+ * Dashboard screens → Reporters).
+ *
+ * The owner creates one per computer in the dashboard; the reporter on that
+ * machine pushes with it. Like device tokens it is stored only as a hash, so a
+ * database leak can't be replayed, and revoking it is deleting the row.
+ * `lastPushAt` is what the Reporters screen shows as "last push per machine".
+ */
+export const reporters = sqliteTable(
+  'reporters',
+  {
+    id: text('id').primaryKey(),
+    /** The owner's label for the machine, e.g. `Work laptop`. */
+    name: text('name').notNull(),
+    /** hex SHA-256 of the reporter token; the token itself is never stored. */
+    tokenHash: text('token_hash').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    /** When this machine last pushed; null until it does. */
+    lastPushAt: integer('last_push_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    uniqueIndex('reporters_token_hash_unique').on(table.tokenHash),
+  ],
+);
+
+/** A reporter row as read from the database. */
+export type ReporterRow = typeof reporters.$inferSelect;
+
+/**
+ * One machine's most recent push for one source (web/SPEC.md → Modules →
+ * Ingest service: "stores per-machine values and sums them per source").
+ *
+ * A push replaces this machine's value for that source and leaves every other
+ * machine's alone, so several machines add up rather than overwrite each other.
+ * The value is the JSON body the reporter sent, unmodified; the source's own
+ * combiner turns the set of them into the stored source value and its gauges.
+ * Rows go with their reporter when it is revoked.
+ */
+export const reporterPushes = sqliteTable(
+  'reporter_pushes',
+  {
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => reporters.id, { onDelete: 'cascade' }),
+    /** The push-fed source id, e.g. `claude-code`. */
+    sourceId: text('source_id').notNull(),
+    /** The machine's last pushed body, JSON-encoded. */
+    value: text('value').notNull(),
+    /** When this machine last pushed this source. */
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.reporterId, table.sourceId] })],
+);
+
+/** A reporter-push row as read from the database. */
+export type ReporterPushRow = typeof reporterPushes.$inferSelect;
