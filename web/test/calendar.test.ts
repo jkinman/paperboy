@@ -24,9 +24,9 @@ import {
   type CalendarAgenda,
   type CalendarFeed,
 } from '../src/calendar';
+import { calendarWidget, widgetFor } from '../src/rendering';
 import { appSources } from '../src/sources/definitions';
 import { createApiHarness, type ApiHarness } from './api-harness';
-
 const workIcs = readFileSync(
   new URL('./fixtures/calendars/work.ics', import.meta.url),
   'utf8',
@@ -305,6 +305,10 @@ describe('the calendar source', () => {
       credentials: ['PAPERBOY_ICS_URLS'],
     });
     expect(appSources.get('calendar')?.intervalMs).toBeGreaterThan(0);
+  });
+
+  it('is reachable as a layout widget by its type name', () => {
+    expect(widgetFor('calendar')).toBe(calendarWidget);
   });
 
   it('fetches its ICS URLs and stores the merged agenda on the cron tick', async () => {

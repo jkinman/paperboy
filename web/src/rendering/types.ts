@@ -38,6 +38,18 @@ export interface WidgetBox {
 export interface WidgetInstance {
   readonly id: string;
   readonly widget: Widget;
+  /**
+   * The widget registry key this instance was resolved from, when it came from
+   * a stored layout. Part of the frame's identity: swapping a widget's type
+   * must change the frame's `ETag`, even if its box is unchanged (#16).
+   */
+  readonly type?: string;
+  /**
+   * The per-instance settings the stored layout carried, when it came from one.
+   * Part of the frame's identity: a settings-only edit must change the `ETag`
+   * (#16). Widgets still render from `data`, not from here.
+   */
+  readonly settings?: Readonly<Record<string, unknown>>;
   readonly box: WidgetBox;
   /** Defaults to `threshold`. */
   readonly quantise?: QuantiseMode;

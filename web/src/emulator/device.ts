@@ -1,5 +1,5 @@
 /**
- * The emulator's device (web/SPEC.md → Device emulator; ticket #7).
+ * The emulator's device (web/SPEC.md → Device emulator; tickets #7 and #15).
  *
  * One browser tab is one device. This module is that device's behaviour behind
  * a small interface, with everything external — the network, storage and time —
@@ -11,7 +11,16 @@
  *   reload keeps the same one;
  * - it polls `GET /frame`, decodes `gray2`/`bw1` with the shared `protocol`
  *   codec, follows `X-Paperboy-Next` and handles `304` and `401`;
- * - it logs every call's method, path, status and size.
+ * - it reports its status like firmware, `POST /status` every 15 minutes and at
+ *   the end of any wake that hit an error (protocol/SPEC.md → Status body);
+ * - it has an **offline toggle**: while offline it keeps its last frame, makes
+ *   no requests, retries with the protocol's backoff (60 s, then 2 m and 5 m,
+ *   up to 5 m) and, after 3 consecutive failures, draws the offline badge over
+ *   the frame it kept — a local partial refresh, as the device does;
+ * - it can be sped up, so a manual tester does not wait 15 minutes for a report;
+ * - it enforces panel health: after 5 non-full refreshes the next poll asks for
+ *   a full frame with `GET /frame?full=1` ({@link shouldForceFull}), and it logs
+ *   every call's method, path, status and size.
  *
  * It uses only the public device protocol: the same paths, headers and bodies
  * the firmware uses.
@@ -32,17 +41,35 @@ import {
   pairPendingResponseSchema,
   refreshKindSchema,
   resolveWindow,
+  statusSchema,
   unpackBw1,
   unpackGray2,
   type FrameFormat,
   type FrameWindow,
+  type RefreshCounts,
   type RefreshKind,
+  type Status,
 } from 'protocol';
+
+import { shouldForceFull } from './refresh';
 
 /** The pairing call's path (protocol v1: every path is under `/api/v1`). */
 export const PAIR_PATH = '/api/v1/devices/pair';
 /** The frame poll's path. */
 export const FRAME_PATH = '/api/v1/frame';
+/**
+ * The frame poll's path for a device: `?full=1` once {@link shouldForceFull},
+ * so the server hands back a full `gray2` frame (protocol/SPEC.md → Refresh
+ * policy). The request log then shows the rule in action.
+ */
+function framePollPath(nonFullRefreshes: number): string {
+  return shouldForceFull(nonFullRefreshes)
+    ? `${FRAME_PATH}?full=1`
+    : FRAME_PATH;
+}
+
+/** The status report's path. */
+export const STATUS_PATH = '/api/v1/status';
 /** The firmware version the emulator reports; like a device it always sends one. */
 export const EMULATOR_FW = 'emulator/0.1.0';
 /** How long the device waits before re-posting its pairing code, in ms. */
@@ -51,6 +78,20 @@ export const PAIR_RETRY_MS = 5_000;
 export const DEFAULT_NEXT_POLL_SECONDS = 60;
 /** How long to wait after a failed call before trying again, in ms. */
 export const ERROR_RETRY_MS = 60_000;
+/** How often a healthy device reports its status (protocol v1: 15 minutes). */
+export const STATUS_REPORT_INTERVAL_MS = 15 * 60 * 1000;
+/** The retry delays after failed attempts while unreachable, in seconds. */
+export const OFFLINE_BACKOFF_SECONDS = [60, 120, 300] as const;
+/** Consecutive failures before the device draws its offline badge. */
+export const OFFLINE_BADGE_AFTER_FAILURES = 3;
+/** A plausible `awakeMs` for the emulated device. */
+export const EMULATED_AWAKE_MS = 4_200;
+/** A plausible Wi-Fi signal, in dBm. */
+export const EMULATED_RSSI = -55;
+/** A plausible free heap, in bytes. */
+export const EMULATED_HEAP_FREE = 184_320;
+/** The battery voltage the emulator reports until it is set, in millivolts. */
+export const DEFAULT_BATTERY_MV = 4_000;
 /** The most recent calls the request log keeps. */
 const MAX_LOG_ENTRIES = 100;
 
@@ -98,6 +139,13 @@ export interface RequestLogEntry {
   readonly status: number;
   /** The size of the response body, in bytes. */
   readonly bytes: number;
+  /**
+   * The backoff before the next attempt, in seconds, on a failed attempt. This
+   * is what shows the offline schedule in the log.
+   */
+  readonly retryInSeconds?: number;
+  /** A short note when there was no HTTP status, e.g. `offline`. */
+  readonly note?: string;
 }
 
 /** `pairing` until the token is collected, then `ready`. */
@@ -127,6 +175,25 @@ export interface EmulatorState {
   /** Every call, newest first. */
   readonly log: readonly RequestLogEntry[];
   readonly lastError: string | null;
+  /** Whether the tab is simulating a disconnected network. */
+  readonly offline: boolean;
+  /** Drawn over the retained frame after 3 consecutive failed attempts. */
+  readonly offlineBadge: boolean;
+  /** Consecutive failed attempts; zero once a call succeeds. */
+  readonly failedAttempts: number;
+  /** Poll wakes since the tab started, reported as `wakes`. */
+  readonly wakes: number;
+  /** Refreshes drawn, by kind, reported as `refreshCounts`. */
+  readonly refreshCounts: RefreshCounts;
+  /**
+   * Refreshes drawn since the last full. At {@link NON_FULL_REFRESH_LIMIT} the
+   * next poll asks for a full (`GET /frame?full=1`).
+   */
+  readonly nonFullRefreshes: number;
+  /** The fake battery voltage the tab reports, in millivolts. */
+  readonly batteryMv: number;
+  /** How much faster than real time the tab runs, for manual testing. */
+  readonly speed: number;
 }
 
 export interface EmulatorOptions {
@@ -139,6 +206,12 @@ export interface EmulatorOptions {
   readonly hwId?: string;
   /** Overrides the firmware version the emulator reports. */
   readonly fw?: string;
+  /** Starts with the network already simulated as down. */
+  readonly offline?: boolean;
+  /** The fake battery voltage to report, in millivolts. */
+  readonly batteryMv?: number;
+  /** Runs the tab's clock this many times faster than real time (default 1). */
+  readonly speed?: number;
 }
 
 /** The browser device the emulator panel drives. */
@@ -147,6 +220,16 @@ export interface Emulator {
   start(): Promise<void>;
   /** Stops the poll loop; `start` begins it again. */
   stop(): void;
+  /**
+   * Turns the simulated network off or on. Going offline fails the next poll at
+   * once and starts the backoff; coming back online polls again, which clears
+   * the badge.
+   */
+  setOffline(offline: boolean): Promise<void>;
+  /** Sets the fake battery voltage the status report carries. */
+  setBatteryMv(millivolts: number): void;
+  /** Runs the tab's clock `speed` times faster than real time. */
+  setSpeed(speed: number): void;
   getState(): EmulatorState;
   /** Calls `listener` on every state change; returns an unsubscribe. */
   subscribe(listener: (state: EmulatorState) => void): () => void;
@@ -189,6 +272,20 @@ export function tabStorage(): EmulatorStorage {
   }
 }
 
+/** The backoff before the attempt after `failures` consecutive failures. */
+function backoffSeconds(failures: number): number {
+  const index = Math.min(
+    Math.max(failures - 1, 0),
+    OFFLINE_BACKOFF_SECONDS.length - 1,
+  );
+  return OFFLINE_BACKOFF_SECONDS[index];
+}
+
+/** A positive, finite speed, or the real-time default. */
+function normaliseSpeed(speed: number): number {
+  return Number.isFinite(speed) && speed > 0 ? speed : 1;
+}
+
 /** Creates one tab's device. */
 export function createEmulator(options: EmulatorOptions): Emulator {
   const { storage } = options;
@@ -206,10 +303,26 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     nextPollSeconds: null,
     log: [],
     lastError: null,
+    offline: options.offline ?? false,
+    offlineBadge: false,
+    failedAttempts: 0,
+    wakes: 0,
+    refreshCounts: { full: 0, fast: 0, partial: 0 },
+    nonFullRefreshes: 0,
+    batteryMv: options.batteryMv ?? DEFAULT_BATTERY_MV,
+    speed: normaliseSpeed(options.speed ?? 1),
   };
   const listeners = new Set<(next: EmulatorState) => void>();
   let running = false;
   let timer: unknown = null;
+  /**
+   * The device's own clock, in milliseconds. It advances as the device sleeps,
+   * so "every 15 minutes" stays 15 of the device's minutes however fast the tab
+   * is being run.
+   */
+  let deviceMs = 0;
+  /** When the last status report went out, on the device's clock. */
+  let lastStatusMs = 0;
 
   function readHwId(): string {
     const stored = storage.get(HW_ID_KEY);
@@ -228,33 +341,43 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     }
   }
 
+  /** Adds one entry to the request log, newest first. */
+  function logEntry(entry: RequestLogEntry): void {
+    publish({ log: [entry, ...state.log].slice(0, MAX_LOG_ENTRIES) });
+  }
+
   /** Makes one call, logging it, and returns the response with its bytes. */
   async function call(
     method: string,
     path: string,
     init: RequestInit,
   ): Promise<{ response: Response; bytes: Uint8Array }> {
-    const response = await options.fetch(path, { ...init, method });
+    let response: Response;
+    try {
+      response = await options.fetch(path, { ...init, method });
+    } catch (error) {
+      logEntry({ method, path, status: 0, bytes: 0, note: 'network error' });
+      throw error;
+    }
     const bytes = new Uint8Array(await response.arrayBuffer());
-    publish({
-      log: [
-        { method, path, status: response.status, bytes: bytes.length },
-        ...state.log,
-      ].slice(0, MAX_LOG_ENTRIES),
-    });
+    logEntry({ method, path, status: response.status, bytes: bytes.length });
     return { response, bytes };
   }
 
-  /** Runs `next` after `delayMs`, unless the tab has been stopped. */
+  /** Runs `next` after `delayMs` of the device's time, unless stopped. */
   function schedule(delayMs: number, next: () => Promise<void>): void {
     if (!running) {
       return;
     }
     clearTimer();
+    deviceMs += delayMs;
+    // Run the tab's clock fast for manual testing; the device still thinks in
+    // its own (unscaled) milliseconds.
+    const realDelayMs = Math.max(0, Math.round(delayMs / state.speed));
     timer = timers.setTimeout(() => {
       timer = null;
       return run(next);
-    }, delayMs);
+    }, realDelayMs);
   }
 
   function clearTimer(): void {
@@ -283,9 +406,118 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     schedule(delayMs, next);
   }
 
+  /** Counts a failed attempt and shows the badge once three have passed. */
+  function noteFailure(): number {
+    const failedAttempts = state.failedAttempts + 1;
+    publish({
+      failedAttempts,
+      offlineBadge: failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES,
+    });
+    return failedAttempts;
+  }
+
+  /** A successful call clears the failure streak and the badge. */
+  function noteSuccess(): void {
+    if (state.failedAttempts === 0 && !state.offlineBadge) {
+      return;
+    }
+    publish({ failedAttempts: 0, offlineBadge: false });
+  }
+
+  /** Annotates the newest log entry with the backoff it is being retried after. */
+  function markRetry(retryInSeconds: number): void {
+    if (state.log.length === 0) {
+      return;
+    }
+    const [latest, ...rest] = state.log;
+    publish({ log: [{ ...latest, retryInSeconds }, ...rest] });
+  }
+
+  /** A simulated failed attempt: no request, logged with its backoff. */
+  async function offlineAttempt(
+    method: string,
+    path: string,
+    next: () => Promise<void>,
+  ): Promise<void> {
+    const retryInSeconds = backoffSeconds(noteFailure());
+    logEntry({ method, path, status: 0, bytes: 0, retryInSeconds, note: 'offline' });
+    schedule(retryInSeconds * 1000, next);
+  }
+
+  /** Handles a real failed attempt: report it, then back off. */
+  async function pollFailed(
+    message: string,
+    next: () => Promise<void>,
+  ): Promise<void> {
+    const retryInSeconds = backoffSeconds(noteFailure());
+    markRetry(retryInSeconds);
+    publish({ lastError: message });
+    // At the end of a wake that hit an error, the device reports it.
+    await reportStatus(message);
+    schedule(retryInSeconds * 1000, next);
+  }
+
+  /** The status body, validated against the shared protocol schema. */
+  function buildStatus(error: string | null): Status {
+    return statusSchema.parse({
+      fw,
+      awakeMs: EMULATED_AWAKE_MS,
+      wakes: state.wakes,
+      resetReason: state.wakes <= 1 ? 'power-on' : 'deep-sleep',
+      rssi: EMULATED_RSSI,
+      heapFree: EMULATED_HEAP_FREE,
+      refreshCounts: state.refreshCounts,
+      batteryMv: state.batteryMv,
+      ...(error === null ? {} : { lastError: error }),
+    });
+  }
+
+  /**
+   * Posts a status report (protocol/SPEC.md → Status body). It never throws: a
+   * report that cannot be sent must not break the poll loop.
+   */
+  async function reportStatus(error: string | null): Promise<void> {
+    const token = storage.get(TOKEN_KEY);
+    if (token === null || state.offline) {
+      return;
+    }
+    try {
+      await call('POST', STATUS_PATH, {
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(buildStatus(error ?? state.lastError)),
+      });
+      lastStatusMs = deviceMs;
+    } catch (reportError) {
+      publish({ lastError: describeError(reportError) });
+    }
+  }
+
+  /** Reports the status when 15 of the device's minutes have passed. */
+  async function reportStatusIfDue(): Promise<void> {
+    if (deviceMs - lastStatusMs < STATUS_REPORT_INTERVAL_MS) {
+      return;
+    }
+    await reportStatus(state.lastError);
+  }
+
+  /** Counts the refresh a decoded frame drew. */
+  function countRefresh(kind: RefreshKind): RefreshCounts {
+    return {
+      ...state.refreshCounts,
+      [kind]: state.refreshCounts[kind] + 1,
+    };
+  }
+
   /** Posts the pairing request and handles whichever answer comes back. */
   async function requestPairing(): Promise<void> {
     if (!running) {
+      return;
+    }
+    if (state.offline) {
+      await offlineAttempt('POST', PAIR_PATH, requestPairing);
       return;
     }
     const { response, bytes } = await call('POST', PAIR_PATH, {
@@ -345,18 +577,42 @@ export function createEmulator(options: EmulatorOptions): Emulator {
       return;
     }
 
+    // The toggle makes the network fail like it would when unreachable.
+    if (state.offline) {
+      await offlineAttempt(
+        'GET',
+        framePollPath(state.nonFullRefreshes),
+        pollFrame,
+      );
+      return;
+    }
+
+    publish({ wakes: state.wakes + 1 });
+
     const etag = storage.get(ETAG_KEY);
-    const { response, bytes } = await call('GET', FRAME_PATH, {
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(etag === null ? {} : { 'if-none-match': etag }),
-      },
-    });
+    let response: Response;
+    let bytes: Uint8Array;
+    try {
+      ({ response, bytes } = await call(
+        'GET',
+        framePollPath(state.nonFullRefreshes),
+        {
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(etag === null ? {} : { 'if-none-match': etag }),
+          },
+        },
+      ));
+    } catch (error) {
+      await pollFailed(describeError(error), pollFrame);
+      return;
+    }
     if (!running) {
       return;
     }
 
     if (response.status === 200) {
+      noteSuccess();
       const frame = decodeFrame(response, bytes, state.frame);
       const responseEtag = response.headers.get('etag');
       if (responseEtag === null) {
@@ -365,7 +621,18 @@ export function createEmulator(options: EmulatorOptions): Emulator {
         storage.set(ETAG_KEY, responseEtag);
       }
       const next = nextPollSeconds(response);
-      publish({ phase: 'ready', frame, nextPollSeconds: next, lastError: null });
+      publish({
+        phase: 'ready',
+        frame,
+        nextPollSeconds: next,
+        lastError: null,
+        refreshCounts: countRefresh(frame.refresh),
+        // A full clears the streak; anything else extends it. Once it reaches
+        // the limit the next poll forces a full (see {@link framePollPath}).
+        nonFullRefreshes:
+          frame.refresh === 'full' ? 0 : state.nonFullRefreshes + 1,
+      });
+      await reportStatusIfDue();
       schedule(next * 1000, pollFrame);
       return;
     }
@@ -373,14 +640,17 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     // Nothing changed: the panel keeps what it has, and the server still says
     // when to come back.
     if (response.status === 304) {
+      noteSuccess();
       const next = nextPollSeconds(response);
       publish({ phase: 'ready', nextPollSeconds: next, lastError: null });
+      await reportStatusIfDue();
       schedule(next * 1000, pollFrame);
       return;
     }
 
     // The device was removed in the dashboard: forget the token and pair again.
     if (response.status === 401) {
+      noteSuccess();
       wipeCredential();
       publish({
         phase: 'pairing',
@@ -394,11 +664,7 @@ export function createEmulator(options: EmulatorOptions): Emulator {
       return;
     }
 
-    retryWith(
-      `frame poll failed with ${response.status}`,
-      ERROR_RETRY_MS,
-      pollFrame,
-    );
+    await pollFailed(`frame poll failed with ${response.status}`, pollFrame);
   }
 
   function wipeCredential(): void {
@@ -422,9 +688,43 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     clearTimer();
   }
 
+  async function setOffline(offline: boolean): Promise<void> {
+    if (state.offline === offline) {
+      return;
+    }
+    publish({ offline });
+    if (!running) {
+      return;
+    }
+    // Fail (or retry) at once rather than waiting on the previous timer.
+    clearTimer();
+    await run(() =>
+      storage.get(TOKEN_KEY) === null ? requestPairing() : pollFrame(),
+    );
+  }
+
+  function setBatteryMv(millivolts: number): void {
+    const batteryMv = Math.max(0, Math.round(millivolts));
+    if (batteryMv === state.batteryMv) {
+      return;
+    }
+    publish({ batteryMv });
+  }
+
+  function setSpeed(speed: number): void {
+    const next = normaliseSpeed(speed);
+    if (next === state.speed) {
+      return;
+    }
+    publish({ speed: next });
+  }
+
   return {
     start,
     stop,
+    setOffline,
+    setBatteryMv,
+    setSpeed,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
