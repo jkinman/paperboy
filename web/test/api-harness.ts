@@ -17,10 +17,11 @@
  * establishes; later tickets add their routes to {@link ROUTES}.
  */
 
-import type { PairRequest } from 'protocol';
+import type { PairRequest, Status } from 'protocol';
 
 import { GET as frameGET } from '../app/api/v1/frame/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
+import { POST as statusPOST } from '../app/api/v1/status/route';
 import type { ApiDeps } from '../src/api/deps';
 import { createDeviceFrameInputs } from '../src/api/frame-inputs';
 import { injectApiDeps } from '../src/api/runtime';
@@ -30,6 +31,7 @@ import { seedDevice, seedDevDevice } from '../src/db/seed';
 import type { DeviceMode, DeviceRow } from '../src/db/schema';
 import {
   findDeviceByToken,
+  recordDevicePoll,
   removeDevice,
   type DeviceRecord,
 } from '../src/device/devices';
@@ -83,6 +85,7 @@ const ROUTES: Readonly<
 > = {
   'GET /api/v1/frame': frameGET,
   'POST /api/v1/devices/pair': pairPOST,
+  'POST /api/v1/status': statusPOST,
 };
 
 export interface ApiHarnessOptions {
@@ -138,6 +141,8 @@ export interface DeviceClient {
     readonly full?: boolean;
     readonly ifNoneMatch?: string;
   }): Promise<DeviceFrame>;
+  /** Posts a status report the way the firmware does; resolves to its status. */
+  reportStatus(status: Status): Promise<number>;
 }
 
 /** A decoded `POST /devices/pair` response: pending or paired. */
@@ -193,6 +198,12 @@ export interface ApiHarness {
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
   /** Inserts a stored layout, e.g. to put in a rotation (ticket #16). */
   seedLayout(options: SeedLayoutOptions): Promise<LayoutRecord>;
+  /**
+   * Stands in for the server sending a device a particular `X-Paperboy-Next`
+   * (e.g. a quiet-hours-length sleep, #16), recording it as the interval last
+   * sent so offline marking can count three of it.
+   */
+  setNextPollInterval(token: string, seconds: number): Promise<void>;
   /** The stored device row for a token, for clock and state assertions. */
   deviceRecord(token: string): Promise<DeviceRecord | null>;
   /** The last frame stored for a token's device, for cache/thumbnail assertions. */
@@ -260,6 +271,17 @@ export async function createApiHarness(
         const response = await request(path, { headers });
         return decodeFrameResponse(response);
       },
+      async reportStatus(status): Promise<number> {
+        const response = await request('/api/v1/status', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(status),
+        });
+        return response.status;
+      },
     };
   }
 
@@ -288,7 +310,7 @@ export async function createApiHarness(
         return pairDeviceByCode(db, code, clock.now());
       },
       listDevices() {
-        return listDevices(db);
+        return listDevices(db, clock.now());
       },
       remove(deviceId) {
         return removeDevice(db, deviceId);
@@ -334,6 +356,18 @@ export async function createApiHarness(
     },
     async seedLayout(layout) {
       return createLayout(db, layout, clock.now());
+    },
+    async setNextPollInterval(token, seconds) {
+      const device = await findDeviceByToken(db, token);
+      if (device === null) {
+        throw new Error('no device holds that token');
+      }
+      await recordDevicePoll(
+        db,
+        device.id,
+        device.lastSeenAt ?? clock.now(),
+        seconds,
+      );
     },
     async deviceRecord(token) {
       return findDeviceByToken(db, token);

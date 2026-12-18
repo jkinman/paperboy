@@ -15,6 +15,7 @@
  */
 
 import { desc } from 'drizzle-orm';
+import type { Status } from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices } from '../db/schema';
@@ -22,6 +23,27 @@ import { claimPairingCode } from '../device/pairing';
 
 /** A code is exactly six of the characters the panel shows. */
 export const PAIRING_CODE_PATTERN = /^[A-Z0-9]{6}$/;
+
+/** A device is marked offline once it has missed three of its own polls. */
+export const OFFLINE_AFTER_MISSED_POLLS = 3;
+
+/**
+ * Whether a device is online at `now`: it has polled, and fewer than three of
+ * the poll intervals the server last sent it have passed in silence. Counting
+ * that stored interval — never a fixed minute — is what keeps a device sleeping
+ * through a quiet-hours-long `X-Paperboy-Next` from reading as a dead unit.
+ */
+export function isDeviceOnline(
+  lastSeenAt: Date | null,
+  nextPollSeconds: number,
+  now: Date,
+): boolean {
+  if (lastSeenAt === null) {
+    return false;
+  }
+  const silenceMs = now.getTime() - lastSeenAt.getTime();
+  return silenceMs <= OFFLINE_AFTER_MISSED_POLLS * nextPollSeconds * 1000;
+}
 
 /** One paired device, as the Devices page shows it. */
 export interface DeviceSummary {
@@ -31,6 +53,14 @@ export interface DeviceSummary {
   readonly createdAt: Date;
   /** The last poll; null until the device has fetched a frame. */
   readonly lastSeenAt: Date | null;
+  /** Seconds the server last told this device to wait between polls. */
+  readonly nextPollSeconds: number;
+  /** The last status report, or null until the device sends one. */
+  readonly status: Status | null;
+  /** When the last status report arrived; null until the first one. */
+  readonly lastStatusAt: Date | null;
+  /** Online when it has polled and has not missed three polls. */
+  readonly online: boolean;
 }
 
 /** Why a code could not be claimed. `invalid` is rejected before any lookup. */
@@ -78,18 +108,26 @@ export async function pairDeviceByCode(
   };
 }
 
-/** Every paired device, newest first. */
-export async function listDevices(db: Db): Promise<DeviceSummary[]> {
-  return db
+/** Every paired device, newest first, each marked online or offline at `now`. */
+export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
+  const rows = await db
     .select({
       id: devices.id,
       name: devices.name,
       hwId: devices.hwId,
       createdAt: devices.createdAt,
       lastSeenAt: devices.lastSeenAt,
+      nextPollSeconds: devices.nextPollSeconds,
+      status: devices.lastStatus,
+      lastStatusAt: devices.lastStatusAt,
     })
     .from(devices)
     .orderBy(desc(devices.createdAt));
+
+  return rows.map((row) => ({
+    ...row,
+    online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
+  }));
 }
 
 /** Upper-cased with whitespace removed, matching how codes are written. */
