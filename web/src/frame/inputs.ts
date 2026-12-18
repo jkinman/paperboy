@@ -3,32 +3,39 @@
  * Modules → Frame service).
  *
  * A frame is a pure function of its inputs, so this is where "the world" enters
- * it: the cached source values and the owner's settings become the widget data.
- * Both live behind a small read, so a source refresh or a settings save changes
- * the inputs, and therefore the frame's `ETag`, without any invalidation step.
- *
- * Layouts (#16) will choose the active layout per device; until then the hello
- * layout stands in, exactly as the frame service's default does.
+ * it: the device's active layout (its rotation's current layout, cycling on the
+ * dwell or pinned in place, #16) and the cached source values and the owner's
+ * settings (#19), which become the widget data. Both live behind a small read,
+ * so a layout switch, a source refresh or a settings save changes the inputs,
+ * and therefore the frame's `ETag`, without any invalidation step.
  */
 
 import type { ApiDeps } from '../api/deps';
 import type { Db } from '../db/client';
+import { resolveDeviceLayout } from '../device/rotation';
 import type { DeviceRecord } from '../device/devices';
 import { readSettings } from '../settings/settings';
 import { readSourceValues } from '../sources/state';
-import { defaultFrameInputs, type FrameInputs } from './frame-service';
+import type { FrameInputs } from './frame-service';
 
-/** The stored inputs for a device's next frame: layouts aside, the world. */
+/** The stored inputs for a device's next frame: its layout, sources and settings. */
 export async function storedFrameInputs(
   db: Db,
-  _device: DeviceRecord,
-  _now: Date,
+  device: DeviceRecord,
+  now: Date,
 ): Promise<FrameInputs> {
-  const [sources, settings] = await Promise.all([
+  const [resolved, sources, settings] = await Promise.all([
+    resolveDeviceLayout(db, device, now),
     readSourceValues(db),
     readSettings(db),
   ]);
-  return { ...defaultFrameInputs(), data: { sources, settings } };
+  return {
+    layout: resolved.layout,
+    data: { sources, settings },
+    badge: false,
+    attention: false,
+    format: 'gray2',
+  };
 }
 
 /** The provider the runtime wires into {@link ApiDeps.frameInputs}. */
@@ -38,12 +45,12 @@ export function storedFrameInputsProvider(db: Db): ApiDeps['frameInputs'] {
 
 /**
  * Overlays `override` onto `base`, merging their widget data. Tests use this to
- * change one input (a layout, a badge) while the stored sources and settings
- * still flow through, which is exactly what the runtime does.
+ * change one input (a layout, a badge) while the stored layout, sources and
+ * settings still flow through, which is exactly what the runtime does.
  */
 export function withFrameInputOverrides(
   base: FrameInputs,
-  override: FrameInputs,
+  override: Partial<FrameInputs>,
 ): FrameInputs {
   return { ...base, ...override, data: { ...base.data, ...override.data } };
 }

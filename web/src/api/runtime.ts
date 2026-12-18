@@ -59,8 +59,9 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     // Source fetchers arrive with their sources (#20, #21, #23); the registry
     // above and this record are filled in together.
     fetchers: {},
-    // The frame's real inputs (active layout, source data, settings, badge,
-    // attention) arrive with layouts (#16) and sources (#19/#20/#21/#23).
+    // The frame's inputs: #16's active layout/rotation state composed with
+    // #19's stored source data and settings. The badge and attention layers
+    // arrive with later tickets.
     frameInputs: storedFrameInputsProvider(db),
     // Vercel signs the source cron with this; unset locally, where the cron
     // route is simply never called.

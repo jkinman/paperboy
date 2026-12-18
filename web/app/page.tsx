@@ -41,6 +41,16 @@ export default function DashboardHome() {
             </CardHeader>
           </Card>
         </Link>
+        <Link href="/rotations" className="block">
+          <Card className="h-full transition-colors hover:border-foreground/30">
+            <CardHeader>
+              <CardTitle>Rotations</CardTitle>
+              <CardDescription>
+                Order layouts into rotations and set how long each stays up.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </Link>
       </div>
     </DashboardShell>
   );

@@ -308,6 +308,8 @@ function canonicalise(inputs: FrameInputs): string {
       id: inputs.layout.id,
       widgets: inputs.layout.widgets.map((instance) => ({
         id: instance.id,
+        type: instance.type,
+        settings: instance.settings,
         box: instance.box,
         quantise: instance.quantise ?? 'threshold',
       })),
