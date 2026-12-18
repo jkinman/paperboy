@@ -1,0 +1,26 @@
+# OS / editors
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+secrets/
+firmware/include/secrets.h
+
+# PlatformIO
+firmware/.pio/
+
+# Node / Python
+node_modules/
+__pycache__/
+.venv/
+dist/
+build/
+
+# Rendered frames / local data
+server/data/
+*.log

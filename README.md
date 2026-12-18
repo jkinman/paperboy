@@ -1,0 +1,40 @@
+# paperboy
+
+A desk-sized e-ink smart display, built from scratch. Every few minutes it gets your day's information: calendar, AI token usage across providers, and whatever else you add.
+
+- **Device:** an ESP32-S3 driving a ~7.5" 800×480 e-ink panel, powered over USB.
+- **Server:** runs on a home server. It fetches data, renders each screen as an image, and serves it to the device.
+- **Dashboard:** a CMS-style web UI for choosing widgets, layouts and schedules for each device.
+
+> Status: early design. Nothing is built yet. See [`research/`](research/) and [`docs/`](docs/).
+
+## How it works
+
+```
+data sources ──▶ server (fetch → layout → render → dither) ──▶ PNG/bitmap ──▶ ESP32-S3 ──▶ e-ink
+                     ▲
+                     └── dashboard (web CMS: widgets, layouts, devices)
+```
+
+The device stays simple: it connects to Wi‑Fi, asks the server for its current frame, draws it, then waits. All layout work happens on the server, written in HTML/CSS.
+
+## Repository layout
+
+| Folder | What lives there |
+|---|---|
+| [`firmware/`](firmware/) | ESP32-S3 code (C++, PlatformIO): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
+| [`server/`](server/) | Data fetchers, the screen renderer, the device API and storage |
+| [`dashboard/`](dashboard/) | The web CMS UI for widgets, layouts and devices |
+| [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
+| [`hardware/`](hardware/) | Parts list, wiring, and enclosure/stand designs |
+| [`docs/`](docs/) | Architecture, setup guides, and decision records (`docs/adr/`) |
+| [`research/`](research/) | Dated research notes: hardware options, reference projects, data sources |
+| [`tools/`](tools/) | Dev helpers: frame previewer/simulator, flashing scripts, image dithering tests |
+
+## Decisions so far
+- Powered over USB (no battery), desk size (~7.5", 800×480), server on a home server.
+- Everything is written from scratch. No TRMNL or OpenDisplay firmware or cloud.
+- **Open:** grayscale or 6-color (Spectra 6) panel. See [research](research/2026-12-18-initial-research.md).
+
+## License
+MIT. See [LICENSE](LICENSE).
