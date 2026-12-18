@@ -2,3 +2,6 @@ packages:
   - protocol
   - web
   - reporter
+# esbuild's install script fetches its platform binary (needed by drizzle-kit).
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,153 @@
+/**
+ * The in-process API test helper (web/SPEC.md, Testing Decisions → Seam 1).
+ *
+ * A test asks for a harness, then acts as a device against the *real* route
+ * handlers — the same modules Next.js serves — with no server, no network and
+ * no wall clock. Each harness gets its own in-memory SQLite database, an
+ * injected controllable clock and injected fake source fetchers:
+ *
+ *   const api = await createApiHarness();
+ *   const frame = await api.device().getFrame();
+ *   expect(frame.status).toBe(200);
+ *   api.clock.advance(60_000);
+ *
+ * Dependencies are attached to each `Request` (see `src/api/runtime.ts`), so
+ * several harnesses can run at once and nothing is shared between them except
+ * the code under test. This is the deliberate seam the first deliverable
+ * establishes; later tickets add their routes to {@link ROUTES}.
+ */
+
+import { GET as frameGET } from '../app/api/v1/frame/route';
+import type { ApiDeps } from '../src/api/deps';
+import { injectApiDeps } from '../src/api/runtime';
+import { createInMemoryDb, closeDb } from '../src/db/client';
+import { migrateDb } from '../src/db/migrate';
+import { seedDevice, seedDevDevice } from '../src/db/seed';
+import type { DeviceRow } from '../src/db/schema';
+import { findDeviceByToken, type DeviceRecord } from '../src/device/devices';
+import { createFakeClock, type FakeClock } from './fake-clock';
+import { createFakeFetchers, type FakeFetchers } from './fake-fetchers';
+import { decodeFrameResponse, type DeviceFrame } from './frame-decoder';
+
+const BASE_URL = 'http://paperboy.test';
+
+/** The real route handlers, keyed by `METHOD /path`. Tickets add theirs here. */
+const ROUTES: Readonly<
+  Record<string, (request: Request) => Promise<Response>>
+> = {
+  'GET /api/v1/frame': frameGET,
+};
+
+export interface ApiHarnessOptions {
+  /** The instant the injected clock starts at (default: 2026-01-01T00:00:00Z). */
+  readonly now?: Date | string | number;
+  /** The dev token seeded into the database (default: a test-only token). */
+  readonly devToken?: string;
+  /** Reuse a fake-fetcher set instead of creating a fresh one. */
+  readonly fetchers?: FakeFetchers;
+}
+
+export interface SeedDeviceOptions {
+  readonly token: string;
+  readonly id?: string;
+  readonly name?: string;
+  readonly hwId?: string | null;
+}
+
+/** What a test observes when it acts as a device. */
+export interface DeviceClient {
+  readonly token: string;
+  /** Polls the frame endpoint, decoding the response like the firmware would. */
+  getFrame(options?: { readonly full?: boolean }): Promise<DeviceFrame>;
+}
+
+export interface ApiHarness {
+  readonly deps: ApiDeps;
+  readonly clock: FakeClock;
+  readonly fetchers: FakeFetchers;
+  /** The token of the device seeded at startup. */
+  readonly devToken: string;
+  /** Sends a request through the real route handler for its method and path. */
+  request(input: string | URL | Request, init?: RequestInit): Promise<Response>;
+  /** A client that acts as a device, defaulting to the seeded dev token. */
+  device(options?: { readonly token?: string }): DeviceClient;
+  /** Inserts another device, e.g. to prove database isolation between harnesses. */
+  seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
+  /** The stored device row for a token, for clock and state assertions. */
+  deviceRecord(token: string): Promise<DeviceRecord | null>;
+  /** Releases the harness's database. */
+  close(): Promise<void>;
+}
+
+/**
+ * Builds a harness: a fresh in-memory database (migrated and seeded) behind the
+ * real route handlers, with a controllable clock and fake fetchers.
+ */
+export async function createApiHarness(
+  options: ApiHarnessOptions = {},
+): Promise<ApiHarness> {
+  const clock = createFakeClock(options.now ?? '2026-01-01T00:00:00.000Z');
+  const fetchers = options.fetchers ?? createFakeFetchers();
+  const devToken = options.devToken ?? 'test-dev-token';
+
+  const db = createInMemoryDb();
+  await migrateDb(db);
+  await seedDevDevice(db, devToken, clock.now());
+
+  const deps: ApiDeps = { db, clock, fetchers: fetchers.fetchers };
+
+  async function request(
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> {
+    const received =
+      input instanceof Request
+        ? input
+        : new Request(new URL(input, BASE_URL), init);
+    const url = new URL(received.url);
+    const handler = ROUTES[`${received.method} ${url.pathname}`];
+    if (handler === undefined) {
+      return new Response('not found', { status: 404 });
+    }
+    return handler(injectApiDeps(received, deps));
+  }
+
+  function device({ token = devToken }: { token?: string } = {}): DeviceClient {
+    return {
+      token,
+      async getFrame(frameOptions = {}): Promise<DeviceFrame> {
+        const path = frameOptions.full
+          ? '/api/v1/frame?full=1'
+          : '/api/v1/frame';
+        const response = await request(path, {
+          headers: { authorization: `Bearer ${token}` },
+        });
+        return decodeFrameResponse(response);
+      },
+    };
+  }
+
+  return {
+    deps,
+    clock,
+    fetchers,
+    devToken,
+    request,
+    device,
+    async seedDevice(seedOptions) {
+      return seedDevice(db, {
+        token: seedOptions.token,
+        id: seedOptions.id,
+        name: seedOptions.name,
+        hwId: seedOptions.hwId,
+        now: clock.now(),
+      });
+    },
+    async deviceRecord(token) {
+      return findDeviceByToken(db, token);
+    },
+    async close() {
+      await closeDb(db);
+    },
+  };
+}

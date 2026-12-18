@@ -21,6 +21,12 @@ __pycache__/
 dist/
 build/
 
+# Next.js
+.next/
+
+# Local SQLite database (dev)
+web/.data/
+
 # Rendered frames / local data
 server/data/
 *.log

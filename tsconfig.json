@@ -23,6 +23,7 @@
   "include": [
     "protocol/src",
     "protocol/test",
+    "web/app",
     "web/src",
     "web/test",
     "reporter/test",
