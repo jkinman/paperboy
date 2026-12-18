@@ -21,6 +21,7 @@ import type { PairRequest, Status } from 'protocol';
 
 import { GET as frameGET } from '../app/api/v1/frame/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
+import { GET as firmwareGET } from '../app/api/v1/firmware/route';
 import { POST as statusPOST } from '../app/api/v1/status/route';
 import type { ApiDeps } from '../src/api/deps';
 import { injectApiDeps } from '../src/api/runtime';
@@ -38,6 +39,7 @@ import {
   claimPairingCode,
   type ClaimOutcome,
 } from '../src/device/pairing';
+import type { FirmwareRelease } from '../src/firmware/firmware';
 import {
   lastFrame as lastFrameOf,
   type Frame,
@@ -63,6 +65,7 @@ const ROUTES: Readonly<
   Record<string, (request: Request) => Promise<Response>>
 > = {
   'GET /api/v1/frame': frameGET,
+  'GET /api/v1/firmware': firmwareGET,
   'POST /api/v1/devices/pair': pairPOST,
   'POST /api/v1/status': statusPOST,
 };
@@ -76,6 +79,8 @@ export interface ApiHarnessOptions {
   readonly fetchers?: FakeFetchers;
   /** Reuse a fake-input set instead of creating a fresh one. */
   readonly frameInputs?: FakeFrameInputs;
+  /** The firmware release the server offers; none by default. */
+  readonly firmwareRelease?: FirmwareRelease | null;
 }
 
 export interface SeedDeviceOptions {
@@ -95,6 +100,8 @@ export interface DeviceClient {
   }): Promise<DeviceFrame>;
   /** Posts a status report the way the firmware does; resolves to its status. */
   reportStatus(status: Status): Promise<number>;
+  /** Checks for a firmware update the way the firmware does (`GET /firmware`). */
+  checkFirmware(current: string): Promise<Response>;
 }
 
 /** A decoded `POST /devices/pair` response: pending or paired. */
@@ -175,6 +182,7 @@ export async function createApiHarness(
     clock,
     fetchers: fetchers.fetchers,
     frameInputs: frameInputs.provider,
+    firmwareRelease: options.firmwareRelease ?? null,
   };
 
   async function request(
@@ -219,6 +227,12 @@ export async function createApiHarness(
           body: JSON.stringify(status),
         });
         return response.status;
+      },
+      async checkFirmware(current): Promise<Response> {
+        return request(
+          `/api/v1/firmware?v=${encodeURIComponent(current)}`,
+          { headers: { authorization: `Bearer ${token}` } },
+        );
       },
     };
   }

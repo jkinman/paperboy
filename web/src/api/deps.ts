@@ -10,6 +10,7 @@
 
 import type { Db } from '../db/client';
 import type { DeviceRecord } from '../device/devices';
+import type { FirmwareRelease } from '../firmware/firmware';
 import type { FrameInputs } from '../frame/frame-service';
 import type { Clock } from '../time/clock';
 
@@ -41,4 +42,10 @@ export interface ApiDeps {
   readonly clock: Clock;
   readonly fetchers: SourceFetchers;
   readonly frameInputs: FrameInputsProvider;
+  /**
+   * The one firmware release the server offers, or null when none is
+   * registered. `GET /firmware` serves it and frames advertise it in
+   * `X-Paperboy-Fw`; per-device channels (#26 follow-up) will widen this.
+   */
+  readonly firmwareRelease: FirmwareRelease | null;
 }
