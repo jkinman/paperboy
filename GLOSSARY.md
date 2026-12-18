@@ -40,6 +40,10 @@ _Avoid_: low-battery warning
 The system screen shown at cutoff (about 3.1 V). The device then sleeps until a key is pressed and checks the voltage again.
 _Avoid_: shutdown, dead battery
 
+**Frame store**:
+The ring of slots in flash that holds the last frame the panel showed, so partial refreshes and offline redraws survive deep sleep.
+_Avoid_: cache, framebuffer
+
 **Firmware channel**:
 Which firmware releases a device receives: stable, or beta (gets new builds first).
 _Avoid_: track, ring, branch

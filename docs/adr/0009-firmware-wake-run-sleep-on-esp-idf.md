@@ -6,7 +6,8 @@
 
 **Decision:**
 - **Wake, run, sleep from day one.** Every poll is a cold boot: wake → Wi‑Fi → fetch → draw if changed → report if due → deep sleep for `X-Paperboy-Next`. State that must outlive a poll (ETag, refresh counters, backoff, the log ring) lives in RTC memory or NVS, never in a long-running loop. Bring-up milestones may run awake on USB, but the architecture is wake-run-sleep throughout.
-- **Pure ESP-IDF 5.x**, C++17 components. No Arduino core.
+- **Pure ESP-IDF 6.1.x**, C++17 components. No Arduino core. (Amended the same day from 5.x: 6.1.1 is the current stable release.)
+- **Build with `idf.py`**, with `sdkconfig.defaults` per variant (`prod`, `dev`). Pure-logic modules live in components with no ESP-IDF includes and are tested on the host with a plain CMake project and doctest. No PlatformIO.
 - **OTA in v1:** HTTPS (certificate bundle) + SHA-256 (`X-Paperboy-Sha256`) + app rollback. **No image signing** in v1.
 - **No browser flashing** (ESP Web Tools) in v1; both units are flashed over USB from the repo.
 
