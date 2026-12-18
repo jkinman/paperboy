@@ -19,6 +19,8 @@ import type { Clock } from '../time/clock';
 /** What a source fetcher is given when it runs. */
 export interface SourceFetchContext {
   readonly signal?: AbortSignal;
+  /** The tick's instant, from the injected clock, so a fetch is deterministic. */
+  readonly now: Date;
   /**
    * The owner's settings (web/SPEC.md → Dashboard screens → Settings), so a
    * source can fetch for the configured location, in the configured units.

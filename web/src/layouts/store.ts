@@ -114,11 +114,42 @@ export async function getLayout(
 }
 
 /**
+ * Updates a layout's name and/or widget instances, and returns it (or null when
+ * there is none with that id). Only the fields given are touched; the layout
+ * editor writes `widgets`, and the timestamp always advances.
+ */
+export async function updateLayout(
+  db: Db,
+  id: string,
+  patch: {
+    readonly name?: string;
+    readonly widgets?: readonly StoredWidgetInstance[];
+  },
+  now: Date,
+): Promise<LayoutRecord | null> {
+  const values: Partial<LayoutRow> = { updatedAt: now };
+  if (patch.name !== undefined) {
+    values.name = patch.name;
+  }
+  if (patch.widgets !== undefined) {
+    values.widgets = [...patch.widgets];
+  }
+  await db.update(layouts).set(values).where(eq(layouts.id, id));
+  return getLayout(db, id);
+}
+
+/**
  * A render layout for a stored one: each widget type is looked up in the
  * registry. Instances whose type is unknown are dropped, so a layout referencing
  * a widget this build doesn't have still renders its other widgets.
+ *
+ * It needs only the layout's id and widget instances, so the editor can render
+ * a draft it has not saved yet through the same path.
  */
-export function toRenderLayout(record: LayoutRecord): Layout {
+export function toRenderLayout(record: {
+  readonly id: string;
+  readonly widgets: readonly StoredWidgetInstance[];
+}): Layout {
   const widgets = record.widgets.flatMap((stored): WidgetInstance[] => {
     const widget = widgetFor(stored.type);
     if (widget === null) {

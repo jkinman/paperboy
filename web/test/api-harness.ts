@@ -72,6 +72,11 @@ import {
   type RotationView,
 } from '../src/dashboard/rotations';
 import {
+  previewWidgets,
+  saveLayout,
+  type SaveLayoutResult,
+} from '../src/dashboard/layouts';
+import {
   createQuietHours,
   createSchedule,
   listQuietHoursViews,
@@ -90,6 +95,7 @@ import {
 import {
   storedFrameInputsProvider,
 } from '../src/frame/inputs';
+import type { RenderedFrame } from '../src/rendering';
 import {
   readGauges,
   readReadings,
@@ -191,6 +197,17 @@ export interface ScheduleActions {
   removeQuietHours(id: string): Promise<boolean>;
 }
 
+/** The Layout editor's actions, as its module exposes them (#18). */
+export interface LayoutActions {
+  /** Saves an edited layout's widget instances, snapping and refusing overlaps. */
+  save(
+    layoutId: string,
+    widgets: readonly StoredWidgetInstance[],
+  ): Promise<SaveLayoutResult>;
+  /** The real server-rendered preview of a draft layout, at 1:1. */
+  preview(widgets: readonly StoredWidgetInstance[]): Promise<RenderedFrame>;
+}
+
 /** What a test observes when it acts as a device. */
 export interface DeviceClient {
   readonly token: string;
@@ -236,6 +253,8 @@ export interface DashboardActions {
   readonly rotations: RotationActions;
   /** The Schedules screen's actions (#22). */
   readonly schedules: ScheduleActions;
+  /** The Layout editor's actions (#18). */
+  readonly layouts: LayoutActions;
   /** Switches a device between cycling and pinned (#16, #17). */
   setMode(deviceId: string, mode: DeviceMode): Promise<void>;
   /** Puts a device on a layout, e.g. the dashboard's layout switch (#16, #17). */
@@ -521,6 +540,14 @@ export async function createApiHarness(
         },
         removeQuietHours(id) {
           return removeQuietHours(db, id);
+        },
+      },
+      layouts: {
+        save(layoutId, widgets) {
+          return saveLayout(db, layoutId, widgets, clock.now());
+        },
+        preview(widgets) {
+          return previewWidgets(db, widgets, clock.now());
         },
       },
       setMode(deviceId, mode) {
