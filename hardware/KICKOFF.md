@@ -12,7 +12,7 @@ Nothing. This part comes first because shipping takes the longest.
 A `bom.md` with exact parts and links, ordered; then `wiring.md` once the parts arrive.
 
 ## Out of scope for v1
-A custom PCB and battery power (v2 at the earliest).
+A custom PCB. Battery power moved into v1 on 2026-12-18; an external 18650 charger remains optional.
 
 ## Decisions to make in the kickoff
 - [x] Is the Seeed 7.5" panel the same glass as the GDEY075T7? Same outline and controller; use Seeed's. Check the controller on arrival.
@@ -20,6 +20,7 @@ A custom PCB and battery power (v2 at the earliest).
 - [x] Stand style: a 3D-printed tilted stand.
 - [x] Buy a spare panel or board? Yes: two complete units.
 - [x] Board (new question): the Seeed EE05, with the ESP32-S3 Plus built in.
+- [x] Power (revisited same day): battery powered from a single 18650 on the EE05's JST-PH 2.0 header, charged over USB-C ([ADR 0008](../docs/adr/0008-battery-power.md)).
 
 ## Kickoff steps
 1. **Read** the spec, the related ADRs in `../docs/adr/` and the research in `../research/`.
@@ -48,3 +49,11 @@ _Dated notes from the kickoff sessions go here: what was decided, and what's sti
 - Next: order the parts. On arrival, run the vendor HelloWorld and measure the board for the enclosure.
 - Still open: the panel SPI pins (firmware kickoff).
 - Later: we have a 3D printer, so the stand moved to its own part, [`../cad/`](../cad/).
+
+### 2026-12-18: battery power (revisited same day)
+- Reconsidered USB-only power; chose **battery**: single 18650 in a holder on the EE05's JST-PH 2.0 header, charged over USB-C. Recorded in [ADR 0008](../docs/adr/0008-battery-power.md).
+- Checked the EE05 and XIAO ESP32-S3 Plus schematics: the **XIAO module** has the SGM40567-4.2 charger (~100 mA from USB-C) and 3.3 V buck; the EE05 provides J3 (pin 1 +, pin 2 −), battery switch SW6, panel power switch PWR_EN (GPIO43), e-paper bias boost, and a switched 2:1 battery divider on GPIO1 with ADC_EN on GPIO39.
+- No regulator or external charger required; 18650 cells are already owned. Add 2 holders + 2 female JST-PH 2.0 pigtails to [bom.md](bom.md) (~$115 total for two units); optional external charger for fast turnaround only.
+- Charge current is only ~100 mA (~30 h from empty for 3000 mAh), so charge at the desk/overnight; battery life target is weeks at 60 s polling via firmware deep sleep.
+- Updated [SPEC.md](SPEC.md), [bom.md](bom.md), [wiring.md](wiring.md), [datasheets/README.md](datasheets/README.md), [README.md](../README.md) and [`../cad/SPEC.md`](../cad/SPEC.md) (battery bay, switch/USB-C access, swappable cell).
+- Still open: measure the owned 18650s (chemistry/protection/length) to choose holders; verify J3 polarity and charge current on the real board; measure real battery life once deep sleep exists.

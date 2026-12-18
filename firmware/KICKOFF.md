@@ -1,6 +1,6 @@
 # firmware: kickoff
 
-**Status:** not started · **Kickoff order:** 4 of 7 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** in kickoff · **Kickoff order:** 4 of 7 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 The C++ code on the ESP32-S3: Wi‑Fi, provisioning, fetching frames, the panel driver, the refresh policy and OTA.
@@ -12,13 +12,13 @@ Hardware (in hand), protocol (frozen v1), and the server (a test frame to fetch)
 Milestone 1: a test pattern on the panel in full, fast and partial modes, with measured timings.
 
 ## Out of scope for v1
-Battery and deep-sleep optimisation.
+Browser flashing (ESP Web Tools) and signed OTA images. Battery and deep sleep are **in** scope ([ADR 0009](../docs/adr/0009-firmware-wake-run-sleep-on-esp-idf.md)).
 
 ## Decisions to make in the kickoff
-- [ ] Arduino core on IDF, or pure ESP-IDF?
-- [ ] Captive-portal or BLE (Improv) provisioning?
-- [ ] Does the device draw the clock?
-- [ ] Publish browser flashing with ESP Web Tools?
+- [x] Arduino core on IDF, or pure ESP-IDF? → pure ESP-IDF (ADR 0009)
+- [x] Captive-portal or BLE (Improv) provisioning? → captive portal (protocol v1)
+- [x] Does the device draw the clock? → no (protocol v1)
+- [x] Publish browser flashing with ESP Web Tools? → not in v1 (ADR 0009)
 
 ## Kickoff steps
 1. **Read** the spec, the related ADRs in `../docs/adr/` and the research in `../research/`.
@@ -41,3 +41,23 @@ Battery and deep-sleep optimisation.
 
 ## Log
 _Dated notes from the kickoff sessions go here: what was decided, and what's still open._
+
+### 2026-12-18: grill, round 1
+- Deep sleep is in v1: every poll is a **wake** (ADR 0009).
+- Pure ESP-IDF 5.x, C++17; no Arduino core (ADR 0009).
+- OTA: HTTPS + SHA-256 + rollback, no signing in v1 (ADR 0009).
+- No ESP Web Tools in v1.
+- Battery: optional `batteryMv` added to `/status` (additive protocol change); **charge me** at ~3.3 V, **battery empty** at ~3.1 V then key-wake only; no charging detection. Thresholds tuned on the real board.
+
+### 2026-12-18: grill, round 2
+- **Interactive window:** after a key wake, stay on Wi‑Fi ~20 s; each press restarts it (tunable).
+- Provisioning and pairing stay fully awake; after 15 min with no progress, show "Press any key to set up" and sleep with key-only wake.
+- `/status` reshaped for wakes: `awakeMs`, `wakes`, `resetReason`, `heapFree`, `batteryMv?`, `log?`; `uptimeS` and `psramFree` dropped. Sent every 15 min and after any wake with an error.
+- Log ring: 2 KB of short lines in RTC memory, sent as `log` in `/status`, cleared after a successful report.
+- OTA only when `batteryMv` ≥ 3.7 V; otherwise retry at the next status wake.
+- System screens: static art pre-rendered at build time by the web app's Satori pipeline (a `tools/` script) into `bw1` images in flash; a small bitmap font for dynamic text.
+
+### 2026-12-18: grill, round 3
+- Releases: git tag `fw-vX.Y.Z` → GitHub Action builds → `.bin` to Vercel Blob → registered with the server (`{version, sha256, blobUrl}`) via an owner-token API. `/firmware` returns `302` to the Blob URL plus `X-Paperboy-Sha256`. Semver from the tag. Per-device **firmware channel** (stable/beta). Needs web-side work.
+- Build variants: `prod` (Vercel URL, built by CI) and `dev` (local, uncommitted `sdkconfig.dev`, pointed at a tunnel). HTTPS only; no plain-HTTP path in the firmware.
+- Key3 held 5 s → Wi‑Fi setup only (keeps token); held 10 s → factory reset. Wi‑Fi failures never open the portal on their own.

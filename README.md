@@ -2,7 +2,7 @@
 
 A desk-sized e-ink smart display, built from scratch. Every few minutes it gets your day's information: calendar, AI token usage across providers, and whatever else you add.
 
-- **Device:** a Seeed EE05 board (ESP32-S3 built in) driving a 7.5" 800×480 4-gray e-ink panel, powered over USB-C.
+- **Device:** a Seeed EE05 board (ESP32-S3 built in) driving a 7.5" 800×480 4-gray e-ink panel, powered by a single 18650 cell and recharged over USB-C.
 - **Web app:** one Next.js app on Vercel. It fetches data, renders frames, serves devices, and hosts the dashboard and a device emulator.
 
 > Status: early design. Nothing is built yet. See [`research/`](research/) and [`docs/`](docs/).
@@ -51,7 +51,7 @@ for every request and response body, the `X-Paperboy-*` header names, and the
 (`import { packGray2 } from 'protocol'`), so they can't drift.
 
 ## Decisions so far
-- Powered over USB (no battery), desk size (~7.5", 800×480). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
+- Battery powered: single 18650 charged over USB-C by the EE05, desk size (~7.5", 800×480) ([ADR 0008](docs/adr/0008-battery-power.md)). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
 - Everything is written from scratch. No TRMNL or OpenDisplay firmware or cloud.
 - TypeScript on Node.js for the web app and reporter; widgets rendered with Satori ([ADR 0007](docs/adr/0007-satori-rendering.md)).
 - Panel: 7.5" 800×480 4-gray, UC8179 ([ADR 0003](docs/adr/0003-grayscale-panel.md)).
