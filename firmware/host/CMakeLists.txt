@@ -23,6 +23,7 @@ endif()
 # firmware/components/ with include/ and src/. Device-only components are left
 # off this list; add a component here when it becomes host-testable.
 set(PAPERBOY_HOST_COMPONENTS
+    logring
     version
 )
 
@@ -45,6 +46,7 @@ endforeach()
 add_executable(paperboy_host_tests
     ${PAPERBOY_SOURCES}
     test/doctest_main.cpp
+    test/logring_test.cpp
     test/version_test.cpp
 )
 
