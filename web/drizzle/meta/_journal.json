@@ -71,6 +71,13 @@
       "when": 1797633488430,
       "tag": "0009_solid_lila_cheney",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797633665240,
+      "tag": "0010_hot_warbound",
+      "breakpoints": true
     }
   ]
 }

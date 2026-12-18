@@ -290,6 +290,61 @@ export const settings = sqliteTable('settings', {
 export type SettingsRow = typeof settings.$inferSelect;
 
 /**
+ * A schedule: a rotation that is active during a weekly window (web/SPEC.md →
+ * Schedule). "Weekdays 08–18 → Work" is one row.
+ *
+ * `days` is a bitmask with bit 0 = Monday … bit 6 = Sunday, and it names the
+ * day each window *starts* on: a window that crosses midnight (e.g. 22:00–07:00)
+ * also covers the small hours of the following day. Times are minutes from local
+ * midnight in the configured timezone, `startMinute` inclusive and `endMinute`
+ * exclusive.
+ */
+export const schedules = sqliteTable('schedules', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** The rotation this rule selects; a schedule with no layouts shows hello. */
+  rotationId: text('rotation_id')
+    .notNull()
+    .references(() => rotations.id, { onDelete: 'cascade' }),
+  /** Bit 0 = Monday … bit 6 = Sunday; the days the window starts on. */
+  days: integer('days').notNull(),
+  /** Minutes from local midnight when the window opens (inclusive). */
+  startMinute: integer('start_minute').notNull(),
+  /** Minutes from local midnight when it closes (exclusive). */
+  endMinute: integer('end_minute').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A schedule row as read from the database. */
+export type ScheduleRow = typeof schedules.$inferSelect;
+
+/**
+ * Quiet hours: a night layout shown during a weekly window (web/SPEC.md →
+ * Quiet hours). The window has the same shape as a {@link schedules} one; its
+ * `layoutId` is the single layout the panel rests on.
+ */
+export const quietHours = sqliteTable('quiet_hours', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  /** The night layout drawn while this window is open. */
+  layoutId: text('layout_id')
+    .notNull()
+    .references(() => layouts.id, { onDelete: 'cascade' }),
+  /** Bit 0 = Monday … bit 6 = Sunday; the days the window starts on. */
+  days: integer('days').notNull(),
+  /** Minutes from local midnight when quiet hours open (inclusive). */
+  startMinute: integer('start_minute').notNull(),
+  /** Minutes from local midnight when they close (exclusive). */
+  endMinute: integer('end_minute').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A quiet-hours row as read from the database. */
+export type QuietHoursRow = typeof quietHours.$inferSelect;
+
+/**
  * A reporter token, one per machine (web/SPEC.md → Modules → Ingest service, →
  * Dashboard screens → Reporters).
  *
