@@ -1,0 +1,22 @@
+/**
+ * The frame renderer: the public entry point widgets, the dashboard preview and
+ * the frame service all use.
+ *
+ * `render(layout, widgetData, options) → { png, gray2, bw1 }`
+ */
+
+export { render } from './render';
+export { helloLayout } from './layouts/hello';
+export { helloWidget } from './widgets/hello';
+export { FONT_FAMILY, loadFonts } from './fonts';
+export type {
+  Layout,
+  QuantiseMode,
+  RenderOptions,
+  RenderedFrame,
+  Widget,
+  WidgetBox,
+  WidgetData,
+  WidgetInstance,
+  WidgetSize,
+} from './types';

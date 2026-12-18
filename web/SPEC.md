@@ -104,5 +104,5 @@ A browser device for working without the hardware. It acts like a real device an
 The workspace is scaffolded and the app is deployed. One "hello" widget renders through the full pipeline. The emulator pairs with the server and displays the frame. The protocol fixtures are generated from it.
 
 ## Open questions
-- [ ] Satori font choice and hinting for crisp 4-gray text (prototype during the first deliverable).
+- [x] Satori font choice and hinting for crisp 4-gray text (settled in the first deliverable, #3): **Inter**, static Regular (400) and SemiBold (600), bundled in `web/src/rendering/fonts/`. Satori and resvg do no hinting, so crispness comes from thresholding the anti-aliased render to the panel's 4 grays (Inter's uniform strokes and large x-height survive it). Changing the bundled font changes the golden frames.
 - [ ] Exact layout grid size (e.g. 4×3 cells).

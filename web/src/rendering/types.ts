@@ -1,0 +1,67 @@
+/**
+ * The public types of the frame renderer (web/SPEC.md → Frame renderer).
+ *
+ * A layout is a list of widget instances positioned on the 800x480 panel. A
+ * widget is a pure function of `(data, size)` that never fetches, so rendering
+ * is fast, deterministic and testable.
+ */
+
+import type { ReactNode } from 'react';
+
+/** The laid-out size of a widget, in panel pixels. */
+export interface WidgetSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Source data a widget renders from. Widgets never fetch. */
+export type WidgetData = Readonly<Record<string, unknown>>;
+
+/** A widget: a pure function of `(data, size)` returning JSX within Satori's subset. */
+export type Widget = (data: WidgetData, size: WidgetSize) => ReactNode;
+
+/**
+ * How a region is quantised to the panel's 4 grays: `threshold` (hard edges)
+ * for text and UI, `dither` for charts and images.
+ */
+export type QuantiseMode = 'threshold' | 'dither';
+
+/** A widget's position and size on the panel, in pixels. */
+export interface WidgetBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** One placed widget on a layout. */
+export interface WidgetInstance {
+  readonly id: string;
+  readonly widget: Widget;
+  readonly box: WidgetBox;
+  /** Defaults to `threshold`. */
+  readonly quantise?: QuantiseMode;
+}
+
+/** An arrangement of widgets that fills the panel. */
+export interface Layout {
+  readonly id: string;
+  readonly widgets: readonly WidgetInstance[];
+}
+
+/** Overrides for tests and previews. The panel defaults are the real ones. */
+export interface RenderOptions {
+  readonly width?: number;
+  readonly height?: number;
+  readonly background?: string;
+}
+
+/** What the frame renderer produces: a reviewable PNG and the packed panel bodies. */
+export interface RenderedFrame {
+  /** The quantised frame as a grayscale PNG, for human review and the dashboard preview. */
+  readonly png: Uint8Array;
+  /** The packed 4-gray `gray2` body (96,000 bytes at 800x480). */
+  readonly gray2: Uint8Array;
+  /** The packed 1-bit `bw1` body (48,000 bytes at 800x480). */
+  readonly bw1: Uint8Array;
+}
