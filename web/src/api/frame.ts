@@ -26,7 +26,7 @@ import {
   recordFrameSent,
   type Frame,
 } from '../frame/frame-service';
-import { findDeviceByToken, recordDeviceSeen } from '../device/devices';
+import { findDeviceByToken, recordDevicePoll } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import type { ApiDeps } from './deps';
 
@@ -49,7 +49,7 @@ export async function handleFrame(
   }
 
   const now = deps.clock.now();
-  await recordDeviceSeen(deps.db, device.id, now);
+  await recordDevicePoll(deps.db, device.id, now, NEXT_POLL_SECONDS);
 
   // `GET /frame?full=1`: the device is enforcing its own panel-health rule and
   // wants a full gray frame regardless of what changed (protocol/SPEC.md).
