@@ -35,6 +35,7 @@ import {
 } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import { firmwareUpdateFor, type FirmwareRelease } from '../firmware/firmware';
+import { quietHoursNextPollSeconds } from '../schedule';
 import type { ApiDeps } from './deps';
 
 /** Seconds until the device's next poll, in normal operation (protocol v1). */
@@ -56,7 +57,13 @@ export async function handleFrame(
   }
 
   const now = deps.clock.now();
-  await recordDevicePoll(deps.db, device.id, now, NEXT_POLL_SECONDS);
+  // During quiet hours the device sleeps until they end, not the usual minute;
+  // the interval sent is also what offline marking counts three of, so a
+  // quiet-hours sleep is not read as a dead unit (protocol/SPEC.md → Quiet
+  // hours).
+  const nextSeconds =
+    (await quietHoursNextPollSeconds(deps.db, now)) ?? NEXT_POLL_SECONDS;
+  await recordDevicePoll(deps.db, device.id, now, nextSeconds);
 
   // The version this device reported (protocol/SPEC.md → Status body), offered
   // an update when the registered release is newer. Sent on the poll and on its
@@ -79,7 +86,7 @@ export async function handleFrame(
     ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)
   ) {
     // Nothing changed: no body, no rendering, and the device keeps its frame.
-    return notModified(frame.etag, update);
+    return notModified(frame.etag, nextSeconds, update);
   }
 
   await recordFrameSent(deps.db, device.id, now);
@@ -88,7 +95,7 @@ export async function handleFrame(
   if (device.forceFull) {
     await clearForceFull(deps.db, device.id);
   }
-  return encodeFrame(frame, NEXT_POLL_SECONDS, update);
+  return encodeFrame(frame, nextSeconds, update);
 }
 
 /**
@@ -118,13 +125,14 @@ export function encodeFrame(
 /** The `304` a poll gets when its `If-None-Match` matches the cached frame. */
 function notModified(
   etag: string,
+  nextSeconds: number = NEXT_POLL_SECONDS,
   update: FirmwareRelease | null = null,
 ): Response {
   return new Response(null, {
     status: 304,
     headers: {
       etag,
-      [HEADERS.next]: String(NEXT_POLL_SECONDS),
+      [HEADERS.next]: String(nextSeconds),
       ...firmwareHeader(update),
     },
   });

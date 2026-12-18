@@ -16,6 +16,7 @@ import type { Db } from '../db/client';
 import { resolveDeviceLayout } from '../device/rotation';
 import type { DeviceRecord } from '../device/devices';
 import { readGauges, readReadings } from '../gauges';
+import type { WidgetData } from '../rendering';
 import { readSettings } from '../settings/settings';
 import { readSourceValues } from '../sources/state';
 import type { FrameInputs } from './frame-service';
@@ -29,22 +30,36 @@ export async function storedFrameInputs(
   device: DeviceRecord,
   now: Date,
 ): Promise<FrameInputs> {
-  const [resolved, sources, settings] = await Promise.all([
+  const [resolved, data] = await Promise.all([
     resolveDeviceLayout(db, device, now),
-    readSourceValues(db),
-    readSettings(db),
-  ]);
-  const [gauges, gaugeReadings] = await Promise.all([
-    readGauges(db, settings, now),
-    readReadings(db, { since: new Date(now.getTime() - GAUGE_HISTORY_MS) }),
+    storedWidgetData(db, now),
   ]);
   return {
     layout: resolved.layout,
-    data: { sources, settings, gauges, gaugeReadings },
+    data,
     badge: false,
     attention: false,
     format: 'gray2',
   };
+}
+
+/**
+ * The widget data a frame renders from: the cached source values, the owner's
+ * settings and the gauges they imply. The frame service feeds it to a device's
+ * widgets; the layout editor's preview renders from the same data, so the
+ * preview shows exactly what the panel would with no second source of truth.
+ */
+export async function storedWidgetData(db: Db, now: Date): Promise<WidgetData> {
+  const [sources, settings] = await Promise.all([
+    readSourceValues(db),
+    readSettings(db),
+  ]);
+  // The widget figures and this week's readings for its sparkline (#24).
+  const [gauges, gaugeReadings] = await Promise.all([
+    readGauges(db, settings, now),
+    readReadings(db, { since: new Date(now.getTime() - GAUGE_HISTORY_MS) }),
+  ]);
+  return { sources, settings, gauges, gaugeReadings };
 }
 
 /** The provider the runtime wires into {@link ApiDeps.frameInputs}. */

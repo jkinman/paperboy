@@ -20,6 +20,7 @@ export {
   secondaryGauge,
 } from './widgets/gauge';
 export { helloWidget } from './widgets/hello';
+export { calendarWidget } from './widgets/calendar';
 export {
   weatherFrom,
   weatherPrecipitationWidget,

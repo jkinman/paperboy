@@ -62,6 +62,14 @@ _Avoid_: auto mode, slideshow
 The state in which a device stays on one layout until the button is pressed.
 _Avoid_: static mode, locked, paused
 
+**Schedule**:
+A rule that picks a device's active rotation by time and day, e.g. weekdays 08–18 → Work. Evaluated in the owner's timezone; a switch starts on the new rotation's first layout.
+_Avoid_: timer, policy, profile
+
+**Quiet hours**:
+A window that shows one night layout and tells the device to sleep until it ends. Buttons still work, and the previous rotation and mode resume afterwards.
+_Avoid_: night mode, do not disturb, sleep schedule
+
 **Widget**:
 One block on a layout that presents data from one or more sources, e.g. the calendar or the usage bars.
 _Avoid_: tile, card, component

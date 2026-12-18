@@ -100,6 +100,11 @@ schema — while its fetcher is injected (see `SourceFetchers` in
 and waits for a reporter push instead. Sources are added by the tickets that
 build them (weather #20, calendar #21, provider gauges #23).
 
+The **calendar** source (#21) merges the private ICS URLs named in
+`PAPERBOY_ICS_URLS` (comma- or newline-separated) into one agenda for today and
+the next few days, with all-day and timed events in the Settings timezone. The
+calendar widget renders that agenda; no widget ever fetches.
+
 Vercel calls `GET /api/cron/sources` every minute (see `vercel.json`). The route
 checks `Authorization: Bearer $CRON_SECRET` before doing any work and **fails
 closed**: with no `CRON_SECRET` set it refuses everyone. The tick refreshes each

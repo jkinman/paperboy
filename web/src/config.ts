@@ -9,6 +9,7 @@
  * seeded development token.
  */
 
+import { parseIcsUrls } from './calendar/urls';
 import type { FirmwareRelease } from './firmware/firmware';
 
 /** Where the local SQLite file lives when no database URL is configured. */
@@ -23,6 +24,8 @@ export interface AppConfig {
   readonly cronSecret?: string;
   /** The OpenRouter API key the balance source fetches with (Doppler). */
   readonly openRouterApiKey?: string;
+  /** The private ICS URLs the calendar source reads and merges. */
+  readonly icsUrls: readonly string[];
   /** The firmware release the owner has registered, or null when there is none. */
   readonly firmwareRelease: FirmwareRelease | null;
 }
@@ -35,6 +38,7 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseAuthToken: env.TURSO_AUTH_TOKEN,
     cronSecret: env.CRON_SECRET,
     openRouterApiKey: env.OPENROUTER_API_KEY,
+    icsUrls: parseIcsUrls(env.PAPERBOY_ICS_URLS),
     firmwareRelease: firmwareReleaseFromEnv(env),
   };
 }
