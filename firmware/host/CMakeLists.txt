@@ -5,7 +5,8 @@
 # failing test). This file is not part of the ESP-IDF build.
 cmake_minimum_required(VERSION 3.16)
 
-project(paperboy_host_tests LANGUAGES CXX)
+# C is enabled for the one vendored C source (frame's puff.c).
+project(paperboy_host_tests LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +24,7 @@ endif()
 # firmware/components/ with include/ and src/. Device-only components are left
 # off this list; add a component here when it becomes host-testable.
 set(PAPERBOY_HOST_COMPONENTS
+    frame
     framestore
     logring
     policy
@@ -48,6 +50,7 @@ endforeach()
 add_executable(paperboy_host_tests
     ${PAPERBOY_SOURCES}
     test/doctest_main.cpp
+    test/frame_test.cpp
     test/framestore_test.cpp
     test/logring_test.cpp
     test/policy_test.cpp
@@ -59,8 +62,14 @@ target_include_directories(paperboy_host_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
 )
 
+# The protocol fixtures the frame tests read (protocol/fixtures/README.md),
+# located relative to the repo so a checkout builds anywhere.
+get_filename_component(PAPERBOY_FIXTURES_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/fixtures" ABSOLUTE)
+
 target_compile_definitions(paperboy_host_tests PRIVATE
     PAPERBOY_FW_VERSION="${PAPERBOY_FW_VERSION}"
+    PAPERBOY_FIXTURES_DIR="${PAPERBOY_FIXTURES_DIR}"
 )
 
 add_test(NAME paperboy_host_tests COMMAND paperboy_host_tests)
