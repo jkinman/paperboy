@@ -75,6 +75,14 @@ async function activityFrom(
 }
 
 describe('parsing a recorded /activity response', () => {
+  it('accepts the live API date shape (YYYY-MM-DD 00:00:00) as a UTC day', async () => {
+    const fixture = await loadFixture();
+    const live = {
+      data: fixture.data.map((row) => ({ ...row, date: `${String(row.date)} 00:00:00` })),
+    };
+    expect(await activityFrom(live)).toEqual(await activityFrom(fixture));
+  });
+
   it('turns 30 days of rows into per-model totals and a daily series', async () => {
     const activity = await activityFrom(await loadFixture());
 

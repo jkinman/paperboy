@@ -92,7 +92,11 @@ export interface OpenRouterActivity {
 
 /** One row of the `GET /api/v1/activity` response this source reads. */
 const activityRowSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // The live API sends `YYYY-MM-DD 00:00:00`; keep only the UTC day.
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)?$/)
+    .transform((date) => date.slice(0, 10)),
   model: z.string().min(1),
   provider_name: z.string().min(1),
   usage: z.number(),
