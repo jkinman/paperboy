@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import type { Status } from 'protocol';
 
 import { DashboardShell } from '@/components/dashboard-shell';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -20,9 +21,16 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { runtimeDeps } from '@/api/runtime';
-import { listDevices, type DeviceSummary } from '@/dashboard/devices';
+import { listDevices, MAX_DEVICE_NAME_LENGTH, type DeviceSummary } from '@/dashboard/devices';
 
+import {
+  forceFullRefreshAction,
+  removeDeviceAction,
+  renameDeviceAction,
+} from './actions';
 import { PairDeviceForm } from './pair-device-form';
 
 export const dynamic = 'force-dynamic';
@@ -76,12 +84,15 @@ function DeviceRow({ device }: { readonly device: DeviceSummary }) {
     <li>
       <Card>
         <CardContent className="flex flex-col gap-3 p-4">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium">{device.name}</span>
-              <span className="text-sm text-muted-foreground">
-                {device.hwId ?? 'no hardware id'}
-              </span>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3">
+              <Thumbnail device={device} />
+              <div className="flex flex-col gap-0.5">
+                <span className="font-medium">{device.name}</span>
+                <span className="text-sm text-muted-foreground">
+                  {device.hwId ?? 'no hardware id'}
+                </span>
+              </div>
             </div>
             <div className="flex flex-col gap-1 text-sm sm:items-end">
               <StateBadge state={state} />
@@ -99,9 +110,75 @@ function DeviceRow({ device }: { readonly device: DeviceSummary }) {
               Paired {formatDay(device.createdAt)} · no status reported yet
             </p>
           )}
+          <DeviceActions device={device} />
         </CardContent>
       </Card>
     </li>
+  );
+}
+
+/** The frame the device is showing, as a 1:1 thumbnail scaled down by CSS. */
+function Thumbnail({ device }: { readonly device: DeviceSummary }) {
+  if (device.thumbnail === null) {
+    return (
+      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground">
+        No frame yet
+      </div>
+    );
+  }
+  const src = `data:image/png;base64,${Buffer.from(device.thumbnail).toString('base64')}`;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a small inline PNG
+    <img
+      src={src}
+      alt={`Last frame on ${device.name}`}
+      width={160}
+      height={96}
+      className="h-auto w-32 shrink-0 rounded-md border"
+    />
+  );
+}
+
+/** Rename, force a full refresh and remove, as the owner does from the list. */
+function DeviceActions({ device }: { readonly device: DeviceSummary }) {
+  return (
+    <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-end sm:justify-between">
+      <form action={renameDeviceAction} className="flex items-end gap-2">
+        <input type="hidden" name="id" value={device.id} />
+        <div className="flex flex-col gap-1">
+          <Label
+            htmlFor={`name-${device.id}`}
+            className="text-xs text-muted-foreground"
+          >
+            Name
+          </Label>
+          <Input
+            id={`name-${device.id}`}
+            name="name"
+            defaultValue={device.name}
+            maxLength={MAX_DEVICE_NAME_LENGTH}
+            className="h-9 w-44"
+          />
+        </div>
+        <Button type="submit" variant="outline" size="sm">
+          Rename
+        </Button>
+      </form>
+      <div className="flex items-center gap-2">
+        <form action={forceFullRefreshAction}>
+          <input type="hidden" name="id" value={device.id} />
+          <Button type="submit" variant="outline" size="sm">
+            Force full refresh
+          </Button>
+        </form>
+        <form action={removeDeviceAction}>
+          <input type="hidden" name="id" value={device.id} />
+          <Button type="submit" variant="destructive" size="sm">
+            Remove
+          </Button>
+        </form>
+      </div>
+    </div>
   );
 }
 
