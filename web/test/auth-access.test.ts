@@ -68,6 +68,7 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/')).toBe(true);
     expect(isProtectedPath('/devices')).toBe(true);
     expect(isProtectedPath('/devices/anything')).toBe(true);
+    expect(isProtectedPath('/rotations')).toBe(true);
     expect(isProtectedPath('/emulator')).toBe(true);
   });
 

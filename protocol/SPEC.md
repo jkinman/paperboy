@@ -98,6 +98,6 @@ The device debounces presses and waits for the button response before accepting 
 Committed under [`fixtures/`](fixtures/) and generated from the real server; see
 [`fixtures/README.md`](fixtures/README.md). Regenerate them with
 `pnpm generate-fixtures`; a test fails when the server and the fixtures drift.
-- `fixtures/frame-full.gray2` and `frame-fast.bw1`, plus `frame-partial-64x32.bw1` with its headers in `.json`
+- `fixtures/frame-full.gray2` and `frame-fast.bw1`, plus `frame-partial-64x32.bw1` with its window header in `.json`
 - `fixtures/pair-*.json`, `status.json`, `button-*.json`
-- `frame-partial-64x32` and the `button-*` fixtures are stubbed with a TODO until #11 and #17 exist.
+- `frame-full`, `frame-fast` and `frame-partial-64x32` come from `GET /api/v1/frame`; the `button-*` fixtures are stubbed with a TODO until #17 exists.

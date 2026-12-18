@@ -5,10 +5,9 @@
  * The files under `protocol/fixtures/` are the firmware's byte-exact contract:
  * the frame bodies the server renders and the JSON payloads it exchanges. They
  * are generated from the real server through the seams the tests use — the
- * in-process API harness for the endpoints it already serves, and the frame
- * renderer for the body it will serve — so the two cannot drift. A test
- * regenerates them in memory and compares byte for byte; regenerate the
- * committed files with:
+ * in-process API harness for the endpoints, including the refresh planner's
+ * `fast` and `partial` frames — so the two cannot drift. A test regenerates them
+ * in memory and compares byte for byte; regenerate the committed files with:
  *
  *   pnpm generate-fixtures
  *
@@ -25,6 +24,7 @@ import {
   frameFormatSchema,
   GRAY2_BYTES,
   HEADERS,
+  PANEL_WIDTH,
   pairPairedResponseSchema,
   pairPendingResponseSchema,
   pairRequestSchema,
@@ -35,9 +35,9 @@ import {
   type Status,
 } from 'protocol';
 
-import { NEXT_POLL_SECONDS } from '../src/api/frame';
-import { helloLayout, render } from '../src/rendering';
-import type { ApiHarness } from './api-harness';
+import { createApiHarness, type ApiHarness } from './api-harness';
+import { createFakeFrameInputs } from './fake-frame-inputs';
+import { blockLayout } from './fixtures';
 import { decodeFrameResponse } from './frame-decoder';
 
 /** Where the committed fixtures live: `protocol/fixtures/`. */
@@ -67,10 +67,6 @@ export interface PendingFixture {
  * with a TODO; the drift test skips it until the feature exists.
  */
 export const PENDING_FIXTURES: readonly PendingFixture[] = [
-  {
-    name: 'frame-partial-64x32.json',
-    todo: 'waits on #11 (refresh planner): the 64x32 partial window body and its X-Paperboy-Window header',
-  },
   {
     name: 'button-request.json',
     todo: 'waits on #17 (buttons): POST /api/v1/button',
@@ -122,6 +118,7 @@ export async function buildProtocolFixtures(
   return [
     ...(await fullFrameFixture(api)),
     ...(await fastFrameFixture()),
+    ...(await partialFrameFixture()),
     ...(await pairFixtures(api)),
     jsonFile('status.json', STATUS_REPORT),
   ];
@@ -270,24 +267,94 @@ async function fullFrameFixture(api: ApiHarness): Promise<GeneratedFixture[]> {
   ];
 }
 
+/**
+ * The `fast` frame `GET /api/v1/frame` serves after a large change: a whole
+ * screen of `bw1`. Generated through the endpoint, so it is the real refresh
+ * planner's output rather than the renderer's (#11).
+ */
 async function fastFrameFixture(): Promise<GeneratedFixture[]> {
-  // The endpoint does not serve `bw1` until the refresh planner (#11); the body
-  // is the full-screen 1-bit pack the renderer already produces for a fast
-  // refresh. A fast body has no window.
-  const frame = await render(helloLayout);
-  const meta = {
-    status: 200,
-    headers: {
-      [HEADERS.format]: 'bw1',
-      [HEADERS.refresh]: 'fast',
-      [HEADERS.next]: String(NEXT_POLL_SECONDS),
-    },
-    body: 'frame-fast.bw1',
-  };
-  return [
-    jsonFile('frame-fast.json', meta),
-    { name: 'frame-fast.bw1', bytes: frame.bw1 },
-  ];
+  const api = await createApiHarness({
+    frameInputs: createFakeFrameInputs({
+      layout: blockLayout('fast', { x: 0, y: 0, w: PANEL_WIDTH, h: 240 }),
+      data: { block: false },
+    }),
+  });
+  try {
+    await api.device().getFrame(); // the first frame is always full
+    api.frameInputs.set({ data: { block: true } });
+    const frame = await api.device().getFrame();
+    if (
+      frame.status !== 200 ||
+      frame.refresh !== 'fast' ||
+      frame.format !== 'bw1'
+    ) {
+      throw new Error(
+        `GET /api/v1/frame did not return a fast bw1 frame ` +
+          `(status ${frame.status}, refresh ${frame.refresh ?? 'none'}, ` +
+          `format ${frame.format ?? 'none'})`,
+      );
+    }
+    const meta = {
+      status: frame.status,
+      headers: frameHeaders(frame.headers),
+      body: 'frame-fast.bw1',
+    };
+    return [
+      jsonFile('frame-fast.json', meta),
+      { name: 'frame-fast.bw1', bytes: frame.body },
+    ];
+  } finally {
+    await api.close();
+  }
+}
+
+/**
+ * The `partial` 64x32 window frame `GET /api/v1/frame` serves after a small
+ * change, generated through the endpoint (#11). The window carries its header.
+ */
+async function partialFrameFixture(): Promise<GeneratedFixture[]> {
+  const window = { x: 16, y: 8, w: 64, h: 32 };
+  const api = await createApiHarness({
+    frameInputs: createFakeFrameInputs({
+      layout: blockLayout('partial', window),
+      data: { block: false },
+    }),
+  });
+  try {
+    await api.device().getFrame(); // the first frame is always full
+    api.frameInputs.set({ data: { block: true } });
+    const frame = await api.device().getFrame();
+    if (frame.status !== 200 || frame.refresh !== 'partial') {
+      throw new Error(
+        `GET /api/v1/frame did not return a partial frame ` +
+          `(status ${frame.status}, refresh ${frame.refresh ?? 'none'})`,
+      );
+    }
+    const actual = frame.window;
+    if (
+      actual === undefined ||
+      actual.x !== window.x ||
+      actual.y !== window.y ||
+      actual.w !== window.w ||
+      actual.h !== window.h
+    ) {
+      throw new Error(
+        `the partial window is ${JSON.stringify(actual)}, ` +
+          `expected ${JSON.stringify(window)}`,
+      );
+    }
+    const meta = {
+      status: frame.status,
+      headers: frameHeaders(frame.headers),
+      body: 'frame-partial-64x32.bw1',
+    };
+    return [
+      jsonFile('frame-partial-64x32.json', meta),
+      { name: 'frame-partial-64x32.bw1', bytes: frame.body },
+    ];
+  } finally {
+    await api.close();
+  }
 }
 
 async function pairFixtures(api: ApiHarness): Promise<GeneratedFixture[]> {

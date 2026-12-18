@@ -37,7 +37,7 @@ import {
 import { createInMemoryDb, closeDb } from '../src/db/client';
 import { migrateDb } from '../src/db/migrate';
 import { seedDevice, seedDevDevice } from '../src/db/seed';
-import type { DeviceRow } from '../src/db/schema';
+import type { DeviceMode, DeviceRow } from '../src/db/schema';
 import {
   findDeviceByToken,
   recordDevicePoll,
@@ -45,17 +45,36 @@ import {
   type DeviceRecord,
 } from '../src/device/devices';
 import {
+  setDeviceLayout,
+  setDeviceMode,
+  setDeviceRotation,
+} from '../src/device/rotation';
+import {
   claimPairingCode,
   type ClaimOutcome,
 } from '../src/device/pairing';
 import type { FirmwareRelease } from '../src/firmware/firmware';
 import {
+  createLayout,
+  type LayoutRecord,
+  type StoredWidgetInstance,
+} from '../src/layouts';
+import {
+  createRotation,
+  listLayoutOptions,
+  listRotations,
+  renameRotation,
+  reorderRotation,
+  setLayoutDwell,
+  type LayoutOption,
+  type RotationView,
+} from '../src/dashboard/rotations';
+import {
   lastFrame as lastFrameOf,
   type Frame,
 } from '../src/frame/frame-service';
 import {
-  storedFrameInputs,
-  withFrameInputOverrides,
+  storedFrameInputsProvider,
 } from '../src/frame/inputs';
 import {
   readGauges,
@@ -121,6 +140,33 @@ export interface SeedDeviceOptions {
   readonly hwId?: string | null;
 }
 
+/** A stored layout to seed, e.g. to put in a rotation (ticket #16). */
+export interface SeedLayoutOptions {
+  readonly id?: string;
+  readonly name: string;
+  readonly widgets: readonly StoredWidgetInstance[];
+}
+
+/** The Rotations screen's actions, as the page's forms invoke them (#16). */
+export interface RotationActions {
+  create(
+    name: string,
+    layoutIds: readonly string[],
+  ): Promise<RotationView>;
+  list(): Promise<RotationView[]>;
+  listLayouts(): Promise<LayoutOption[]>;
+  reorder(
+    rotationId: string,
+    orderedLayoutIds: readonly string[],
+  ): Promise<void>;
+  setDwell(
+    rotationId: string,
+    layoutId: string,
+    dwellSeconds: number | null,
+  ): Promise<void>;
+  rename(rotationId: string, name: string): Promise<void>;
+}
+
 /** What a test observes when it acts as a device. */
 export interface DeviceClient {
   readonly token: string;
@@ -158,6 +204,14 @@ export interface DashboardActions {
   listDevices(): Promise<DeviceSummary[]>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
+  /** The Rotations screen's actions (#16). */
+  readonly rotations: RotationActions;
+  /** Switches a device between cycling and pinned (#16, #17). */
+  setMode(deviceId: string, mode: DeviceMode): Promise<void>;
+  /** Puts a device on a layout, e.g. the dashboard's layout switch (#16, #17). */
+  setLayout(deviceId: string, layoutId: string): Promise<void>;
+  /** Points a device at a rotation, or the default one with null (#16). */
+  setRotation(deviceId: string, rotationId: string | null): Promise<void>;
 }
 
 /** The Settings page's server-side read, write and form save. */
@@ -219,6 +273,8 @@ export interface ApiHarness {
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
+  /** Inserts a stored layout, e.g. to put in a rotation (ticket #16). */
+  seedLayout(options: SeedLayoutOptions): Promise<LayoutRecord>;
   /**
    * Stands in for the server sending a device a particular `X-Paperboy-Next`
    * (e.g. a quiet-hours-length sleep, #16), recording it as the interval last
@@ -242,7 +298,6 @@ export async function createApiHarness(
 ): Promise<ApiHarness> {
   const clock = createFakeClock(options.now ?? '2026-01-01T00:00:00.000Z');
   const fetchers = options.fetchers ?? createFakeFetchers();
-  const frameInputs = options.frameInputs ?? createFakeFrameInputs();
   const devToken = options.devToken ?? 'test-dev-token';
   const sources = createSourceRegistry(options.sources ?? []);
   const env = options.env ?? {};
@@ -252,18 +307,21 @@ export async function createApiHarness(
   await migrateDb(db);
   await seedDevDevice(db, devToken, clock.now());
 
+  // The device's real inputs (its active layout, the stored sources and
+  // settings) with any test override layered on top; a test with no override
+  // sees exactly what production resolves.
+  const frameInputs =
+    options.frameInputs ?? createFakeFrameInputs(storedFrameInputsProvider(db));
+
   const deps: ApiDeps = {
     db,
     clock,
     sources,
     fetchers: fetchers.fetchers,
-    // The real inputs: the stored sources and settings, with the fake's
-    // overrides (a layout, a badge) on top, exactly as the runtime composes them.
-    frameInputs: async (device, now) =>
-      withFrameInputOverrides(
-        await storedFrameInputs(db, device, now),
-        frameInputs.current(),
-      ),
+    // The real inputs: the active layout and the stored sources and settings,
+    // with the fake's overrides (a layout, a badge) on top, exactly as the
+    // runtime composes them.
+    frameInputs: (device, now) => frameInputs.provider(device, now),
     cronSecret,
     firmwareRelease: options.firmwareRelease ?? null,
   };
@@ -389,6 +447,35 @@ export async function createApiHarness(
       remove(deviceId) {
         return removeDevice(db, deviceId);
       },
+      rotations: {
+        create(name, layoutIds) {
+          return createRotation(db, name, layoutIds, clock.now());
+        },
+        list() {
+          return listRotations(db);
+        },
+        listLayouts() {
+          return listLayoutOptions(db);
+        },
+        reorder(rotationId, orderedLayoutIds) {
+          return reorderRotation(db, rotationId, orderedLayoutIds, clock.now());
+        },
+        setDwell(rotationId, layoutId, dwellSeconds) {
+          return setLayoutDwell(db, rotationId, layoutId, dwellSeconds, clock.now());
+        },
+        rename(rotationId, name) {
+          return renameRotation(db, rotationId, name, clock.now());
+        },
+      },
+      setMode(deviceId, mode) {
+        return setDeviceMode(db, deviceId, mode, clock.now());
+      },
+      setLayout(deviceId, layoutId) {
+        return setDeviceLayout(db, deviceId, layoutId, clock.now());
+      },
+      setRotation(deviceId, rotationId) {
+        return setDeviceRotation(db, deviceId, rotationId, clock.now());
+      },
     },
     async seedDevice(seedOptions) {
       return seedDevice(db, {
@@ -398,6 +485,9 @@ export async function createApiHarness(
         hwId: seedOptions.hwId,
         now: clock.now(),
       });
+    },
+    async seedLayout(layout) {
+      return createLayout(db, layout, clock.now());
     },
     async setNextPollInterval(token, seconds) {
       const device = await findDeviceByToken(db, token);

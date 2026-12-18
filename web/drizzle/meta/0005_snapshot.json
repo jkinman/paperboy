@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "767c4700-a02b-4d7d-8eeb-b1ffad354dd0",
+  "id": "303b033d-1e76-4cf3-92ff-1c4560c09026",
   "prevId": "13005abe-49c8-4aeb-9ce4-0207aadac9ee",
   "tables": {
     "devices": {
@@ -151,6 +151,34 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "layout_id": {
+          "name": "layout_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_full_at": {
+          "name": "last_full_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "window": {
+          "name": "window",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "gray2": {
+          "name": "gray2",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -170,45 +198,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "gauge_readings": {
-      "name": "gauge_readings",
-      "columns": {
-        "gauge_id": {
-          "name": "gauge_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "at": {
-          "name": "at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reading": {
-          "name": "reading",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "gauge_readings_gauge_id_at_pk": {
-          "columns": [
-            "gauge_id",
-            "at"
-          ],
-          "name": "gauge_readings_gauge_id_at_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
