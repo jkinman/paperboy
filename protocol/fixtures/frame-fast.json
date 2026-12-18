@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "headers": {
+    "X-Paperboy-Format": "bw1",
+    "X-Paperboy-Refresh": "fast",
+    "X-Paperboy-Next": "60"
+  },
+  "body": "frame-fast.bw1"
+}

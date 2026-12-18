@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "headers": {
+    "X-Paperboy-Format": "gray2",
+    "X-Paperboy-Refresh": "full",
+    "X-Paperboy-Next": "60"
+  },
+  "body": "frame-full.gray2"
+}

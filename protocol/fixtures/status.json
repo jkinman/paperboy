@@ -1,0 +1,13 @@
+{
+  "fw": "0.1.0",
+  "uptimeS": 3600,
+  "rssi": -58,
+  "heapFree": 184320,
+  "psramFree": 2097152,
+  "refreshCounts": {
+    "full": 12,
+    "fast": 40,
+    "partial": 96
+  },
+  "lastError": "wifi: disconnected"
+}
