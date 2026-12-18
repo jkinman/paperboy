@@ -20,6 +20,7 @@ export {
   reorderRotation,
   setLayoutDwell,
   toRenderLayout,
+  updateLayout,
 } from './store';
 export type {
   LayoutRecord,
