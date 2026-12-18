@@ -27,6 +27,7 @@ import {
 } from '../frame/frame-service';
 import { findDeviceByToken, recordDevicePoll } from '../device/devices';
 import { bearerToken } from '../device/tokens';
+import { firmwareUpdateFor, type FirmwareRelease } from '../firmware/firmware';
 import type { ApiDeps } from './deps';
 
 /** Seconds until the device's next poll, in normal operation (protocol v1). */
@@ -53,13 +54,18 @@ export async function handleFrame(
   const inputs = await deps.frameInputs(device, now);
   const frame = await frameFor(deps.db, device.id, inputs, now);
 
+  // The version this device reported (protocol/SPEC.md → Status body), offered
+  // an update when the registered release is newer. Sent on the poll and on its
+  // `304`, so a device whose frame is idle still learns it has an update.
+  const update = firmwareUpdateFor(device.lastStatus?.fw, deps.firmwareRelease);
+
   if (ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)) {
     // Nothing changed: no body, no rendering, and the device keeps its frame.
-    return notModified(frame.etag);
+    return notModified(frame.etag, update);
   }
 
   await recordFrameSent(deps.db, device.id, now);
-  return encodeFrame(frame);
+  return encodeFrame(frame, NEXT_POLL_SECONDS, update);
 }
 
 /**
@@ -69,6 +75,7 @@ export async function handleFrame(
 export function encodeFrame(
   frame: Frame,
   nextSeconds: number = NEXT_POLL_SECONDS,
+  update: FirmwareRelease | null = null,
 ): Response {
   const headers: Record<string, string> = {
     'content-type': 'application/octet-stream',
@@ -76,19 +83,31 @@ export function encodeFrame(
     [HEADERS.refresh]: frame.refresh,
     [HEADERS.next]: String(nextSeconds),
     etag: frame.etag,
+    ...firmwareHeader(update),
   };
   return new Response(toBody(frame.body), { status: 200, headers });
 }
 
 /** The `304` a poll gets when its `If-None-Match` matches the cached frame. */
-function notModified(etag: string): Response {
+function notModified(
+  etag: string,
+  update: FirmwareRelease | null = null,
+): Response {
   return new Response(null, {
     status: 304,
     headers: {
       etag,
       [HEADERS.next]: String(NEXT_POLL_SECONDS),
+      ...firmwareHeader(update),
     },
   });
+}
+
+/** `X-Paperboy-Fw` for a newer release, or no header when there is none. */
+function firmwareHeader(
+  update: FirmwareRelease | null,
+): Record<string, string> {
+  return update === null ? {} : { [HEADERS.fw]: update.version };
 }
 
 /** Copies bytes into a fresh `ArrayBuffer`, the body type `Response` accepts. */
