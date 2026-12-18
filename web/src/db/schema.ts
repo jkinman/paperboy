@@ -8,6 +8,7 @@
  * readings.
  */
 
+import type { Status } from 'protocol';
 import {
   integer,
   sqliteTable,
@@ -27,6 +28,16 @@ export const devices = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     /** The last time the device polled; null until its first frame. */
     lastSeenAt: integer('last_seen_at', { mode: 'timestamp_ms' }),
+    /**
+     * Seconds the server last told this device to wait before its next poll
+     * (`X-Paperboy-Next`). Offline marking counts three of *this* interval, so
+     * a quiet-hours-length sleep never reads as a dead unit.
+     */
+    nextPollSeconds: integer('next_poll_seconds').notNull().default(60),
+    /** When the last status report arrived; null until the first report. */
+    lastStatusAt: integer('last_status_at', { mode: 'timestamp_ms' }),
+    /** The last `POST /status` body this device sent (protocol/SPEC.md). */
+    lastStatus: text('last_status', { mode: 'json' }).$type<Status>(),
   },
   (table) => [
     uniqueIndex('devices_token_hash_unique').on(table.tokenHash),

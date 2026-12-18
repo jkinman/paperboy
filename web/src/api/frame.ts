@@ -14,7 +14,7 @@
 
 import { HEADERS, type FrameFormat, type RefreshKind } from 'protocol';
 
-import { findDeviceByToken, recordDeviceSeen } from '../device/devices';
+import { findDeviceByToken, recordDevicePoll } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import { helloLayout, render } from '../rendering';
 import type { ApiDeps } from './deps';
@@ -37,7 +37,12 @@ export async function handleFrame(
     return unauthorized('unknown device token');
   }
 
-  await recordDeviceSeen(deps.db, device.id, deps.clock.now());
+  await recordDevicePoll(
+    deps.db,
+    device.id,
+    deps.clock.now(),
+    NEXT_POLL_SECONDS,
+  );
 
   const frame = await render(helloLayout);
   return encodeFrame(frame.gray2, 'gray2', 'full');
