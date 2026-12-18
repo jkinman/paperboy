@@ -9,6 +9,7 @@ export { render } from './render';
 export { helloLayout } from './layouts/hello';
 export { weatherLayout } from './layouts/weather';
 export { helloWidget } from './widgets/hello';
+export { calendarWidget } from './widgets/calendar';
 export {
   weatherFrom,
   weatherPrecipitationWidget,

@@ -8,8 +8,9 @@
  * interval is push-fed and the cron leaves it alone.
  */
 
+import { calendarSource } from '../calendar';
 import { createSourceRegistry } from './registry';
 import { weatherSource } from './weather';
 
 /** The registry the app runs with. */
-export const appSources = createSourceRegistry([weatherSource]);
+export const appSources = createSourceRegistry([weatherSource, calendarSource]);
