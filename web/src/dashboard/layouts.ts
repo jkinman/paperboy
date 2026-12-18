@@ -193,6 +193,7 @@ const WIDGET_METADATA: Readonly<
   calendar: { label: 'Calendar', cols: 2, rows: 3 },
   weather: { label: 'Weather', cols: 2, rows: 2 },
   'weather-precipitation': { label: 'Precipitation', cols: 2, rows: 1 },
+  'openrouter-models': { label: 'OpenRouter models', cols: 4, rows: 3 },
 };
 
 /** Every widget type the owner can add, in registry order. */
