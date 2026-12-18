@@ -30,6 +30,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
   GRID_CELL_HEIGHT,
   GRID_CELL_WIDTH,
@@ -47,6 +48,14 @@ import {
 } from '@/dashboard/layout-grid';
 import type { WidgetOption } from '@/dashboard/layouts';
 import type { StoredWidgetInstance } from '@/layouts/types';
+import {
+  PANEL_ZOOMS,
+  panelSize,
+  pointerToPanel,
+  zoomLabel,
+  type PanelPoint,
+  type PanelRect,
+} from '@/lib/panel-zoom';
 import type { WidgetBox } from '@/rendering/types';
 import { cn } from '@/lib/utils';
 
@@ -56,12 +65,11 @@ import { previewLayoutAction, saveLayoutAction } from '../actions';
 interface Drag {
   readonly id: string;
   readonly kind: 'move' | 'resize';
-  readonly startX: number;
-  readonly startY: number;
+  /** Where the pointer went down, in panel pixels. */
+  readonly start: PanelPoint;
   readonly origin: WidgetBox;
-  /** Panel pixels per CSS pixel, in each axis. */
-  readonly scaleX: number;
-  readonly scaleY: number;
+  /** The canvas rectangle the drag is measured through, captured at start. */
+  readonly rect: PanelRect;
 }
 
 export function LayoutEditor({
@@ -143,8 +151,9 @@ export function LayoutEditor({
 
   /** The box a pointer event puts the dragged widget in, before snapping. */
   function rawBox(event: React.PointerEvent, moving: Drag): WidgetBox {
-    const dx = (event.clientX - moving.startX) * moving.scaleX;
-    const dy = (event.clientY - moving.startY) * moving.scaleY;
+    const point = pointerToPanel(event.clientX, event.clientY, moving.rect);
+    const dx = point.x - moving.start.x;
+    const dy = point.y - moving.start.y;
     if (moving.kind === 'resize') {
       return {
         x: moving.origin.x,
@@ -181,11 +190,14 @@ export function LayoutEditor({
     drag.current = {
       id: widget.id,
       kind,
-      startX: event.clientX,
-      startY: event.clientY,
+      start: pointerToPanel(event.clientX, event.clientY, rect),
       origin: widget.box,
-      scaleX: PANEL_WIDTH / rect.width,
-      scaleY: PANEL_HEIGHT / rect.height,
+      rect: {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      },
     };
     setSelectedId(widget.id);
     setDragId(widget.id);
@@ -395,47 +407,72 @@ export function LayoutEditor({
   );
 }
 
-/** The live preview: the server's PNG at 1:1 and 2×, scrolling on a phone. */
+/**
+ * The live preview: the server's PNG, fitted to the card by default so a full
+ * 800 px frame never overflows, and at an exact 1× or 2× when pixels are wanted.
+ */
 function Preview({ preview, busy }: { readonly preview: string; readonly busy: boolean }) {
   const src = `data:image/png;base64,${preview}`;
+  const [zoom, chooseZoom] = usePanelZoom();
+  const size = zoom === 'fit' ? null : panelSize(zoom);
   return (
     <Card>
-      <CardHeader className="gap-1.5">
-        <CardTitle>Preview</CardTitle>
-        <CardDescription>
-          The real server-rendered frame (Satori → PNG), not a browser mock-up.
-        </CardDescription>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <CardTitle>Preview</CardTitle>
+          <CardDescription>
+            The real server-rendered frame (Satori → PNG), not a browser mock-up.
+          </CardDescription>
+        </div>
+        <div className="flex gap-1">
+          {PANEL_ZOOMS.map((option) => (
+            <Button
+              key={String(option)}
+              type="button"
+              size="sm"
+              variant={option === zoom ? 'default' : 'outline'}
+              onClick={() => chooseZoom(option)}
+            >
+              {zoomLabel(option)}
+            </Button>
+          ))}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            1:1 · {PANEL_WIDTH}×{PANEL_HEIGHT}
+            {size === null
+              ? `Fit · ${PANEL_WIDTH}×${PANEL_HEIGHT} panel`
+              : `${zoom}× · ${size.width}×${size.height}`}
           </span>
-          <div className="overflow-x-auto rounded-md border">
+          <div
+            className={
+              size === null
+                ? 'overflow-hidden rounded-md border'
+                : 'overflow-x-auto rounded-md border'
+            }
+          >
             {/* eslint-disable-next-line @next/next/no-img-element -- a data-URL panel PNG */}
             <img
               src={src}
-              alt="Layout preview at 1:1"
+              alt={
+                size === null
+                  ? 'Layout preview fitted to width'
+                  : `Layout preview at ${zoom}×`
+              }
               width={PANEL_WIDTH}
               height={PANEL_HEIGHT}
-              className="block max-w-none"
-              style={{ imageRendering: 'pixelated' }}
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            2× · {PANEL_WIDTH * 2}×{PANEL_HEIGHT * 2}
-          </span>
-          <div className="overflow-x-auto rounded-md border">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a data-URL panel PNG */}
-            <img
-              src={src}
-              alt="Layout preview at 2x"
-              width={PANEL_WIDTH * 2}
-              height={PANEL_HEIGHT * 2}
-              className="block max-w-none"
-              style={{ imageRendering: 'pixelated' }}
+              className={size === null ? 'block' : 'block max-w-none'}
+              style={{
+                imageRendering: 'pixelated',
+                ...(size === null
+                  ? {
+                      width: '100%',
+                      height: 'auto',
+                      aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
+                    }
+                  : { width: size.width, height: size.height }),
+              }}
             />
           </div>
         </div>
