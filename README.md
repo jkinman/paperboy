@@ -21,7 +21,7 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 
 | Folder | What lives there |
 |---|---|
-| [`firmware/`](firmware/) | ESP32-S3 code (C++, PlatformIO): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
+| [`firmware/`](firmware/) | ESP32-S3 code (C++17, ESP-IDF 6.1): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
 | [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, and a browser **device emulator** |
 | [`reporter/`](reporter/) | A helper on your computers that pushes local Claude Code and Codex plan limits to the server |
 | [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
@@ -49,6 +49,40 @@ The [`protocol/`](protocol/) package is the device↔server contract: zod schema
 for every request and response body, the `X-Paperboy-*` header names, and the
 `gray2`/`bw1` frame codecs. Both the server and the emulator import it by name
 (`import { packGray2 } from 'protocol'`), so they can't drift.
+
+## Hardware to buy
+
+Two complete units (one bench, one desk). Full details, links and live-price checks: [`hardware/bom.md`](hardware/bom.md) and [`hardware/SPEC.md`](hardware/SPEC.md).
+
+| Item | Qty | Unit ~ | Subtotal ~ | Notes |
+|---|---|---|---|---|
+| Seeed XIAO ePaper Display Board EE05 (ESP32-S3 Plus built in) | 2 | $9.90 | $19.80 | 24-pin FPC, USB-C, 3 user buttons, JST-PH 2.0 battery header (J3), battery switch |
+| Seeed 7.5" Monochrome ePaper Display, 800×480 (UC8179, 4-gray) | 2 | $35.00 | $70.00 | Check the listing still says UC8179 on arrival |
+| USB-C **data** cable, 1 m | 2 | ~$6 | ~$12 | Must carry data (not charge-only) for flashing |
+| USB power adapter, 5 V ≥ 1 A | 1 | ~$8 | ~$8 | Any USB-C phone charger works; bench unit charges from the computer |
+| 18650 Li-ion cell (3.6/3.7 V, 4.2 V max) | 2 | $0 | $0 | Already owned. Standard Li-ion only (not LiFePO4); check length before choosing holders |
+| 18650 single-cell holder | 2 | $1–3 | $2–6 | Must fit the measured cell length and mount in the printed stand |
+| JST-PH 2.0 2-pin **female** pigtail, 100 mm | 2 | $0.75–2 | $1.50–4 | Mates with EE05 J3 (pin 1 = +, pin 2 = −); skip if the holder already has the plug |
+| Optional: external 18650 charger, 2-bay | 0–1 | $15–25 | — | Not required; EE05 USB-C charges at ~100 mA (~30 h from empty). Buy only for spare-cell rotation |
+| PLA/PETG filament for the stand | — | — | — | Printed in-house; see [`cad/`](cad/) |
+
+**Estimated total: ~$115 plus shipping** (optional external charger extra). No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery pigtail.
+
+### Where to order (Canada)
+
+Canadian links — Amazon.ca, DigiKey Canada, Canada Robotix and RobotShop Canada. Check live prices, stock and shipping; links are examples, not endorsements. Seeed Studio ships to Canada in USD; watch for duties/customs.
+
+| Item | Order links |
+|---|---|
+| EE05 board | [Amazon.ca](https://www.amazon.ca/dp/B0GZP18LLC) · [Seeed Studio](https://www.seeedstudio.com/XIAO-ePaper-Display-Board-EE05-p-6755.html) |
+| 7.5" UC8179 panel | [Amazon.ca XIAO 7.5" ePaper Panel](https://www.amazon.ca/dp/B0FCF1X6Y7) (check it is UC8179) · [DigiKey Canada (Seeed 104990861)](https://www.digikey.ca/en/products/detail/seeed-technology-co-ltd/104990861/22109367) · [Seeed Studio](https://www.seeedstudio.com/7-5-Monochrome-ePaper-Display-with-800x480-Pixels-p-5788.html) |
+| USB-C data cable | [Amazon.ca Anker USB-C to USB-C 100W, 1 m, 2-pack](https://www.amazon.ca/dp/B09LCD851Z) (480 Mbps data) |
+| USB power adapter | [Amazon.ca Anker 20W USB-C charger](https://www.amazon.ca/dp/B09491172V) |
+| 18650 cells (spares) | Already owned — [Amazon.ca search: protected 18650 button-top](https://www.amazon.ca/s?k=protected+18650+button+top+battery); measure your owned cells first |
+| 18650 holder | [Amazon.ca 2-pack with bare leads](https://www.amazon.ca/dp/B092TGQ7PB) · [Canada Robotix 1x holder](https://canadarobotix.com/products/2913) · [RobotShop Canada SparkFun PTH holder](https://ca.robotshop.com/products/sparkfun-battery-holder-18650-pth) · [RobotShop Canada 1x holder with wire leads](https://ca.robotshop.com/products/18650-battery-cell-holder) |
+| JST-PH 2.0 female pigtail | [DigiKey Canada Adafruit #261](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/261/5353586) · [Amazon.ca JST-PH 2.0 connector kit](https://www.amazon.ca/dp/B0F9PD2LPW) (includes female sockets) |
+| Optional 2-bay charger | [Amazon.ca XTAR VC2SL](https://www.amazon.ca/dp/B09WRDVS34) · [Canada Robotix Nitecore D2](https://www.canadarobotix.com/products/3049) |
+| PLA/PETG filament | [Amazon.ca OVERTURE PLA black, 1 kg](https://www.amazon.ca/dp/B07PGY2JP1) |
 
 ## Decisions so far
 - Battery powered: single 18650 charged over USB-C by the EE05, desk size (~7.5", 800×480) ([ADR 0008](docs/adr/0008-battery-power.md)). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).

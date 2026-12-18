@@ -61,3 +61,15 @@ _Dated notes from the kickoff sessions go here: what was decided, and what's sti
 - Releases: git tag `fw-vX.Y.Z` → GitHub Action builds → `.bin` to Vercel Blob → registered with the server (`{version, sha256, blobUrl}`) via an owner-token API. `/firmware` returns `302` to the Blob URL plus `X-Paperboy-Sha256`. Semver from the tag. Per-device **firmware channel** (stable/beta). Needs web-side work.
 - Build variants: `prod` (Vercel URL, built by CI) and `dev` (local, uncommitted `sdkconfig.dev`, pointed at a tunnel). HTTPS only; no plain-HTTP path in the firmware.
 - Key3 held 5 s → Wi‑Fi setup only (keeps token); held 10 s → factory reset. Wi‑Fi failures never open the portal on their own.
+
+### 2026-12-18: grill, round 4 (after [firmware facts research](../research/2026-12-18-firmware-facts.md))
+- ESP-IDF **6.1.x** (ADR 0009 amended).
+- `idf.py` for the device; pure logic in IDF-free components, host-tested with plain CMake + doctest. No PlatformIO.
+- **Frame store:** last displayed frame in a ~2 MB flash ring of CRC'd slots (ADR 0010). Protocol unchanged. Test the gray2→bw1 threshold for "old" data in bring-up.
+- Panel power cut after every refresh. Measure the GPIO43 boot glitch (UART0) in milestone 1; burn the ROM-log eFuse only if it hurts, with its own ADR. Console on USB-Serial-JTAG.
+- Wake cost v1: PSRAM memtest off, BSSID/channel cached in RTC, `CONFIG_LWIP_DHCP_RESTORE_LAST_IP`, low release log level, measure per wake. TLS session persistence is a later spike, only if battery life falls short.
+- OTA: a new image stays awake until one good cycle (frame + status), then marks valid; 5 min timeout → reboot → rollback, reported via `resetReason` + `lastError`. Hardware-test "deep sleep before valid" in milestone 5.
+
+### 2026-12-18: grill, round 5, spec agreed
+- New milestones 0–7 (host core first; battery life measured at the end of milestone 5; TLS spike conditional). Ticket 0–2 now, 3–7 after bring-up.
+- SPEC.md rewritten and marked **v1 agreed**.

@@ -43,4 +43,4 @@ Sampling procedure: set ADC_EN high, wait ~10 ms to settle, read BAT_ADC (averag
 
 ## Panel SPI pins
 
-CS, DC, RST, BUSY, SCK and MOSI are not on the EE05 wiki. Get them from the EE05 schematic or from Seeed_GFX2's board definition **during the firmware kickoff**, and record them here. (Reference pin map from the schematic, to confirm: CS = GPIO44, DC = GPIO10, RST = GPIO38, BUSY = GPIO4, SCK = GPIO7, MOSI = GPIO9.)
+Panel SPI pins, confirmed from Seeed's own library board config in the firmware kickoff ([research](../research/2026-12-18-firmware-facts.md)): **SCK = GPIO7, MOSI = GPIO9, CS = GPIO44, DC = GPIO10, RST = GPIO38, BUSY = GPIO4**. Note that GPIO43 (PWR_EN) and GPIO44 (CS) are the chip's UART0 TX/RX: the boot ROM prints on UART0, so the firmware console uses USB-Serial-JTAG, and PWR_EN may glitch at each wake (check in bring-up).
