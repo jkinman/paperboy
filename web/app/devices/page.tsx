@@ -137,7 +137,7 @@ function DeviceRow({
 function Thumbnail({ device }: { readonly device: DeviceSummary }) {
   if (device.thumbnail === null) {
     return (
-      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground">
+      <div className="flex h-20 w-32 max-w-full shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground">
         No frame yet
       </div>
     );
@@ -150,7 +150,7 @@ function Thumbnail({ device }: { readonly device: DeviceSummary }) {
       alt={`Last frame on ${device.name}`}
       width={160}
       height={96}
-      className="h-auto w-32 shrink-0 rounded-md border"
+      className="h-auto w-32 max-w-full shrink-0 rounded-md border"
     />
   );
 }

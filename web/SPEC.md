@@ -49,7 +49,7 @@ One Next.js app does all the server-side work:
 |---|---|---|
 | **Calendar** | ICS private URLs (Doppler) | Agenda for today and the next few days; merges several calendars |
 | **Weather + precipitation** | Open-Meteo (no key) | Coarse location set in the dashboard. Today's high and low, current conditions, and a **12-hour precipitation chart** (probability bars plus amount) |
-| **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/key`) | See below |
+| **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/credits`) | See below |
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 
 ### Gauges
@@ -75,7 +75,7 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 | Screen | What it does |
 |---|---|
 | **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code** |
-| **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, at 1:1 and 2× |
+| **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
 | **Rotations** | Ordered lists of layouts with a dwell time each |
 | **Schedules** | Rules such as "weekdays 08–18 → Work rotation", plus **quiet hours** with a night layout |
@@ -87,7 +87,7 @@ Mobile-friendly, so pairing and tweaks work from a phone.
 ## Device emulator (`/emulator`)
 A browser device for working without the hardware. It acts like a real device and uses only the public protocol. It sits behind the dashboard sign-in.
 - **Behaves like firmware:** pairs with a code, stores its token (per browser tab, so several tabs give several devices), polls on `X-Paperboy-Next`, and sends status reports.
-- **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom.
+- **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom (Fit by default, then 1× and 2×).
 - **Simulates refreshes:**
   - `full`: a ~3 s black/white flash animation
   - `fast`: about 1.5 s

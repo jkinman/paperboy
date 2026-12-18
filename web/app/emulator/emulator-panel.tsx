@@ -10,7 +10,7 @@
  * only the view onto it.
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 
@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
   createEmulator,
   FACTORY_RESET_HOLD_MS,
@@ -37,12 +38,10 @@ import {
   shouldForceFull,
   type RefreshStep,
 } from '@/emulator/refresh';
+import { PANEL_ZOOMS, panelSize, zoomLabel } from '@/lib/panel-zoom';
 
 /** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
 const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
-
-/** The pixel zooms offered for the 800×480 panel. */
-const ZOOMS = [1, 2] as const;
 
 /** How much faster than real time the debug controls can run the tab. */
 const SPEEDS = [1, 60, 600] as const;
@@ -59,7 +58,10 @@ export function EmulatorPanel() {
   const state = useSyncExternalStore(
     emulator.subscribe,
     emulator.getState,
-    emulator.getState,
+    // The store's server snapshot is the storage-free state before the tab
+    // starts, so the server render and the first client render agree; the
+    // effect below then starts the device and publishes the real values.
+    emulator.getServerSnapshot,
   );
 
   useEffect(() => {
@@ -298,14 +300,14 @@ function Controls({
   );
 }
 
-/** The fake panel: the pairing code, or the last frame, with pixel zoom. */
+/** The fake panel: the pairing code, or the last frame, fitted by default, with pixel zoom. */
 function Panel({ state }: { readonly state: EmulatorState }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const speedRef = useRef(state.speed);
   useEffect(() => {
     speedRef.current = state.speed;
   }, [state.speed]);
-  const [zoom, setZoom] = useState<number>(ZOOMS[0]);
+  const [zoom, chooseZoom] = usePanelZoom();
 
   // Play each refresh as the real panel would: a full flashes black then white
   // before the frame appears, a fast flashes once, and a partial redraws only
@@ -335,9 +337,10 @@ function Panel({ state }: { readonly state: EmulatorState }) {
     };
   }, [state.frame]);
 
+  const size = zoom === 'fit' ? null : panelSize(zoom);
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-1.5">
           <CardTitle>Panel</CardTitle>
           <CardDescription>
@@ -346,30 +349,41 @@ function Panel({ state }: { readonly state: EmulatorState }) {
           </CardDescription>
         </div>
         <div className="flex gap-1">
-          {ZOOMS.map((option) => (
+          {PANEL_ZOOMS.map((option) => (
             <Button
-              key={option}
+              key={String(option)}
               type="button"
               size="sm"
               variant={option === zoom ? 'default' : 'outline'}
-              onClick={() => setZoom(option)}
+              onClick={() => chooseZoom(option)}
             >
-              {option}×
+              {zoomLabel(option)}
             </Button>
           ))}
         </div>
       </CardHeader>
       <CardContent>
-        <div className="relative overflow-auto rounded-md border bg-white">
+        <div
+          className={
+            size === null
+              ? 'relative overflow-hidden rounded-md border bg-white'
+              : 'relative overflow-auto rounded-md border bg-white'
+          }
+        >
           <canvas
             ref={canvasRef}
             width={PANEL_WIDTH}
             height={PANEL_HEIGHT}
             style={{
               display: 'block',
-              width: PANEL_WIDTH * zoom,
-              height: PANEL_HEIGHT * zoom,
               imageRendering: 'pixelated',
+              ...(size === null
+                ? {
+                    width: '100%',
+                    height: 'auto',
+                    aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
+                  }
+                : { width: size.width, height: size.height }),
             }}
           />
           {state.phase === 'pairing' ? <PairingCode state={state} /> : null}

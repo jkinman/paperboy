@@ -3,9 +3,9 @@
  *
  * One layout: an 800×480 canvas on the 4×3 grid where the owner adds, moves and
  * resizes widget instances and edits their settings, and the live preview — the
- * real server-rendered frame at 1:1 and 2×. The page reads the layout and
- * renders its first preview on the server; every later change goes through the
- * editor's server actions.
+ * real server-rendered frame, fitted to the page by default and at an exact 1×
+ * or 2× on demand. The page reads the layout and renders its first preview on
+ * the server; every later change goes through the editor's server actions.
  */
 
 import Link from 'next/link';
