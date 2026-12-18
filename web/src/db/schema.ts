@@ -9,6 +9,7 @@
  */
 
 import {
+  blob,
   integer,
   sqliteTable,
   text,
@@ -66,3 +67,37 @@ export const pairingCodes = sqliteTable(
 
 /** A pairing code row as read from the database. */
 export type PairingCodeRow = typeof pairingCodes.$inferSelect;
+
+/**
+ * The last frame the server sent each device (web/SPEC.md → Modules → Frame
+ * service, → Schema → devices "last frame hash").
+ *
+ * One row per device, upserted whenever the frame's inputs change, so a poll
+ * with the same inputs is answered from here: `etag` (the hash of the inputs)
+ * decides `304`, `body` is the packed frame a later refresh diff reads, and
+ * `png` is the dashboard thumbnail. Rendering only ever writes `renderedAt`,
+ * so a test can tell a cached answer from a fresh render.
+ */
+export const frames = sqliteTable('frames', {
+  /** The device this is the last frame for; one frame per device. */
+  deviceId: text('device_id')
+    .primaryKey()
+    .references(() => devices.id, { onDelete: 'cascade' }),
+  /** The frame's inputs hashed: served as the `ETag` (quoted), and the cache key. */
+  etag: text('etag').notNull(),
+  /** `gray2` or `bw1`, as sent in `X-Paperboy-Format`. */
+  format: text('format').notNull(),
+  /** `full`, `fast` or `partial`, as sent in `X-Paperboy-Refresh`. */
+  refresh: text('refresh').notNull(),
+  /** The decoded, packed frame body, for diffing and re-encoding on the next 200. */
+  body: blob('body', { mode: 'buffer' }).notNull(),
+  /** The quantised frame as a grayscale PNG, for the dashboard thumbnail. */
+  png: blob('png', { mode: 'buffer' }).notNull(),
+  /** When this frame was rendered; unchanged when a poll is answered from cache. */
+  renderedAt: integer('rendered_at', { mode: 'timestamp_ms' }).notNull(),
+  /** When this frame was last sent to the device. */
+  sentAt: integer('sent_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** A cached frame row as read from the database. */
+export type FrameRow = typeof frames.$inferSelect;
