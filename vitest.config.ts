@@ -9,6 +9,11 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['{protocol,web,reporter}/test/**/*.test.{ts,tsx}'],
+    // Warm the renderer once per file so a cold worker's first Satori render
+    // does not run against a test's timeout, and give the render-heavy fixture
+    // and golden-frame files room on a loaded CI box.
+    setupFiles: ['./web/test/setup-rendering.ts'],
+    testTimeout: 15_000,
     // Deterministic by default: tests inject clocks and fake fetchers, never the network.
   },
 });
