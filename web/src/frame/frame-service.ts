@@ -18,7 +18,6 @@
  */
 
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
 
 import { eq } from 'drizzle-orm';
 import type { FrameFormat, RefreshKind } from 'protocol';
@@ -53,12 +52,6 @@ export interface Frame {
   readonly png: Uint8Array;
   /** When it was rendered; unchanged when a poll is served from cache. */
   readonly renderedAt: Date;
-}
-
-/** An encoded response body: gzip when that made it smaller, else raw. */
-export interface EncodedBody {
-  readonly body: Uint8Array;
-  readonly contentEncoding: 'gzip' | null;
 }
 
 /**
@@ -167,14 +160,6 @@ export function ifNoneMatchSatisfied(
     const value = candidate.trim();
     return value === '*' || stripWeak(value) === current;
   });
-}
-
-/** Gzips a body when that is smaller, so transfers are fast over Wi-Fi (#20). */
-export function encodeBody(raw: Uint8Array): EncodedBody {
-  const gzipped = gzipSync(raw);
-  return gzipped.length < raw.length
-    ? { body: gzipped, contentEncoding: 'gzip' }
-    : { body: raw, contentEncoding: null };
 }
 
 /** The canonical form of the inputs: stable order, so equal inputs hash equal. */

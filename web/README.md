@@ -54,9 +54,9 @@ pnpm dev                  # or plain, using the defaults below
 
 The development server serves the device API. A device pairs first: it posts
 its hardware id and gets a six-character code to show, the owner claims the code
-from the dashboard (#6), and the device's next post returns its bearer token.
-Until the dashboard and emulator land (#6 and #7), pairing is exercised through
-the test harness.
+from the dashboard's Devices page (`/devices`), and the device's next post
+returns its bearer token. The emulator page (`/emulator`) is a placeholder until
+#7.
 
 ```sh
 # Ask for a pairing code (the device's job).
@@ -76,6 +76,19 @@ applies the migrations. The variables it reads are:
 |---|---|---|
 | `PAPERBOY_DATABASE_URL` / `TURSO_DATABASE_URL` | `file:.data/paperboy.db` | The database URL |
 | `TURSO_AUTH_TOKEN` | — | The Turso token, for a remote database |
+
+## Dashboard and sign-in
+
+The dashboard (`/`) and the emulator (`/emulator`) are behind GitHub sign-in
+(Auth.js), restricted to the account named in **`OWNER_GITHUB_LOGIN`** — a
+comma-separated list, matched case-insensitively. Any other GitHub account is
+refused, and any dashboard request without a session is redirected to
+`/api/auth/signin`. `AUTH_SECRET`, `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET`
+come from the OAuth wizard above.
+
+The Devices page (`/devices`) lists paired devices and pairs a new one: the
+owner types the code the device shows, which claims it; the device then appears
+once it collects its token on its next poll.
 
 ## Database
 

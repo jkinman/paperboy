@@ -7,23 +7,19 @@
  * frame: a poll carrying `If-None-Match: <etag>` is then a bare `304`, so idle
  * polling costs the server no rendering.
  *
- * A served frame carries the `X-Paperboy-*` headers the device follows, its
- * `ETag`, and a gzipped body whenever that is smaller (protocol v1's
- * `Content-Encoding: gzip`). Ticket #11 layers the refresh planner on top of
- * this same handler.
+ * A served frame carries the `X-Paperboy-*` headers the device follows and its
+ * `ETag`. Ticket #11 layers the refresh planner on top of this same handler.
  *
- * Known hosting caveat: Next.js 16.4.5+ drops `Content-Encoding` from every
- * Route Handler response (`server/send-response.ts` FORBIDDEN_HEADERS) while
- * still streaming the body, so on Vercel/`next start` a self-gzipped frame
- * arrives undecodable until the upstream fix lands (vercel/next.js #101465,
- * #101192). The in-process seam tests below see the header as sent; this note
- * is the deviation to re-check when the dependency is bumped.
+ * The body is sent raw, without protocol v1's optional `Content-Encoding:
+ * gzip`. Next.js 16.4.5+ drops `Content-Encoding` from every Route Handler
+ * response (`server/send-response.ts` FORBIDDEN_HEADERS) but still sends the
+ * body as given, so a self-gzipped frame would reach the device undecodable.
+ * Restore gzip once the framework passes the header through (follow-up issue).
  */
 
 import { HEADERS } from 'protocol';
 
 import {
-  encodeBody,
   frameFor,
   ifNoneMatchSatisfied,
   recordFrameSent,
@@ -68,13 +64,12 @@ export async function handleFrame(
 
 /**
  * Wraps a frame in the response the device expects: the protocol headers, the
- * `ETag`, and the body gzipped when that is smaller.
+ * `ETag`, and the raw packed body.
  */
 export function encodeFrame(
   frame: Frame,
   nextSeconds: number = NEXT_POLL_SECONDS,
 ): Response {
-  const { body, contentEncoding } = encodeBody(frame.body);
   const headers: Record<string, string> = {
     'content-type': 'application/octet-stream',
     [HEADERS.format]: frame.format,
@@ -82,10 +77,7 @@ export function encodeFrame(
     [HEADERS.next]: String(nextSeconds),
     etag: frame.etag,
   };
-  if (contentEncoding !== null) {
-    headers['content-encoding'] = contentEncoding;
-  }
-  return new Response(toBody(body), { status: 200, headers });
+  return new Response(toBody(frame.body), { status: 200, headers });
 }
 
 /** The `304` a poll gets when its `If-None-Match` matches the cached frame. */

@@ -5,7 +5,7 @@
  * A device polls `GET /api/v1/frame`; the server renders the frame on demand,
  * caches it per device by a hash of its inputs and serves that hash as the
  * `ETag`. Nothing changed means `304` and no work; an input change means a new
- * `ETag`; the body is gzipped when that is smaller; and the last frame sent is
+ * `ETag`; the body is sent raw; and the last frame sent is
  * kept per device for diffing and the dashboard thumbnail.
  */
 
@@ -87,15 +87,15 @@ describe('GET /api/v1/frame: caching and ETag', () => {
   });
 });
 
-describe('GET /api/v1/frame: gzip', () => {
-  it('gzips the body when that is smaller and keeps the decoded length exact', async () => {
+describe('GET /api/v1/frame: body encoding', () => {
+  it('sends the body raw with no Content-Encoding, at the exact length', async () => {
     const api = await harness();
 
     const frame = await api.device().getFrame();
 
-    expect(frame.headers.get('content-encoding')).toBe('gzip');
-    expect(frame.rawBody.length).toBeLessThan(frame.body.length);
-    // 800x480 at 4 pixels per byte is exactly 96,000 bytes after decoding.
+    expect(frame.headers.get('content-encoding')).toBeNull();
+    // 800x480 at 4 pixels per byte is exactly 96,000 bytes.
+    expect(frame.rawBody).toHaveLength(96_000);
     expect(frame.body).toHaveLength(96_000);
     expect(frame.gray2).toHaveLength(800 * 480);
   });

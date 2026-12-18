@@ -49,16 +49,15 @@ describe('GET /api/v1/frame', () => {
     expect(frame.status).toBe(401);
   });
 
-  it('gzips the body when that is smaller, decoding to the exact panel size', async () => {
+  it('sends the packed body raw, at the exact panel size', async () => {
     const api = await harness();
 
     const frame = await api.device().getFrame();
 
-    // The hello frame is mostly flat, so gzip shrinks it on the wire...
-    expect(frame.headers.get('content-encoding')).toBe('gzip');
-    expect(frame.rawBody.length).toBeLessThan(96_000);
-    // ...and the decoded body is still exactly what the panel expects.
-    expect(frame.body).toHaveLength(96_000);
+    // No Content-Encoding: Next.js strips it from route handlers, so a
+    // self-gzipped body would arrive undecodable on the real host.
+    expect(frame.headers.get('content-encoding')).toBeNull();
+    expect(frame.rawBody).toHaveLength(96_000);
   });
 
   it('renders the same frame whatever the clock says', async () => {
