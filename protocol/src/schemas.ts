@@ -1,0 +1,92 @@
+/**
+ * Protocol v1 request and response bodies, and the `X-Paperboy-*` header names
+ * (see protocol/SPEC.md). Shared by the server, the emulator and the reporter,
+ * so the three cannot drift.
+ */
+
+import { z } from 'zod';
+
+/** The only panel protocol v1 supports. */
+export const PANEL_ID = 'uc8179-800x480';
+
+/** A six-character code the device shows on the panel for the user to type in. */
+export const pairingCodeSchema = z.string().length(6);
+export type PairingCode = z.infer<typeof pairingCodeSchema>;
+
+/** `POST /api/v1/devices/pair` request body. */
+export const pairRequestSchema = z.object({
+  hwId: z.string().min(1),
+  fw: z.string().min(1),
+  panel: z.literal(PANEL_ID),
+});
+export type PairRequest = z.infer<typeof pairRequestSchema>;
+
+/** `202` while the pairing code is waiting to be claimed. */
+export const pairPendingResponseSchema = z.object({
+  pairingCode: pairingCodeSchema,
+  expiresS: z.number().int().positive(),
+});
+export type PairPendingResponse = z.infer<typeof pairPendingResponseSchema>;
+
+/** `200` once the code has been claimed: the device stores these in NVS. */
+export const pairPairedResponseSchema = z.object({
+  deviceId: z.string().min(1),
+  token: z.string().min(1),
+});
+export type PairPairedResponse = z.infer<typeof pairPairedResponseSchema>;
+
+/** `POST /api/v1/devices/pair` response body: pending or paired. */
+export const pairResponseSchema = z.union([
+  pairPendingResponseSchema,
+  pairPairedResponseSchema,
+]);
+export type PairResponse = z.infer<typeof pairResponseSchema>;
+
+/** How many refreshes of each kind a device has done. */
+export const refreshCountsSchema = z.object({
+  full: z.number().int().nonnegative(),
+  fast: z.number().int().nonnegative(),
+  partial: z.number().int().nonnegative(),
+});
+export type RefreshCounts = z.infer<typeof refreshCountsSchema>;
+
+/** `POST /api/v1/status` request body. */
+export const statusSchema = z.object({
+  fw: z.string().min(1),
+  uptimeS: z.number().int().nonnegative(),
+  rssi: z.number().int(),
+  heapFree: z.number().int().nonnegative(),
+  psramFree: z.number().int().nonnegative(),
+  refreshCounts: refreshCountsSchema,
+  lastError: z.string().optional(),
+});
+export type Status = z.infer<typeof statusSchema>;
+
+/** The two keys the protocol sends to the server. */
+export const buttonKeySchema = z.enum(['next', 'mode']);
+export type ButtonKey = z.infer<typeof buttonKeySchema>;
+
+/** `POST /api/v1/button` request body. */
+export const buttonRequestSchema = z.object({ key: buttonKeySchema });
+export type ButtonRequest = z.infer<typeof buttonRequestSchema>;
+
+/** Frame body formats, as sent in `X-Paperboy-Format`. */
+export const FRAME_FORMATS = ['gray2', 'bw1'] as const;
+export const frameFormatSchema = z.enum(FRAME_FORMATS);
+export type FrameFormat = z.infer<typeof frameFormatSchema>;
+
+/** Refresh kinds, as sent in `X-Paperboy-Refresh`. */
+export const REFRESH_KINDS = ['full', 'fast', 'partial'] as const;
+export const refreshKindSchema = z.enum(REFRESH_KINDS);
+export type RefreshKind = z.infer<typeof refreshKindSchema>;
+
+/** Every `X-Paperboy-*` header name in protocol v1. */
+export const HEADERS = {
+  format: 'X-Paperboy-Format',
+  refresh: 'X-Paperboy-Refresh',
+  window: 'X-Paperboy-Window',
+  next: 'X-Paperboy-Next',
+  fw: 'X-Paperboy-Fw',
+  sha256: 'X-Paperboy-Sha256',
+} as const;
+export type HeaderName = (typeof HEADERS)[keyof typeof HEADERS];
