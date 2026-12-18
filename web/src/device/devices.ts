@@ -28,6 +28,19 @@ export async function findDeviceByToken(
   return rows[0] ?? null;
 }
 
+/** One device by id, or null when there is none. */
+export async function findDeviceById(
+  db: Db,
+  id: string,
+): Promise<DeviceRecord | null> {
+  const rows = await db
+    .select()
+    .from(devices)
+    .where(eq(devices.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 /** Records that the device polled at `at` (updated on every successful poll). */
 export async function recordDeviceSeen(
   db: Db,
