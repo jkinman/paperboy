@@ -52,23 +52,30 @@ doppler run -- pnpm dev   # with secrets from Doppler
 pnpm dev                  # or plain, using the defaults below
 ```
 
-The development server serves the device API. The first frame endpoint is
-`GET /api/v1/frame`, authenticated with a bearer token:
+The development server serves the device API. A device pairs first: it posts
+its hardware id and gets a six-character code to show, the owner claims the code
+from the dashboard (#6), and the device's next post returns its bearer token.
+Until the dashboard and emulator land (#6 and #7), pairing is exercised through
+the test harness.
 
 ```sh
-curl -H 'Authorization: Bearer paperboy-dev-token' http://localhost:3000/api/v1/frame
+# Ask for a pairing code (the device's job).
+curl -sS -X POST -H 'Content-Type: application/json' \
+  -d '{"hwId":"dev","fw":"0.1.0","panel":"uc8179-800x480"}' \
+  http://localhost:3000/api/v1/devices/pair
+
+# Once that code is claimed, the device's next post returns {deviceId, token}
+# and it polls its frame with the token:
+curl -H 'Authorization: Bearer <token>' http://localhost:3000/api/v1/frame
 ```
 
-On startup the app opens a local SQLite file (`web/.data/paperboy.db`), applies
-the migrations and seeds one development device whose token comes from
-`PAPERBOY_DEV_TOKEN` (`paperboy-dev-token` by default). The variables it reads
-are:
+On startup the app opens a local SQLite file (`web/.data/paperboy.db`) and
+applies the migrations. The variables it reads are:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PAPERBOY_DATABASE_URL` / `TURSO_DATABASE_URL` | `file:.data/paperboy.db` | The database URL |
 | `TURSO_AUTH_TOKEN` | — | The Turso token, for a remote database |
-| `PAPERBOY_DEV_TOKEN` | `paperboy-dev-token` | The seeded development device's token |
 
 ## Database
 

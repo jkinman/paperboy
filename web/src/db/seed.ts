@@ -1,11 +1,11 @@
 /**
- * Seeding devices (web/SPEC.md → Other decisions, ticket #4).
+ * Seeding devices (web/SPEC.md → Other decisions).
  *
- * The walking skeleton is requestable by hand: on startup the app seeds one
- * development device whose token comes from `PAPERBOY_DEV_TOKEN` (with a
- * default), so `pnpm dev` serves `GET /api/v1/frame` with no setup. Seeding is
- * idempotent, so restarting the dev server doesn't fail on the unique token
- * hash. Later tickets replace this with real pairing (#5).
+ * A small, explicit way to put devices in a database: the API test harness
+ * seeds one so tests have a device with a known token, and later tickets (the
+ * emulator, demo data) can seed more. In production devices arrive through
+ * pairing (#5), so the app itself never seeds one. Seeding is idempotent, so
+ * restarting doesn't fail on the unique token hash.
  */
 
 import { randomUUID } from 'node:crypto';

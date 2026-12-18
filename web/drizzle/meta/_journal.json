@@ -8,6 +8,13 @@
       "when": 1797630889845,
       "tag": "0000_tired_mentallo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797631547593,
+      "tag": "0001_smart_screwball",
+      "breakpoints": true
     }
   ]
 }

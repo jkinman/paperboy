@@ -11,7 +11,6 @@
 import { appConfig } from '../config';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
-import { seedDevDevice } from '../db/seed';
 import { systemClock } from '../time/clock';
 import type { ApiDeps } from './deps';
 
@@ -36,7 +35,8 @@ let runtime: Promise<ApiDeps> | undefined;
 
 /**
  * The app's dependencies, built once per process: the database opened and
- * migrated, the development device seeded, the clock and fetchers wired in.
+ * migrated, the clock and fetchers wired in. Devices arrive through pairing
+ * (#5); the seeded development device lives only in the test harness.
  */
 export function runtimeDeps(): Promise<ApiDeps> {
   runtime ??= createRuntimeDeps();
@@ -49,7 +49,6 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     authToken: config.databaseAuthToken,
   });
   await migrateDb(db);
-  await seedDevDevice(db, config.devToken, systemClock.now());
 
   return {
     db,
