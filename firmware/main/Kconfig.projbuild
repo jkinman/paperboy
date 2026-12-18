@@ -1,0 +1,14 @@
+menu "paperboy"
+
+config PAPERBOY_SERVER_URL
+    string "Server base URL"
+    default "https://paperboy.example.com/api/v1"
+    help
+        Base URL of the paperboy server, including the /api/v1 prefix.
+        HTTPS only: there is no plain-HTTP code path (firmware/SPEC.md).
+
+        prod builds point at the deployed server
+        (sdkconfig.defaults.prod); dev builds override this in the
+        uncommitted sdkconfig.dev (see firmware/README.md).
+
+endmenu
