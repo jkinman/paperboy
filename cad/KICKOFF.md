@@ -1,6 +1,6 @@
 # cad: kickoff
 
-**Status:** parked; picked up after the parts arrive · **Kickoff order:** 8 of 8 (any time after the hardware arrives) · **Spec:** [SPEC.md](SPEC.md)
+**Status:** parked; picked up after the parts arrive · **Kickoff order:** 7 of 7 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 Design and print the desk stand and enclosure for the EE05 board and the 7.5" panel on our own 3D printer.

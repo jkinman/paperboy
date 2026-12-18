@@ -18,8 +18,8 @@ Status: draft, 2026-12-18. Target: Seeed EE05 (XIAO ESP32-S3 Plus built in) plus
 |---|---|
 | `panel/uc8179` | SPI driver: init, full 4-gray, fast 1-bit, partial window, deep sleep of the panel, waiting on BUSY with a timeout |
 | `display` | Refresh policy: counts non-full refreshes and forces a full one after 5; enforces minimum intervals |
-| `net` | Wi‑Fi connect and reconnect with exponential backoff; mDNS lookup of `_paperboy._tcp`, falling back to a typed URL |
-| `provision` | SoftAP plus captive portal for Wi‑Fi and server URL; factory reset (hold Key3 for 10 s) |
+| `net` | Wi‑Fi connect and reconnect with exponential backoff; HTTPS client using the ESP-IDF certificate bundle |
+| `provision` | SoftAP plus captive portal for Wi‑Fi, with an "advanced" server-URL override (the default URL is compiled in from the build config); factory reset (hold Key3 for 10 s) |
 | `api` | Pairing, frame fetch (ETag, gzip), button events (`POST /button`), status report |
 | `buttons` | Debouncing. Key1 sends `next` and Key2 sends `mode` to the server; Key3 short press forces a full refresh locally; Key3 held 10 s does a factory reset |
 | `ota` | Dual-slot OTA; rolls back if the new image doesn't check in |
@@ -47,4 +47,5 @@ Status: draft, 2026-12-18. Target: Seeed EE05 (XIAO ESP32-S3 Plus built in) plus
 ## Open questions
 - [ ] Arduino core or pure ESP-IDF? Lean Arduino-on-IDF; revisit if the abstractions get in the way.
 - [ ] Captive portal vs BLE provisioning (Improv). Captive portal works from any phone with no app.
+- [ ] Firmware updates now come over the internet (ADR 0006). HTTPS plus SHA-256 plus rollback is the v1 plan; decide whether to add signed images.
 - [ ] Web flashing for others: publish builds with ESP Web Tools so people can install from a browser.

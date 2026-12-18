@@ -1,6 +1,6 @@
 # protocol: kickoff
 
-**Status:** spec agreed · **Kickoff order:** 2 of 8 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** spec agreed · **Kickoff order:** 2 of 7 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 Define exactly how the device and server talk, so the firmware and server can be built and tested separately.
@@ -17,7 +17,7 @@ Cloud or remote access from outside the home network.
 ## Decisions to make in the kickoff
 - [x] Polling or push? Polling every 60 s; a button press returns the new frame directly.
 - [x] Should the device draw the clock itself? No clock at all.
-- [x] HTTP on the LAN, or HTTPS? Plain HTTP plus a token ([ADR 0005](../docs/adr/0005-plain-http-on-lan.md)).
+- [x] HTTP on the LAN, or HTTPS? Originally plain HTTP on the LAN (ADR 0005); **changed to HTTPS to a hosted server** in the server kickoff ([ADR 0006](../docs/adr/0006-host-on-vercel.md)).
 - [x] Signed OTA images? No; SHA-256 check plus rollback.
 
 ## Kickoff steps
@@ -49,3 +49,6 @@ _Dated notes from the kickoff sessions go here: what was decided, and what's sti
 - Buttons: Key1 = next layout; Key2 = cycling ↔ pinned; Key3 short = full refresh; Key3 held 10 s = factory reset.
 - New glossary terms (`GLOSSARY.md`): device, frame, refresh, pairing, layout, rotation, cycling, pinned, widget, source, reporter.
 - Spec v1 agreed. Next: create the fixtures, then `/to-tickets`.
+
+### 2026-12-18: changed by the server kickoff
+- The server moved to Vercel: HTTPS, a server URL compiled into the firmware with a portal override, and no mDNS discovery.

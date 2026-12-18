@@ -1,6 +1,9 @@
 # tools: kickoff
 
-**Status:** not started · **Kickoff order:** 7 of 8 · **Spec:** _(no spec yet; write one in the kickoff)_
+**Status:** not started · **Kickoff order:** 6 of 7 · **Spec:** _(no spec yet; write one in the kickoff)_
+
+## Note from the server kickoff
+The **device emulator** is part of the web app (`/emulator`), not this folder; see [`../web/SPEC.md`](../web/SPEC.md#device-emulator-emulator). The tools here cover what's left: frame previewing from files, the dither lab, and flash scripts.
 
 ## Purpose
 Developer helpers: a frame previewer, a dithering lab, flashing scripts and a fake device.

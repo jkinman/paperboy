@@ -1,6 +1,6 @@
 # hardware: kickoff
 
-**Status:** spec agreed; parts to order · **Kickoff order:** 1 of 8 · **Spec:** [SPEC.md](SPEC.md)
+**Status:** spec agreed; parts to order · **Kickoff order:** 1 of 7 · **Spec:** [SPEC.md](SPEC.md)
 
 ## Purpose
 Pick, buy and assemble the physical device: the board, the panel, power and a stand.

@@ -4,13 +4,13 @@ Status: **v1 agreed** in the protocol kickoff, 2026-12-18 (see [KICKOFF.md](KICK
 
 ## Principles
 - **The device knows nothing about content.** It shows the frames the server sends and follows the refresh hint. It draws only its own system screens: Wi‑Fi setup, the pairing code, and the offline badge. No clock.
-- **LAN-only, plain HTTP plus a per-device token** ([ADR 0005](../docs/adr/0005-plain-http-on-lan.md)).
+- **HTTPS to the hosted server, plus a per-device token** ([ADR 0006](../docs/adr/0006-host-on-vercel.md), superseding the LAN/HTTP plan in ADR 0005).
 - **Polling, not push.** Freshness target: about 1 minute. An unchanged frame costs one `304`.
 - **The server owns state:** rotation, cycling or pinned, schedules and quiet hours all live on the server.
 
 ## Lifecycle
 1. **Provision:** on first boot, or after a factory reset, the device starts a SoftAP `paperboy-XXXX` with a captive portal, where the user enters Wi‑Fi details.
-2. **Discover:** the device looks up `_paperboy._tcp` over mDNS. TXT record: `api=/api/v1`. If nothing answers within 10 s, the portal asks for the server URL instead.
+2. **Server URL:** compiled into the firmware from the build config. The portal has an "advanced" field to override it, e.g. for a dev machine or a Pi. TLS is verified with the ESP32's certificate bundle.
 3. **Pair:** `POST /devices/pair` returns a 6-character pairing code, which the device shows on the panel. The user types it into the dashboard. The device re-posts every 5 s until it receives `{deviceId, token}`, then stores it in NVS. The code expires after 15 minutes.
 4. **Run:** `GET /frame` every `X-Paperboy-Next` seconds (60 by default).
 5. **Buttons:** `POST /button`, whose response is the new frame.

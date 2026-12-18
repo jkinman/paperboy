@@ -13,12 +13,15 @@ Plan limits for subscriptions (the Claude Code 5-hour and weekly windows, Codex/
 | Claude Code token counts | Parse `~/.claude/projects/**/*.jsonl`, de-duplicated by message and request id | The approach used by emaspa/trmnl-claude |
 | Codex / ChatGPT plan limits | Start `codex app-server` and call `account/rateLimits/read` over JSON-RPC on stdio | The approach used by dcgrigsby/limits |
 
+| Agent sessions *(stretch)* | Claude Code **hooks**: SessionStart, Stop, and Notification (`permission_prompt`, `idle_prompt`), sent to `/api/v1/ingest/agent-events` | Drives the agents overview and attention requests. See [`../web/SPEC.md`](../web/SPEC.md#research-and-stretch) |
+| Grok *(research)* | Inspect Grok Build's open-source CLI for usage/limit data and hooks | Decides whether Grok gets a gauge |
+
 Undocumented endpoints (OAuth usage URLs, scraping rate-limit headers) are **out of scope** for v1: they're fragile and may break the providers' terms.
 
 ## Behaviour
 - `paperboy-reporter install` adds the status-line hook. It must **merge** into the existing Claude Code status-line config, not overwrite it, and back up `~/.claude/settings.json` first. It also installs a launchd agent (macOS) or systemd user unit (Linux).
 - Collects every 5 minutes and whenever the hook cache changes, and pushes only when the data changes.
-- `POST /api/v1/ingest/<source>` with a reporter token. Failed pushes are queued and retried.
+- `POST /api/v1/ingest/<source>` to the hosted server over HTTPS, with a reporter token (so it works away from home). Failed pushes are queued and retried.
 
 ## Open questions
 - [ ] Do you want the reporter on more than one machine (work and personal)? The server already adds numbers together per source.

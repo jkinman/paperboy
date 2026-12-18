@@ -1,0 +1,108 @@
+# Web app spec (v1): server, dashboard and emulator
+
+Status: **v1 agreed** in the server kickoff, 2026-12-18 (see [KICKOFF.md](KICKOFF.md)). Terms are as defined in [`../GLOSSARY.md`](../GLOSSARY.md). Decisions:
+- [ADR 0002](../docs/adr/0002-server-typescript-node.md): TypeScript on Node
+- [ADR 0006](../docs/adr/0006-host-on-vercel.md): hosted on Vercel with HTTPS
+- [ADR 0007](../docs/adr/0007-satori-rendering.md): widgets rendered with Satori
+
+One Next.js app does all the server-side work:
+- collects data from sources
+- renders frames
+- serves the device and reporter APIs
+- hosts the dashboard and the device emulator
+
+## Stack
+
+| Concern | Choice |
+|---|---|
+| Runtime | Node 26 LTS. pnpm workspace with `web/`, `protocol/` (shared types and fixtures) and `reporter/` |
+| Framework | **Next.js (App Router)**: dashboard pages, route handlers for the device and ingest APIs, cron routes |
+| Hosting | **Vercel Pro** at a subdomain of the user's domain. DNS stays on Cloudflare, DNS-only (not proxied). The domain is kept out of the repo and lives in env config. Fallback: `next start` on a Pi or other Node host |
+| Database | **Turso** (libSQL/SQLite) through **Drizzle**. Locally, a SQLite file. Previews use a separate dev database |
+| Secrets | **Doppler**, synced into Vercel; `doppler run -- pnpm dev` locally. Holds the DB URL, GitHub OAuth app, and source credentials (OpenRouter key, ICS URLs, …) |
+| Auth | **Auth.js, GitHub sign-in restricted to the owner's account** for the dashboard and emulator. Devices and reporters use bearer tokens issued by the server and stored **hashed** |
+| Rendering | **Satori** (`next/og`): TSX → SVG → PNG (resvg) → grayscale → quantise to 4 grays (threshold for UI and text, dither for charts and images) → pack `gray2`/`bw1` |
+| Dashboard UI | React + **shadcn/ui** + Tailwind |
+| Validation | `zod`, with types shared through `protocol/` |
+| Tests | Vitest, plus **golden-frame** snapshot tests per widget |
+
+## Core concepts
+- **Source:** a fetcher with an interval and a zod schema. It stores its last good value, a timestamp and its last error. Reporter-fed sources receive pushes instead of fetching.
+- **Widget:** a TSX component `(data, size) → JSX`. It reads source data and never fetches. It renders within Satori's CSS subset: flexbox, no grid, SVG for charts.
+- **Layout:** a grid of widget instances (position, size, settings).
+- **Rotation:** an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout).
+- **Cycling / pinned:** per-device state, stored on the server. New devices start pinned.
+- **Schedule:** chooses the active rotation by time or day. A switch starts on the first layout and keeps cycling or pinned.
+- **Quiet hours:** a night layout, plus a long `X-Paperboy-Next`. No attention requests are shown. The previous state resumes afterwards.
+- **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.
+- **Frame:** cached per device and keyed by a hash of its inputs (layout, widget data, badge, attention state). The server picks `full`, `fast` or `partial` by diffing against the device's last frame ([protocol](../protocol/SPEC.md#refresh-policy)).
+
+## Pipeline
+- **Cron, every minute** (Vercel Pro allows this): refresh each source that is due, then mark affected frames stale.
+- **Device poll:** if the frame is stale, render it and cache it, otherwise return `304`. Rendering happens on demand, never on a timer.
+- **Reporter push or attention request:** mark affected frames stale. The next poll (≤ 60 s) picks up the change.
+- **Readings history:** gauge readings are stored at most once every 5 minutes per allowance, and pruned after **90 days**.
+
+## v1 sources and widgets
+
+| Widget | Source(s) | Notes |
+|---|---|---|
+| **Calendar** | ICS private URLs (Doppler) | Agenda for today and the next few days; merges several calendars |
+| **Weather + precipitation** | Open-Meteo (no key) | Coarse location set in the dashboard. Today's high and low, current conditions, and a **12-hour precipitation chart** (probability bars plus amount) |
+| **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/key`) | See below |
+| Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
+
+### Gauges
+- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the last top-up.
+- **Gauge** = remaining (never used). Show **burn rate** and a **projection**, for example "empty Thu 14:00 · reset Fri 09:00". Switch to a warning style when the projection lands before the reset.
+- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge. A small sparkline shows this week's drain.
+- Adding a provider means adding one source module; no widget changes.
+
+### Research and stretch
+- **Grok (research ticket):** check Grok Build's open-source CLI for usage or limit data and for hooks. If either exists, the reporter feeds a Grok gauge and agent sessions; otherwise there's no Grok in v1. If the xAI API is used with prepaid credit, add a balance through the xAI Management API (management key).
+- **Agents overview (stretch, loose spec):** the reporter sends Claude Code hook events. The server tracks **agent sessions** (machine, project folder, state: working / waiting for you / idle). A permission or idle prompt raises an **attention request**: a banner on every layout (including pinned ones, but not in quiet hours) until the session resumes. An "office overview" layout lists every session.
+
+### Deferred
+Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In production" to avoid 7-day token expiry).
+
+## APIs
+- **Device API:** implements [`../protocol/SPEC.md`](../protocol/SPEC.md) v1.
+- **Ingest API:** `POST /api/v1/ingest/:source` with a reporter token. Pushes from several machines are summed per source; agent-session events go to `/api/v1/ingest/agent-events`.
+- **Dashboard API:** server actions and route handlers behind Auth.js.
+
+## Dashboard screens
+
+| Screen | What it does |
+|---|---|
+| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code** |
+| **Layout editor** | An 800×480 canvas on a grid; add, move and resize widgets and edit their settings. **Live preview = the real server-rendered frame**, at 1:1 and 2× |
+| **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
+| **Rotations** | Ordered lists of layouts with a dwell time each |
+| **Schedules** | Rules such as "weekdays 08–18 → Work rotation", plus **quiet hours** with a night layout |
+| **Reporters** | Create or revoke reporter tokens; the last push per machine |
+| **Settings** | Timezone, units, weather location, weekly budgets |
+
+Mobile-friendly, so pairing and tweaks work from a phone.
+
+## Device emulator (`/emulator`)
+A browser device for working without the hardware. It acts like a real device and uses only the public protocol. It sits behind the dashboard sign-in.
+- **Behaves like firmware:** pairs with a code, stores its token (per browser tab, so several tabs give several devices), polls on `X-Paperboy-Next`, and sends status reports.
+- **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom.
+- **Simulates refreshes:**
+  - `full`: a ~3 s black/white flash animation
+  - `fast`: about 1.5 s
+  - `partial`: only the window changes
+  - It enforces the "full after 5 non-full refreshes" rule.
+- **Buttons:** Key1, Key2 and Key3 on screen and on keyboard keys 1/2/3. Holding Key3 does a factory reset.
+- **Debugging:**
+  - an offline toggle, to exercise backoff and the offline badge
+  - a request log
+  - refresh counters
+- **Later:** a ghosting overlay after partial refreshes.
+
+## First deliverable
+The workspace is scaffolded and the app is deployed. One "hello" widget renders through the full pipeline. The emulator pairs with the server and displays the frame. The protocol fixtures are generated from it.
+
+## Open questions
+- [ ] Satori font choice and hinting for crisp 4-gray text (prototype during the first deliverable).
+- [ ] Exact layout grid size (e.g. 4×3 cells).

@@ -3,8 +3,7 @@
 A desk-sized e-ink smart display, built from scratch. Every few minutes it gets your day's information: calendar, AI token usage across providers, and whatever else you add.
 
 - **Device:** a Seeed EE05 board (ESP32-S3 built in) driving a 7.5" 800×480 4-gray e-ink panel, powered over USB-C.
-- **Server:** runs on a home server. It fetches data, renders each screen as an image, and serves it to the device.
-- **Dashboard:** a CMS-style web UI for choosing widgets, layouts and schedules for each device.
+- **Web app:** one Next.js app on Vercel. It fetches data, renders frames, serves devices, and hosts the dashboard and a device emulator.
 
 > Status: early design. Nothing is built yet. See [`research/`](research/) and [`docs/`](docs/).
 
@@ -23,8 +22,7 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 | Folder | What lives there |
 |---|---|
 | [`firmware/`](firmware/) | ESP32-S3 code (C++, PlatformIO): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
-| [`server/`](server/) | Data fetchers, the screen renderer, the device API and storage |
-| [`dashboard/`](dashboard/) | The web CMS UI for widgets, layouts and devices |
+| [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, and a browser **device emulator** |
 | [`reporter/`](reporter/) | A helper on your computers that pushes local Claude Code and Codex plan limits to the server |
 | [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
 | [`hardware/`](hardware/) | Parts list, wiring, datasheet links |
@@ -34,9 +32,9 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 | [`tools/`](tools/) | Dev helpers: frame previewer/simulator, flashing scripts, image dithering tests |
 
 ## Decisions so far
-- Powered over USB (no battery), desk size (~7.5", 800×480), server on a home server.
+- Powered over USB (no battery), desk size (~7.5", 800×480). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
 - Everything is written from scratch. No TRMNL or OpenDisplay firmware or cloud.
-- Server and dashboard are written in TypeScript on Node.js.
+- TypeScript on Node.js for the web app and reporter; widgets rendered with Satori ([ADR 0007](docs/adr/0007-satori-rendering.md)).
 - Panel: 7.5" 800×480 4-gray, UC8179 ([ADR 0003](docs/adr/0003-grayscale-panel.md)).
 
 Shared vocabulary: [GLOSSARY.md](GLOSSARY.md). Preliminary specs for each part: [docs/specs.md](docs/specs.md). Kickoff order and status: [docs/kickoff.md](docs/kickoff.md).
