@@ -31,6 +31,21 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 | [`research/`](research/) | Dated research notes: hardware options, reference projects, data sources |
 | [`tools/`](tools/) | Dev helpers: frame previewer/simulator, flashing scripts, image dithering tests |
 
+## Local development
+
+Requires Node 26 LTS and pnpm. From the repo root:
+
+```sh
+pnpm install   # install every workspace package
+pnpm test      # Vitest across protocol, web and reporter
+pnpm typecheck # tsc --noEmit
+```
+
+The [`protocol/`](protocol/) package is the device↔server contract: zod schemas
+for every request and response body, the `X-Paperboy-*` header names, and the
+`gray2`/`bw1` frame codecs. Both the server and the emulator import it by name
+(`import { packGray2 } from 'protocol'`), so they can't drift.
+
 ## Decisions so far
 - Powered over USB (no battery), desk size (~7.5", 800×480). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
 - Everything is written from scratch. No TRMNL or OpenDisplay firmware or cloud.
