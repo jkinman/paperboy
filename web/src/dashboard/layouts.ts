@@ -1,17 +1,13 @@
 /**
- * The layout editor's module (web/SPEC.md → Dashboard screens → Layout editor,
- * → Layout).
+ * The layout editor's server module (web/SPEC.md → Dashboard screens → Layout
+ * editor, → Layout).
  *
- * The panel is a grid of 4 columns x 3 rows of 200x160 px cells, filling the
- * 800x480 panel. This module is where a widget instance is placed on it: an add,
- * a drag or a resize snaps to whole cells, and no two instances are ever allowed
- * to overlap (touching edges are fine, so widgets can tile). The geometry and
- * placement functions are pure, so the editor can show the snapped result of a
- * drag before it is saved.
- *
- * Two more things happen here. Saving writes the snapped, non-overlapping
+ * The grid maths live in {@link import('./layout-grid')} — pure, and safe to run
+ * in the editor's browser canvas — and are re-exported here so the device, the
+ * tests and the editor all reach them from one place. This module adds the two
+ * things that need the server: saving writes the snapped, non-overlapping
  * instances to the layout the device resolves each poll, so a device showing it
- * picks the edit up on its next poll with no invalidation step. And the preview
+ * picks the edit up on its next poll with no invalidation step; and the preview
  * renders the draft through the real frame renderer ({@link render}) with the
  * same stored widget data a device gets, so the editor's canvas is exactly the
  * panel image — never a browser approximation.
@@ -20,55 +16,42 @@
  * maths, and the widget-data read takes `now` explicitly.
  */
 
-import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
-
 import type { Db } from '../db/client';
 import { storedWidgetData } from '../frame/inputs';
 import {
+  createLayout,
+  getLayout,
+  listLayouts,
   toRenderLayout,
   updateLayout,
   type LayoutRecord,
 } from '../layouts';
 import type { StoredWidgetInstance } from '../layouts/types';
-import { render, type RenderedFrame, type WidgetBox } from '../rendering';
+import { WIDGETS, render, type RenderedFrame } from '../rendering';
 
-/** The grid the panel is divided into: 4 columns of 200 px. */
-export const GRID_COLUMNS = 4;
-/** The grid's rows: 3 of 160 px. */
-export const GRID_ROWS = 3;
-/** One grid cell's width, in panel pixels. */
-export const GRID_CELL_WIDTH = PANEL_WIDTH / GRID_COLUMNS;
-/** One grid cell's height, in panel pixels. */
-export const GRID_CELL_HEIGHT = PANEL_HEIGHT / GRID_ROWS;
+import { conflictingIds, snapBox } from './layout-grid';
+
+export {
+  GRID_CELL_HEIGHT,
+  GRID_CELL_WIDTH,
+  GRID_COLUMNS,
+  GRID_ROWS,
+  boxToCells,
+  cellsToBox,
+  conflictingIds,
+  findFreeSpot,
+  moveWidget,
+  overlaps,
+  placeWidget,
+  removeWidget,
+  resizeWidget,
+  setWidgetSettings,
+  snapBox,
+} from './layout-grid';
+export type { GridCells, PlacementResult } from './layout-grid';
 
 /** The layout id a preview renders under; it never reaches the database. */
 export const PREVIEW_LAYOUT_ID = 'preview';
-
-/** A widget's whole-cell placement on the grid. */
-export interface GridCells {
-  readonly col: number;
-  readonly row: number;
-  readonly cols: number;
-  readonly rows: number;
-}
-
-/**
- * The result of adding, moving or resizing a widget. On success it carries the
- * snapped pixel box and the new instance list; on failure the list is unchanged
- * and `conflicts` names the widgets (if any) that were in the way.
- */
-export type PlacementResult =
-  | {
-      readonly ok: true;
-      readonly box: WidgetBox;
-      readonly widgets: readonly StoredWidgetInstance[];
-    }
-  | {
-      readonly ok: false;
-      readonly reason: 'overlap' | 'missing';
-      readonly id: string;
-      readonly conflicts: readonly string[];
-    };
 
 /** The result of saving an edited layout. */
 export type SaveLayoutResult =
@@ -79,124 +62,6 @@ export type SaveLayoutResult =
       readonly conflicts: readonly string[];
     }
   | { readonly ok: false; readonly reason: 'notFound' };
-
-/** The whole-cell placement a pixel box snaps to, kept on the panel. */
-export function boxToCells(box: WidgetBox): GridCells {
-  const col = clamp(Math.round(box.x / GRID_CELL_WIDTH), 0, GRID_COLUMNS - 1);
-  const row = clamp(Math.round(box.y / GRID_CELL_HEIGHT), 0, GRID_ROWS - 1);
-  const cols = clamp(Math.round(box.w / GRID_CELL_WIDTH), 1, GRID_COLUMNS - col);
-  const rows = clamp(Math.round(box.h / GRID_CELL_HEIGHT), 1, GRID_ROWS - row);
-  return { col, row, cols, rows };
-}
-
-/** The pixel box for a whole-cell placement. */
-export function cellsToBox(cells: GridCells): WidgetBox {
-  return {
-    x: cells.col * GRID_CELL_WIDTH,
-    y: cells.row * GRID_CELL_HEIGHT,
-    w: cells.cols * GRID_CELL_WIDTH,
-    h: cells.rows * GRID_CELL_HEIGHT,
-  };
-}
-
-/** A pixel box snapped to the grid and clamped inside the panel. */
-export function snapBox(box: WidgetBox): WidgetBox {
-  return cellsToBox(boxToCells(box));
-}
-
-/** Whether two panel boxes overlap. Touching edges do not. */
-export function overlaps(a: WidgetBox, b: WidgetBox): boolean {
-  return (
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  );
-}
-
-/**
- * Adds a widget, or replaces the one with the same id, snapping its box to the
- * grid. Fails without changing anything when the result would overlap another
- * instance.
- */
-export function placeWidget(
-  widgets: readonly StoredWidgetInstance[],
-  instance: StoredWidgetInstance,
-): PlacementResult {
-  const box = snapBox(instance.box);
-  const conflicts = widgets
-    .filter((widget) => widget.id !== instance.id && overlaps(box, widget.box))
-    .map((widget) => widget.id);
-  if (conflicts.length > 0) {
-    return { ok: false, reason: 'overlap', id: instance.id, conflicts };
-  }
-
-  const placed: StoredWidgetInstance = { ...instance, box };
-  const index = widgets.findIndex((widget) => widget.id === instance.id);
-  const next =
-    index === -1
-      ? [...widgets, placed]
-      : widgets.map((widget, at) => (at === index ? placed : widget));
-  return { ok: true, box, widgets: next };
-}
-
-/** Moves a widget to a new (snapped) box, keeping its type and settings. */
-export function moveWidget(
-  widgets: readonly StoredWidgetInstance[],
-  id: string,
-  box: WidgetBox,
-): PlacementResult {
-  return withBox(widgets, id, box);
-}
-
-/**
- * Resizes a widget to a new (snapped) box. A resize is a move with a different
- * width and height, so it goes through the same snapping and overlap check.
- */
-export function resizeWidget(
-  widgets: readonly StoredWidgetInstance[],
-  id: string,
-  box: WidgetBox,
-): PlacementResult {
-  return withBox(widgets, id, box);
-}
-
-/** Edits one instance's settings. Boxes are unchanged, so nothing can overlap. */
-export function setWidgetSettings(
-  widgets: readonly StoredWidgetInstance[],
-  id: string,
-  settings: Readonly<Record<string, unknown>> | undefined,
-): readonly StoredWidgetInstance[] {
-  return widgets.map((widget) => (widget.id === id ? { ...widget, settings } : widget));
-}
-
-/** Removes a widget from the layout. */
-export function removeWidget(
-  widgets: readonly StoredWidgetInstance[],
-  id: string,
-): readonly StoredWidgetInstance[] {
-  return widgets.filter((widget) => widget.id !== id);
-}
-
-/**
- * The first whole-cell placement of `cols` x `rows` that fits among `widgets`,
- * scanning top-left first, or null when none does. Adding a widget uses this so
- * it lands somewhere legal without the owner dragging it first.
- */
-export function findFreeSpot(
-  widgets: readonly StoredWidgetInstance[],
-  cols: number,
-  rows: number,
-): GridCells | null {
-  const width = clamp(cols, 1, GRID_COLUMNS);
-  const height = clamp(rows, 1, GRID_ROWS);
-  for (let row = 0; row + height <= GRID_ROWS; row += 1) {
-    for (let col = 0; col + width <= GRID_COLUMNS; col += 1) {
-      const box = cellsToBox({ col, row, cols: width, rows: height });
-      if (widgets.every((widget) => !overlaps(box, widget.box))) {
-        return { col, row, cols: width, rows: height };
-      }
-    }
-  }
-  return null;
-}
 
 /**
  * Saves an edited layout's widget instances, snapping every box and refusing the
@@ -238,35 +103,113 @@ export async function previewWidgets(
   return render(toRenderLayout({ id: PREVIEW_LAYOUT_ID, widgets }), data);
 }
 
-/** The ids of every widget that overlaps another one (either side is named). */
-export function conflictingIds(
+/**
+ * The 1:1 preview as a base64 PNG, the form an `<img>` can show directly in the
+ * editor. It is the same pixels {@link previewWidgets} returns.
+ */
+export async function previewPng(
+  db: Db,
   widgets: readonly StoredWidgetInstance[],
-): readonly string[] {
-  const conflicting = new Set<string>();
-  for (let a = 0; a < widgets.length; a += 1) {
-    for (let b = a + 1; b < widgets.length; b += 1) {
-      if (overlaps(widgets[a].box, widgets[b].box)) {
-        conflicting.add(widgets[a].id);
-        conflicting.add(widgets[b].id);
-      }
-    }
-  }
-  return [...conflicting];
+  now: Date,
+): Promise<string> {
+  const frame = await previewWidgets(db, widgets, now);
+  return Buffer.from(frame.png).toString('base64');
 }
 
-/** Replaces one instance's box, or reports it missing. */
-function withBox(
-  widgets: readonly StoredWidgetInstance[],
+/** One layout as the editor's index shows it. */
+export interface LayoutSummary {
+  readonly id: string;
+  readonly name: string;
+  /** How many widget instances the layout holds. */
+  readonly widgetCount: number;
+  readonly updatedAt: Date;
+}
+
+/**
+ * Every layout the editor can open, oldest first. It lists shapes for the index
+ * (name, widget count, when it was last edited) rather than whole layouts, so
+ * the page does not pull every instance into memory.
+ */
+export async function listLayoutSummaries(db: Db): Promise<LayoutSummary[]> {
+  const layouts = await listLayouts(db);
+  return layouts.map((layout) => ({
+    id: layout.id,
+    name: layout.name,
+    widgetCount: layout.widgets.length,
+    updatedAt: layout.updatedAt,
+  }));
+}
+
+/** One layout as the editor reads it, or null when there is none with that id. */
+export async function getLayoutForEditor(
+  db: Db,
   id: string,
-  box: WidgetBox,
-): PlacementResult {
-  const found = widgets.find((widget) => widget.id === id);
-  if (found === undefined) {
-    return { ok: false, reason: 'missing', id, conflicts: [] };
-  }
-  return placeWidget(widgets, { ...found, box });
+): Promise<LayoutRecord | null> {
+  return getLayout(db, id);
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
+/** Creates an empty layout for the owner to fill in the editor. */
+export async function createLayoutForEditor(
+  db: Db,
+  name: string,
+  now: Date,
+): Promise<LayoutRecord> {
+  return createLayout(db, { name, widgets: [] }, now);
+}
+
+/** Renames a layout; false when there is none with that id. */
+export async function renameLayoutForEditor(
+  db: Db,
+  id: string,
+  name: string,
+  now: Date,
+): Promise<boolean> {
+  const updated = await updateLayout(db, id, { name }, now);
+  return updated !== null;
+}
+
+/** A widget type the owner can add to a layout, from the registry. */
+export interface WidgetOption {
+  /** The registry key stored on the instance, e.g. `weather-precipitation`. */
+  readonly type: string;
+  /** A short human label for the add menu. */
+  readonly label: string;
+  /** How many grid columns a fresh instance takes. */
+  readonly defaultCols: number;
+  /** How many grid rows a fresh instance takes. */
+  readonly defaultRows: number;
+}
+
+/**
+ * Add-menu metadata for each registered widget type. Kept beside the editor
+ * because it is presentational: every {@link WIDGETS} key gets an entry, and a
+ * new widget appears here as soon as it is registered, with a derived label and
+ * a two-by-one default until this table names it.
+ */
+const WIDGET_METADATA: Readonly<
+  Record<string, { readonly label: string; readonly cols: number; readonly rows: number }>
+> = {
+  hello: { label: 'Hello', cols: 2, rows: 1 },
+  calendar: { label: 'Calendar', cols: 2, rows: 3 },
+  weather: { label: 'Weather', cols: 2, rows: 2 },
+  'weather-precipitation': { label: 'Precipitation', cols: 2, rows: 1 },
+};
+
+/** Every widget type the owner can add, in registry order. */
+export function widgetOptions(): readonly WidgetOption[] {
+  return Object.keys(WIDGETS).map((type) => {
+    const meta = WIDGET_METADATA[type];
+    return {
+      type,
+      label: meta?.label ?? humanise(type),
+      defaultCols: meta?.cols ?? 2,
+      defaultRows: meta?.rows ?? 1,
+    };
+  });
+}
+
+/** `weather-precipitation` → `Weather precipitation`, a fallback label. */
+function humanise(type: string): string {
+  const words = type.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
