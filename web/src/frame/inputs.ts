@@ -15,11 +15,14 @@ import type { ApiDeps } from '../api/deps';
 import type { Db } from '../db/client';
 import { resolveDeviceLayout } from '../device/rotation';
 import type { DeviceRecord } from '../device/devices';
-import { readGauges } from '../gauges';
+import { readGauges, readReadings } from '../gauges';
 import type { WidgetData } from '../rendering';
 import { readSettings } from '../settings/settings';
 import { readSourceValues } from '../sources/state';
 import type { FrameInputs } from './frame-service';
+
+/** How far back the gauge sparkline looks: the current week. */
+export const GAUGE_HISTORY_MS = 7 * 24 * 60 * 60_000;
 
 /** The stored inputs for a device's next frame: its layout, data and overlays. */
 export async function storedFrameInputs(
@@ -51,8 +54,12 @@ export async function storedWidgetData(db: Db, now: Date): Promise<WidgetData> {
     readSourceValues(db),
     readSettings(db),
   ]);
-  const gauges = await readGauges(db, settings, now);
-  return { sources, settings, gauges };
+  // The widget figures and this week's readings for its sparkline (#24).
+  const [gauges, gaugeReadings] = await Promise.all([
+    readGauges(db, settings, now),
+    readReadings(db, { since: new Date(now.getTime() - GAUGE_HISTORY_MS) }),
+  ]);
+  return { sources, settings, gauges, gaugeReadings };
 }
 
 /** The provider the runtime wires into {@link ApiDeps.frameInputs}. */

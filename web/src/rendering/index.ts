@@ -7,7 +7,18 @@
 
 export { render } from './render';
 export { helloLayout } from './layouts/hello';
+export { gaugesLayout } from './layouts/gauges';
 export { weatherLayout } from './layouts/weather';
+export {
+  formatInstant,
+  gaugeSparklineWidget,
+  gaugeWidget,
+  gaugesFrom,
+  percentLeft,
+  primaryGauge,
+  projectionLine,
+  secondaryGauge,
+} from './widgets/gauge';
 export { helloWidget } from './widgets/hello';
 export { calendarWidget } from './widgets/calendar';
 export {

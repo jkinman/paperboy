@@ -9,6 +9,7 @@
 
 import type { Widget } from '../types';
 import { calendarWidget } from './calendar';
+import { gaugeSparklineWidget, gaugeWidget } from './gauge';
 import { helloWidget } from './hello';
 import { weatherPrecipitationWidget, weatherWidget } from './weather';
 
@@ -18,6 +19,8 @@ export const WIDGETS: Readonly<Record<string, Widget>> = {
   calendar: calendarWidget,
   weather: weatherWidget,
   'weather-precipitation': weatherPrecipitationWidget,
+  gauge: gaugeWidget,
+  'gauge-sparkline': gaugeSparklineWidget,
 };
 
 /** The widget for a stored `type`, or null when no widget is registered. */

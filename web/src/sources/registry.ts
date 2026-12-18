@@ -59,6 +59,12 @@ export interface SourceDefinition {
   readonly credentials?: readonly string[];
   /** Validates each fetched value; a value that fails is recorded as an error. */
   readonly schema?: SourceSchema;
+  /**
+   * Turns a **fetched** value into the gauge readings it implies (web/SPEC.md →
+   * Gauges): the cron records them as well as the value. A push-fed source maps
+   * its readings inside `ingest` instead; a source with neither feeds no gauge.
+   */
+  readonly readings?: (value: unknown, at: Date) => readonly Reading[];
   /** Present when the source is push-fed: how to validate and combine pushes. */
   readonly ingest?: IngestDefinition;
 }
