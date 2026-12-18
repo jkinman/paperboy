@@ -19,11 +19,21 @@
 
 import type { PairRequest, Status } from 'protocol';
 
+import { GET as cronGET } from '../app/api/cron/sources/route';
 import { GET as frameGET } from '../app/api/v1/frame/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
+import { GET as firmwareGET } from '../app/api/v1/firmware/route';
 import { POST as statusPOST } from '../app/api/v1/status/route';
+import type { CronRunResponse } from '../src/api/cron';
 import type { ApiDeps } from '../src/api/deps';
 import { injectApiDeps } from '../src/api/runtime';
+import { applySettingsForm, type SettingsFormState } from '../src/dashboard/settings';
+import {
+  listDevices,
+  pairDeviceByCode,
+  type DeviceSummary,
+  type PairByCodeResult,
+} from '../src/dashboard/devices';
 import { createInMemoryDb, closeDb } from '../src/db/client';
 import { migrateDb } from '../src/db/migrate';
 import { seedDevice, seedDevDevice } from '../src/db/seed';
@@ -38,16 +48,22 @@ import {
   claimPairingCode,
   type ClaimOutcome,
 } from '../src/device/pairing';
+import type { FirmwareRelease } from '../src/firmware/firmware';
 import {
   lastFrame as lastFrameOf,
   type Frame,
 } from '../src/frame/frame-service';
 import {
-  listDevices,
-  pairDeviceByCode,
-  type DeviceSummary,
-  type PairByCodeResult,
-} from '../src/dashboard/devices';
+  storedFrameInputs,
+  withFrameInputOverrides,
+} from '../src/frame/inputs';
+import { readSettings, writeSettings, type Settings } from '../src/settings/settings';
+import {
+  createSourceRegistry,
+  type SourceDefinition,
+  type SourceRegistry,
+} from '../src/sources/registry';
+import { listSourceStatuses, type SourceStatus } from '../src/sources/status';
 import { createFakeClock, type FakeClock } from './fake-clock';
 import {
   createFakeFrameInputs,
@@ -63,6 +79,8 @@ const ROUTES: Readonly<
   Record<string, (request: Request) => Promise<Response>>
 > = {
   'GET /api/v1/frame': frameGET,
+  'GET /api/cron/sources': cronGET,
+  'GET /api/v1/firmware': firmwareGET,
   'POST /api/v1/devices/pair': pairPOST,
   'POST /api/v1/status': statusPOST,
 };
@@ -76,6 +94,17 @@ export interface ApiHarnessOptions {
   readonly fetchers?: FakeFetchers;
   /** Reuse a fake-input set instead of creating a fresh one. */
   readonly frameInputs?: FakeFrameInputs;
+  /** The sources the server is configured with (default: none). */
+  readonly sources?: readonly SourceDefinition[];
+  /** The environment the Sources page reads credentials from (default: empty). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /**
+   * The cron secret the route checks. Defaults to a test-only value; the empty
+   * string means "not configured", which the route treats as trusted nobody.
+   */
+  readonly cronSecret?: string;
+  /** The firmware release the server offers; none by default. */
+  readonly firmwareRelease?: FirmwareRelease | null;
 }
 
 export interface SeedDeviceOptions {
@@ -95,6 +124,8 @@ export interface DeviceClient {
   }): Promise<DeviceFrame>;
   /** Posts a status report the way the firmware does; resolves to its status. */
   reportStatus(status: Status): Promise<number>;
+  /** Checks for a firmware update the way the firmware does (`GET /firmware`). */
+  checkFirmware(current: string): Promise<Response>;
 }
 
 /** A decoded `POST /devices/pair` response: pending or paired. */
@@ -122,10 +153,30 @@ export interface DashboardActions {
   remove(deviceId: string): Promise<boolean>;
 }
 
+/** The Settings page's server-side read, write and form save. */
+export interface SettingsClient {
+  /** Reads the persisted settings (or the defaults before anything is saved). */
+  read(): Promise<Settings>;
+  /** Merges `patch` into the stored settings. */
+  write(patch: Partial<Settings>): Promise<Settings>;
+  /** Saves the Settings form exactly as the page's action does. */
+  saveForm(form: FormData): Promise<SettingsFormState>;
+}
+
+/** A cron run's outcome: the status, and the body when it was accepted. */
+export interface CronRun {
+  readonly status: number;
+  readonly body: CronRunResponse | null;
+}
+
 export interface ApiHarness {
   readonly deps: ApiDeps;
   readonly clock: FakeClock;
   readonly fetchers: FakeFetchers;
+  /** The sources the server is configured with. */
+  readonly sources: SourceRegistry;
+  /** The environment the Sources page reads credentials from. */
+  readonly env: Readonly<Record<string, string | undefined>>;
   /** The frame inputs the next poll renders from; change one and poll again. */
   readonly frameInputs: FakeFrameInputs;
   /** The token of the device seeded at startup. */
@@ -136,6 +187,12 @@ export interface ApiHarness {
   device(options?: { readonly token?: string }): DeviceClient;
   /** Posts a pairing request as a device would, decoding the response. */
   pair(request: PairRequest): Promise<PairAttempt>;
+  /** Calls the source cron as Vercel does, with the configured secret by default. */
+  runCron(options?: { readonly authorization?: string }): Promise<CronRun>;
+  /** The Sources page's data: each source's status. */
+  sourceStatuses(): Promise<SourceStatus[]>;
+  /** The Settings page's read/write, as the page and its form use them. */
+  readonly settings: SettingsClient;
   /** The owner's dashboard actions, not yet behind a route of their own. */
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
@@ -165,6 +222,9 @@ export async function createApiHarness(
   const fetchers = options.fetchers ?? createFakeFetchers();
   const frameInputs = options.frameInputs ?? createFakeFrameInputs();
   const devToken = options.devToken ?? 'test-dev-token';
+  const sources = createSourceRegistry(options.sources ?? []);
+  const env = options.env ?? {};
+  const cronSecret = options.cronSecret ?? 'test-cron-secret';
 
   const db = createInMemoryDb();
   await migrateDb(db);
@@ -173,8 +233,17 @@ export async function createApiHarness(
   const deps: ApiDeps = {
     db,
     clock,
+    sources,
     fetchers: fetchers.fetchers,
-    frameInputs: frameInputs.provider,
+    // The real inputs: the stored sources and settings, with the fake's
+    // overrides (a layout, a badge) on top, exactly as the runtime composes them.
+    frameInputs: async (device, now) =>
+      withFrameInputOverrides(
+        await storedFrameInputs(db, device, now),
+        frameInputs.current(),
+      ),
+    cronSecret,
+    firmwareRelease: options.firmwareRelease ?? null,
   };
 
   async function request(
@@ -220,6 +289,12 @@ export async function createApiHarness(
         });
         return response.status;
       },
+      async checkFirmware(current): Promise<Response> {
+        return request(
+          `/api/v1/firmware?v=${encodeURIComponent(current)}`,
+          { headers: { authorization: `Bearer ${token}` } },
+        );
+      },
     };
   }
 
@@ -227,6 +302,8 @@ export async function createApiHarness(
     deps,
     clock,
     fetchers,
+    sources,
+    env,
     frameInputs,
     devToken,
     request,
@@ -239,6 +316,32 @@ export async function createApiHarness(
       });
       const payload = (await response.json()) as Record<string, unknown>;
       return { ...payload, status: response.status } as PairAttempt;
+    },
+    async runCron(cronOptions = {}) {
+      const authorization =
+        cronOptions.authorization ?? `Bearer ${cronSecret}`;
+      const response = await request('/api/cron/sources', {
+        headers: { authorization },
+      });
+      const body =
+        response.status === 200
+          ? ((await response.json()) as CronRunResponse)
+          : null;
+      return { status: response.status, body };
+    },
+    sourceStatuses() {
+      return listSourceStatuses(db, sources, env);
+    },
+    settings: {
+      read() {
+        return readSettings(db);
+      },
+      write(patch) {
+        return writeSettings(db, patch, clock.now());
+      },
+      saveForm(form) {
+        return applySettingsForm(db, form, clock.now());
+      },
     },
     dashboard: {
       claim(code) {
