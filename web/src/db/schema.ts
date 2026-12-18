@@ -127,6 +127,25 @@ export const frames = sqliteTable('frames', {
   renderedAt: integer('rendered_at', { mode: 'timestamp_ms' }).notNull(),
   /** When this frame was last sent to the device. */
   sentAt: integer('sent_at', { mode: 'timestamp_ms' }).notNull(),
+  /**
+   * The layout this frame was rendered from (#11). The refresh planner sends a
+   * `full` refresh when it changes. Null for rows written before the planner.
+   */
+  layoutId: text('layout_id'),
+  /**
+   * When the device last got a `full` refresh (#11). The planner forces one
+   * once 30 minutes have passed since. Null before the planner knew.
+   */
+  lastFullAt: integer('last_full_at', { mode: 'timestamp_ms' }),
+  /**
+   * The `X-Paperboy-Window` of a `partial` frame as `x,y,w,h`; null otherwise.
+   */
+  window: text('window'),
+  /**
+   * The last rendered 4-gray body (packed, 96,000 bytes) (#11). The planner
+   * diffs the next render against it, whatever the frame actually sent.
+   */
+  gray2: blob('gray2', { mode: 'buffer' }),
 });
 
 /** A cached frame row as read from the database. */

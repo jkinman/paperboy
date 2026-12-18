@@ -40,8 +40,15 @@
     {
       "idx": 5,
       "version": "6",
-      "when": 1797632828937,
-      "tag": "0005_perpetual_cardiac",
+      "when": 1797632712927,
+      "tag": "0005_nappy_loki",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797632910663,
+      "tag": "0006_soft_agent_zero",
       "breakpoints": true
     }
   ]
