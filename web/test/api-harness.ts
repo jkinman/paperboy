@@ -61,6 +61,7 @@ import {
 import type { FirmwareRelease } from '../src/firmware/firmware';
 import {
   createLayout,
+  getLayout as getLayoutFromStore,
   type LayoutRecord,
   type StoredWidgetInstance,
 } from '../src/layouts';
@@ -75,9 +76,16 @@ import {
   type RotationView,
 } from '../src/dashboard/rotations';
 import {
+  createLayoutForEditor,
+  listLayoutSummaries,
+  previewPng as previewLayoutPng,
   previewWidgets,
+  renameLayoutForEditor,
   saveLayout,
+  widgetOptions,
+  type LayoutSummary,
   type SaveLayoutResult,
+  type WidgetOption,
 } from '../src/dashboard/layouts';
 import {
   createQuietHours,
@@ -229,6 +237,16 @@ export interface ScheduleActions {
 
 /** The Layout editor's actions, as its module exposes them (#18). */
 export interface LayoutActions {
+  /** Every layout the editor can open, with its widget count (#18 UI). */
+  list(): Promise<LayoutSummary[]>;
+  /** One layout as the editor reads it, or null when it is gone. */
+  get(layoutId: string): Promise<LayoutRecord | null>;
+  /** Creates an empty layout for the owner to fill in the editor. */
+  create(name: string): Promise<LayoutRecord>;
+  /** Renames a layout; false when there is none with that id. */
+  rename(layoutId: string, name: string): Promise<boolean>;
+  /** Every widget type the owner can add, from the registry. */
+  options(): readonly WidgetOption[];
   /** Saves an edited layout's widget instances, snapping and refusing overlaps. */
   save(
     layoutId: string,
@@ -236,6 +254,8 @@ export interface LayoutActions {
   ): Promise<SaveLayoutResult>;
   /** The real server-rendered preview of a draft layout, at 1:1. */
   preview(widgets: readonly StoredWidgetInstance[]): Promise<RenderedFrame>;
+  /** The same preview as a base64 PNG, for the editor's <img> (#18 UI). */
+  previewPng(widgets: readonly StoredWidgetInstance[]): Promise<string>;
 }
 
 /** What a test observes when it acts as a device. */
@@ -640,11 +660,29 @@ export async function createApiHarness(
         },
       },
       layouts: {
+        list() {
+          return listLayoutSummaries(db);
+        },
+        get(layoutId) {
+          return getLayoutFromStore(db, layoutId);
+        },
+        create(name) {
+          return createLayoutForEditor(db, name, clock.now());
+        },
+        rename(layoutId, name) {
+          return renameLayoutForEditor(db, layoutId, name, clock.now());
+        },
+        options() {
+          return widgetOptions();
+        },
         save(layoutId, widgets) {
           return saveLayout(db, layoutId, widgets, clock.now());
         },
         preview(widgets) {
           return previewWidgets(db, widgets, clock.now());
+        },
+        previewPng(widgets) {
+          return previewLayoutPng(db, widgets, clock.now());
         },
       },
       setMode(deviceId, mode) {
