@@ -91,15 +91,18 @@ export const PAIR_REQUEST: PairRequest = pairRequestSchema.parse({
   panel: 'uc8179-800x480',
 });
 
-/** An example `POST /status` report, valid per `statusSchema`. */
+/** An example `POST /status` report from a wake-run-sleep device, valid per `statusSchema`. */
 export const STATUS_REPORT: Status = statusSchema.parse({
   fw: '0.1.0',
-  uptimeS: 3600,
+  awakeMs: 4200,
+  wakes: 137,
+  resetReason: 'power-on',
   rssi: -58,
   heapFree: 184_320,
-  psramFree: 2_097_152,
   refreshCounts: { full: 12, fast: 40, partial: 96 },
+  batteryMv: 3968,
   lastError: 'wifi: disconnected',
+  log: ['wake: timer 60s', 'frame: 304 untouched'],
 });
 
 /**
