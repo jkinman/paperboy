@@ -11,6 +11,8 @@
  * data) instead of being fetched, so the cron skips it.
  */
 
+import type { Reading } from '../gauges/types';
+
 /** A value validator, structurally compatible with a zod schema. */
 export interface SourceSchema {
   safeParse(
@@ -30,6 +32,12 @@ export interface SourceDefinition {
   readonly credentials?: readonly string[];
   /** Validates each fetched value; a value that fails is recorded as an error. */
   readonly schema?: SourceSchema;
+  /**
+   * Turns a fetched value into the gauge readings it implies (web/SPEC.md →
+   * Gauges). A gauge source supplies this so the cron records its readings as
+   * well as its value; a source without it feeds no gauge.
+   */
+  readonly readings?: (value: unknown, at: Date) => readonly Reading[];
 }
 
 /** The set of sources the server knows about, in registration order. */

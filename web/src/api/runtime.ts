@@ -13,6 +13,7 @@ import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
 import { appSources } from '../sources/definitions';
+import { createOpenRouterFetcher } from '../sources/openrouter';
 import { weatherFetcher } from '../sources/weather';
 import { systemClock } from '../time/clock';
 import type { ApiDeps } from './deps';
@@ -59,7 +60,10 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     sources: appSources,
     // Source fetchers arrive with their sources (#20, #21, #23); the registry
     // above and this record are filled in together.
-    fetchers: { weather: weatherFetcher },
+    fetchers: {
+      weather: weatherFetcher,
+      openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
+    },
     // The frame's inputs: #16's active layout/rotation state composed with
     // #19's stored source data and settings. The badge and attention layers
     // arrive with later tickets.

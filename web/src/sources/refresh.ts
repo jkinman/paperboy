@@ -14,6 +14,7 @@
 
 import type { Db } from '../db/client';
 import type { SourceFetcher, SourceFetchers } from '../api/deps';
+import { recordReadings } from '../gauges';
 import { readSettings } from '../settings/settings';
 import { readSourceStates, recordSourceFailure, recordSourceSuccess } from './state';
 import type { SourceRegistry } from './registry';
@@ -76,6 +77,12 @@ export async function refreshDueSources(
         continue;
       }
       await recordSourceSuccess(db, id, value, now);
+      // A gauge source's value is also a reading the model stores, so the cron
+      // feeds the gauge as well as the Sources page (#24, #25).
+      const readings = definition.readings?.(value, now) ?? [];
+      if (readings.length > 0) {
+        await recordReadings(db, readings, now);
+      }
       results.push({ id, status: 'fetched' });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
