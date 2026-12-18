@@ -2,27 +2,39 @@
  * The Devices page's server-side actions (web/SPEC.md → Dashboard screens →
  * Devices, web/SPEC.md → Modules → Pairing service).
  *
- * This is the dashboard's own module behind a small interface: it lists paired
- * devices and claims a pairing code the owner read off a device's panel. It
- * wraps the pairing service (#5) — the claim authorises the device to collect a
- * token, so the device's row appears here only after it next posts — and turns
- * its terse outcome into the small, stable shape the page renders: a `reason`
- * the UI keys on and a sentence to show.
+ * This is the dashboard's own module behind a small interface. It lists paired
+ * devices (each with its last frame's thumbnail and its online state), claims a
+ * pairing code the owner read off a device's panel, and manages a device once
+ * it is paired: rename, force a full refresh and remove.
+ *
+ * It wraps the pairing service (#5) — the claim authorises the device to
+ * collect a token, so the device's row appears here only after it next posts —
+ * and turns its terse outcome into the small, stable shape the page renders: a
+ * `reason` the UI keys on and a sentence to show. The device-store mutations
+ * (rename, force-full, remove) live in {@link ../device/devices} and are
+ * re-exposed here in owner-facing terms.
  *
  * It takes the database and the clock as arguments, so the Devices page passes
  * the app's real ones while tests drive it against an in-memory database and a
  * fake clock.
  */
 
-import { desc } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import type { Status } from 'protocol';
 
 import type { Db } from '../db/client';
-import { devices } from '../db/schema';
+import { devices, frames } from '../db/schema';
 import { claimPairingCode } from '../device/pairing';
+import {
+  renameDevice as renameDeviceRow,
+  requestForceFull,
+} from '../device/devices';
 
 /** A code is exactly six of the characters the panel shows. */
 export const PAIRING_CODE_PATTERN = /^[A-Z0-9]{6}$/;
+
+/** The longest name the owner can give a device, so the list stays readable. */
+export const MAX_DEVICE_NAME_LENGTH = 60;
 
 /** A device is marked offline once it has missed three of its own polls. */
 export const OFFLINE_AFTER_MISSED_POLLS = 3;
@@ -61,6 +73,11 @@ export interface DeviceSummary {
   readonly lastStatusAt: Date | null;
   /** Online when it has polled and has not missed three polls. */
   readonly online: boolean;
+  /**
+   * The frame the device last received, as a grayscale PNG for the page's
+   * thumbnail; null until the device has polled a frame (#14).
+   */
+  readonly thumbnail: Uint8Array | null;
 }
 
 /** Why a code could not be claimed. `invalid` is rejected before any lookup. */
@@ -108,7 +125,12 @@ export async function pairDeviceByCode(
   };
 }
 
-/** Every paired device, newest first, each marked online or offline at `now`. */
+/**
+ * Every paired device, newest first, each marked online or offline at `now`
+ * and carrying its last frame's thumbnail. The thumbnail is the PNG the frame
+ * service stored for the last frame actually sent to the device, so what the
+ * owner sees is what is on the panel right now.
+ */
 export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
   const rows = await db
     .select({
@@ -120,14 +142,44 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
       nextPollSeconds: devices.nextPollSeconds,
       status: devices.lastStatus,
       lastStatusAt: devices.lastStatusAt,
+      thumbnail: frames.png,
     })
     .from(devices)
+    .leftJoin(frames, eq(frames.deviceId, devices.id))
     .orderBy(desc(devices.createdAt));
 
   return rows.map((row) => ({
     ...row,
+    thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
     online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
   }));
+}
+
+/**
+ * Renames a device, normalising the name the owner typed (web/SPEC.md → Device
+ * management → Rename). The name is trimmed and length-capped so the list stays
+ * readable; a blank name is refused rather than written. Returns whether the
+ * device was renamed.
+ */
+export async function renameDevice(
+  db: Db,
+  id: string,
+  rawName: string,
+): Promise<boolean> {
+  const name = rawName.trim().slice(0, MAX_DEVICE_NAME_LENGTH);
+  if (name.length === 0) {
+    return false;
+  }
+  return renameDeviceRow(db, id, name);
+}
+
+/**
+ * Asks the server to answer the device's next poll with a full `gray2` refresh,
+ * so the owner can clear ghosting remotely (web/SPEC.md → Device management →
+ * Force full refresh). Returns whether the device exists.
+ */
+export async function forceFullRefresh(db: Db, id: string): Promise<boolean> {
+  return requestForceFull(db, id);
 }
 
 /** Upper-cased with whitespace removed, matching how codes are written. */

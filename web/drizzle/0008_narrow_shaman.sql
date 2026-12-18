@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `force_full` integer DEFAULT false NOT NULL;

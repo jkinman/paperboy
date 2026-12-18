@@ -9,7 +9,9 @@
  *
  * A served frame carries the `X-Paperboy-*` headers the device follows and its
  * `ETag`. The refresh planner (#11) picks the kind, format and window by
- * diffing against the device's last frame; `?full=1` always asks for `full`.
+ * diffing against the device's last frame; `?full=1` always asks for `full`, and
+ * a pending force-full request from the dashboard (#14) does the same until the
+ * poll that consumes it.
  *
  * The body is sent raw, without protocol v1's optional `Content-Encoding:
  * gzip`. Next.js 16.4.5+ drops `Content-Encoding` from every Route Handler
@@ -26,7 +28,11 @@ import {
   recordFrameSent,
   type Frame,
 } from '../frame/frame-service';
-import { findDeviceByToken, recordDevicePoll } from '../device/devices';
+import {
+  clearForceFull,
+  findDeviceByToken,
+  recordDevicePoll,
+} from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import { firmwareUpdateFor, type FirmwareRelease } from '../firmware/firmware';
 import type { ApiDeps } from './deps';
@@ -57,9 +63,13 @@ export async function handleFrame(
   // `304`, so a device whose frame is idle still learns it has an update.
   const update = firmwareUpdateFor(device.lastStatus?.fw, deps.firmwareRelease);
 
-  // `GET /frame?full=1`: the device is enforcing its own panel-health rule and
-  // wants a full gray frame regardless of what changed (protocol/SPEC.md).
-  const forceFull = new URL(request.url).searchParams.get('full') === '1';
+  // A full gray frame is forced either by the device — `GET /frame?full=1`, when
+  // it is enforcing its own panel-health rule (protocol/SPEC.md) — or by the
+  // owner's pending dashboard request (#14). The planner turns either into a
+  // `full` plan, so neither is a parallel code path.
+  const deviceRequestedFull =
+    new URL(request.url).searchParams.get('full') === '1';
+  const forceFull = device.forceFull || deviceRequestedFull;
 
   const inputs = await deps.frameInputs(device, now);
   const frame = await frameFor(deps.db, device.id, inputs, now, { forceFull });
@@ -73,6 +83,11 @@ export async function handleFrame(
   }
 
   await recordFrameSent(deps.db, device.id, now);
+  // The owner's force-full request is one-shot: the poll that answered it with a
+  // full frame consumed it, so the next poll plans normally.
+  if (device.forceFull) {
+    await clearForceFull(deps.db, device.id);
+  }
   return encodeFrame(frame, NEXT_POLL_SECONDS, update);
 }
 

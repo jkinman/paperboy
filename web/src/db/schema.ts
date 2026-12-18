@@ -58,6 +58,12 @@ export const devices = sqliteTable(
     }),
     /** When the current layout's dwell started, for the cycling timer. */
     dwellStartedAt: integer('dwell_started_at', { mode: 'timestamp_ms' }),
+    /**
+     * Set by the dashboard's "force full refresh" (#14): the device's next poll
+     * is answered with a full `gray2` frame even if nothing changed, then this
+     * is cleared. The refresh planner (#11) reads it as its `force-full` reason.
+     */
+    forceFull: integer('force_full', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     uniqueIndex('devices_token_hash_unique').on(table.tokenHash),
