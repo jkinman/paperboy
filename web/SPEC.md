@@ -49,7 +49,7 @@ One Next.js app does all the server-side work:
 |---|---|---|
 | **Calendar** | ICS private URLs (Doppler) | Agenda for today and the next few days; merges several calendars |
 | **Weather + precipitation** | Open-Meteo (no key) | Coarse location set in the dashboard. Today's high and low, current conditions, and a **12-hour precipitation chart** (probability bars plus amount) |
-| **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/key`) | See below |
+| **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/credits`) | See below |
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 
 ### Gauges
