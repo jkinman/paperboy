@@ -44,7 +44,10 @@ export interface BalanceReading extends ReadingBase {
   readonly kind: 'balance';
   /** The credit remaining. */
   readonly balance: number;
-  /** The last top-up: the gauge's size when there is no weekly budget. */
+  /**
+   * The provider's credit cap (OpenRouter's key `limit`). Used as the gauge's
+   * size only when the reading history shows no top-up to measure against.
+   */
   readonly topUp: number;
   /** A provider-imposed reset, if any; usually null for prepaid credit. */
   readonly resetsAt?: Date | null;

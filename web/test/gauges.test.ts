@@ -239,6 +239,39 @@ describe('balances', () => {
     expect(gauge?.warning).toBe(false);
   });
 
+  it('reads the last top-up from the history, not the key cap, when a rise is seen', async () => {
+    const api = await harness();
+    api.clock.set('2026-01-01T13:00:00.000Z');
+
+    await api.gauges.record([
+      // The source's `topUp` is the key's cap (100), but the only top-up the
+      // history shows is to 20: the gauge is measured against that.
+      balance({ at: new Date('2026-01-01T00:00:00.000Z'), balance: 5, topUp: 100 }),
+      balance({ at: new Date('2026-01-01T06:00:00.000Z'), balance: 20, topUp: 100 }),
+      balance({ at: new Date('2026-01-01T12:00:00.000Z'), balance: 15, topUp: 100 }),
+    ]);
+
+    const gauge = (await api.gauges.read())[0];
+    expect(gauge?.capacity).toBe(20);
+    expect(gauge?.remaining).toBe(15);
+  });
+
+  it('falls back to the source cap when the history never rises', async () => {
+    const api = await harness();
+    api.clock.set('2026-01-01T13:00:00.000Z');
+
+    await api.gauges.record([
+      // Nothing in the history was a top-up, so the key's cap is the only size
+      // the gauge can use.
+      balance({ at: new Date('2026-01-01T00:00:00.000Z'), balance: 40, topUp: 100 }),
+      balance({ at: new Date('2026-01-01T12:00:00.000Z'), balance: 30, topUp: 100 }),
+    ]);
+
+    const gauge = (await api.gauges.read())[0];
+    expect(gauge?.capacity).toBe(100);
+    expect(gauge?.remaining).toBe(30);
+  });
+
   it('never shows more remaining than the gauge holds', async () => {
     const api = await harness();
     api.clock.set('2026-01-01T13:00:00.000Z');

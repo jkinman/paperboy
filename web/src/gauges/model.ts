@@ -10,10 +10,11 @@
  */
 
 import type { Db } from '../db/client';
+import { clamp } from '../lib/clamp';
 import type { Settings } from '../settings/settings';
 import { weekBounds } from './reset';
 import { gaugeIdOf, readLatestReadings, readReadings } from './store';
-import type { Gauge, Reading } from './types';
+import type { BalanceReading, Gauge, Reading } from './types';
 
 /** Burn rate looks at this recent span of a gauge's readings. */
 export const BURN_RATE_WINDOW_MS = 24 * 60 * 60_000;
@@ -145,13 +146,40 @@ function gaugeShape(
     };
   }
 
-  const capacity = latest.topUp > 0 ? latest.topUp : latest.balance;
+  const capacity = balanceCapacity(sorted, latest);
   return {
     capacity,
     remaining: clamp(latest.balance, 0, capacity),
     resetsAt: latest.resetsAt ?? null,
     window: sorted,
   };
+}
+
+/**
+ * A balance's size without a weekly budget: the credit right after the most
+ * recent top-up in its history, or the source's cap when the history shows no
+ * rise. The cap (OpenRouter's key `limit`) is a fallback only, because the
+ * owner's real top-ups — not the key's ceiling — are what the balance is
+ * measured against (web/SPEC.md → Gauges).
+ */
+function balanceCapacity(
+  sorted: readonly Reading[],
+  latest: BalanceReading,
+): number {
+  for (let index = sorted.length - 1; index > 0; index -= 1) {
+    const rose = balanceOf(sorted[index]!) - balanceOf(sorted[index - 1]!);
+    if (rose > 0) {
+      return balanceOf(sorted[index]!);
+    }
+  }
+  return latest.topUp > 0 ? latest.topUp : latest.balance;
+}
+
+/** A reading's raw credit, for spotting a top-up in the history. */
+function balanceOf(reading: Reading): number {
+  return reading.kind === 'balance'
+    ? reading.balance
+    : reading.limit - reading.used;
 }
 
 /** The fall per hour over the latest readings within the burn-rate window. */
@@ -215,8 +243,4 @@ function remainingOf(reading: Reading, capacity: number): number {
   return reading.kind === 'allowance'
     ? clamp(reading.limit - reading.used, 0, capacity)
     : clamp(reading.balance, 0, capacity);
-}
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(Math.max(value, low), high);
 }
