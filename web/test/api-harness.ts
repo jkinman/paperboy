@@ -36,6 +36,12 @@ import {
   claimPairingCode,
   type ClaimOutcome,
 } from '../src/device/pairing';
+import {
+  listDevices,
+  pairDeviceByCode,
+  type DeviceSummary,
+  type PairByCodeResult,
+} from '../src/dashboard/devices';
 import { createFakeClock, type FakeClock } from './fake-clock';
 import { createFakeFetchers, type FakeFetchers } from './fake-fetchers';
 import { decodeFrameResponse, type DeviceFrame } from './frame-decoder';
@@ -83,10 +89,17 @@ export interface PairAttempt {
   readonly token?: string;
 }
 
-/** The owner's dashboard actions from web/SPEC.md, invoked as #6 will. */
+/** The owner's dashboard actions from web/SPEC.md, exercised by tickets #6+ */
 export interface DashboardActions {
-  /** Claims a device's pairing code, linking it to a new device. */
+  /** Claims a device's pairing code (the pairing service's raw outcome). */
   claim(code: string): Promise<ClaimOutcome>;
+  /**
+   * The Devices page's pair-by-code, exactly as the page's form invokes it: a
+   * code in, a result the UI can render out.
+   */
+  pairByCode(code: string): Promise<PairByCodeResult>;
+  /** The Devices page's list, newest first. */
+  listDevices(): Promise<DeviceSummary[]>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
 }
@@ -180,6 +193,12 @@ export async function createApiHarness(
     dashboard: {
       claim(code) {
         return claimPairingCode(db, code, clock.now());
+      },
+      pairByCode(code) {
+        return pairDeviceByCode(db, code, clock.now());
+      },
+      listDevices() {
+        return listDevices(db);
       },
       remove(deviceId) {
         return removeDevice(db, deviceId);
