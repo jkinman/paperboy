@@ -31,6 +31,25 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 | [`research/`](research/) | Dated research notes: hardware options, reference projects, data sources |
 | [`tools/`](tools/) | Dev helpers: frame previewer/simulator, flashing scripts, image dithering tests |
 
+## Local development
+
+Requires Node 26 LTS and pnpm. From the repo root:
+
+```sh
+pnpm install   # install every workspace package
+pnpm test      # Vitest across protocol, web and reporter
+pnpm typecheck # tsc --noEmit
+```
+
+The frame renderer in [`web/src/rendering/`](web/src/rendering/) is pinned by
+**golden frames** (a PNG plus the packed `gray2`/`bw1` bytes). A mismatch fails
+with a byte-level diff; regenerate them deliberately with `pnpm update-goldens`.
+
+The [`protocol/`](protocol/) package is the device↔server contract: zod schemas
+for every request and response body, the `X-Paperboy-*` header names, and the
+`gray2`/`bw1` frame codecs. Both the server and the emulator import it by name
+(`import { packGray2 } from 'protocol'`), so they can't drift.
+
 ## Hardware to buy
 
 Two complete units (one bench, one desk). Full details, links and live-price checks: [`hardware/bom.md`](hardware/bom.md) and [`hardware/SPEC.md`](hardware/SPEC.md).

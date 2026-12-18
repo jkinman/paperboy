@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "headers": {
+    "X-Paperboy-Format": "bw1",
+    "X-Paperboy-Refresh": "partial",
+    "X-Paperboy-Window": "16,8,64,32",
+    "X-Paperboy-Next": "60"
+  },
+  "body": "frame-partial-64x32.bw1"
+}

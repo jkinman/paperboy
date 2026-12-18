@@ -1,0 +1,10 @@
+{
+  "name": "reporter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Helper that pushes locally-only data (e.g. Claude Code plan limits) to the server.",
+  "dependencies": {
+    "protocol": "workspace:*"
+  }
+}

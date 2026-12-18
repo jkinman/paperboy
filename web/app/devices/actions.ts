@@ -1,0 +1,63 @@
+'use server';
+
+/**
+ * The Devices page's server actions (web/SPEC.md → Dashboard screens →
+ * Devices).
+ *
+ * Thin wrappers: they read the device id (and, for rename, the new name) out of
+ * the form and run the dashboard's real module against the app's database.
+ * Every action changes what the page shows, so each revalidates `/devices`; the
+ * device observes the effect on its next poll.
+ */
+
+import { revalidatePath } from 'next/cache';
+
+import { runtimeDeps } from '@/api/runtime';
+import {
+  forceFullRefresh,
+  pairDeviceByCode,
+  renameDevice,
+  type PairByCodeResult,
+} from '@/dashboard/devices';
+import { removeDevice } from '@/device/devices';
+
+/** The form's state: untouched, or the outcome of the last submit. */
+export type PairFormState = { readonly ok: 'idle' } | PairByCodeResult;
+
+export async function pairDeviceAction(
+  _previous: PairFormState,
+  formData: FormData,
+): Promise<PairFormState> {
+  const code = String(formData.get('code') ?? '');
+  const deps = await runtimeDeps();
+  const result = await pairDeviceByCode(deps.db, code, deps.clock.now());
+  if (result.ok) {
+    revalidatePath('/devices');
+  }
+  return result;
+}
+
+/** Renames a device from the inline name form. */
+export async function renameDeviceAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const name = String(formData.get('name') ?? '');
+  const deps = await runtimeDeps();
+  await renameDevice(deps.db, id, name);
+  revalidatePath('/devices');
+}
+
+/** Asks for the device's next poll to be a full refresh. */
+export async function forceFullRefreshAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const deps = await runtimeDeps();
+  await forceFullRefresh(deps.db, id);
+  revalidatePath('/devices');
+}
+
+/** Removes a device, so its next request gets a `401` and it re-pairs. */
+export async function removeDeviceAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const deps = await runtimeDeps();
+  await removeDevice(deps.db, id);
+  revalidatePath('/devices');
+}

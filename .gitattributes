@@ -1,0 +1,3 @@
+# Packed panel frames are binary: no text diffs, no line-ending conversion.
+*.gray2 binary
+*.bw1 binary

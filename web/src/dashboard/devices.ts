@@ -1,0 +1,205 @@
+/**
+ * The Devices page's server-side actions (web/SPEC.md → Dashboard screens →
+ * Devices, web/SPEC.md → Modules → Pairing service).
+ *
+ * This is the dashboard's own module behind a small interface. It lists paired
+ * devices (each with its last frame's thumbnail and its online state), claims a
+ * pairing code the owner read off a device's panel, and manages a device once
+ * it is paired: rename, force a full refresh and remove.
+ *
+ * It wraps the pairing service (#5) — the claim authorises the device to
+ * collect a token, so the device's row appears here only after it next posts —
+ * and turns its terse outcome into the small, stable shape the page renders: a
+ * `reason` the UI keys on and a sentence to show. The device-store mutations
+ * (rename, force-full, remove) live in {@link ../device/devices} and are
+ * re-exposed here in owner-facing terms.
+ *
+ * It takes the database and the clock as arguments, so the Devices page passes
+ * the app's real ones while tests drive it against an in-memory database and a
+ * fake clock.
+ */
+
+import { desc, eq } from 'drizzle-orm';
+import { isPairingCode, type Status } from 'protocol';
+
+import type { Db } from '../db/client';
+import { devices, frames, type DeviceMode } from '../db/schema';
+import { claimPairingCode } from '../device/pairing';
+import {
+  renameDevice as renameDeviceRow,
+  requestForceFull,
+} from '../device/devices';
+
+/** The longest name the owner can give a device, so the list stays readable. */
+export const MAX_DEVICE_NAME_LENGTH = 60;
+
+/** A device is marked offline once it has missed three of its own polls. */
+export const OFFLINE_AFTER_MISSED_POLLS = 3;
+
+/**
+ * Whether a device is online at `now`: it has polled, and fewer than three of
+ * the poll intervals the server last sent it have passed in silence. Counting
+ * that stored interval — never a fixed minute — is what keeps a device sleeping
+ * through a quiet-hours-long `X-Paperboy-Next` from reading as a dead unit.
+ */
+export function isDeviceOnline(
+  lastSeenAt: Date | null,
+  nextPollSeconds: number,
+  now: Date,
+): boolean {
+  if (lastSeenAt === null) {
+    return false;
+  }
+  const silenceMs = now.getTime() - lastSeenAt.getTime();
+  return silenceMs <= OFFLINE_AFTER_MISSED_POLLS * nextPollSeconds * 1000;
+}
+
+/** One paired device, as the Devices page shows it. */
+export interface DeviceSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly hwId: string | null;
+  readonly createdAt: Date;
+  /** The last poll; null until the device has fetched a frame. */
+  readonly lastSeenAt: Date | null;
+  /** Seconds the server last told this device to wait between polls. */
+  readonly nextPollSeconds: number;
+  /** Cycling or pinned (web/SPEC.md → Cycling / pinned; #16). */
+  readonly mode: DeviceMode;
+  /** The layout the device is anchored on; null means its rotation's first. */
+  readonly activeLayoutId: string | null;
+  /** Whether its frames carry the cycling/pinned badge (#17). */
+  readonly badge: boolean;
+  /** The last status report, or null until the device sends one. */
+  readonly status: Status | null;
+  /** When the last status report arrived; null until the first one. */
+  readonly lastStatusAt: Date | null;
+  /** Online when it has polled and has not missed three polls. */
+  readonly online: boolean;
+  /**
+   * The frame the device last received, as a grayscale PNG for the page's
+   * thumbnail; null until the device has polled a frame (#14).
+   */
+  readonly thumbnail: Uint8Array | null;
+}
+
+/** Why a code could not be claimed. `invalid` is rejected before any lookup. */
+export type PairFailureReason = 'invalid' | 'unknown' | 'expired' | 'claimed';
+
+/** What the pair-by-code form shows after a submit. */
+export type PairByCodeResult =
+  | { readonly ok: true; readonly code: string }
+  | {
+      readonly ok: false;
+      readonly code: string;
+      readonly reason: PairFailureReason;
+      readonly message: string;
+    };
+
+/**
+ * Claims the pairing code a device is showing, so the device's next post is
+ * handed its token. The owner may type the code in any case and with spaces,
+ * because they are reading it off a panel and typing it on a phone.
+ */
+export async function pairDeviceByCode(
+  db: Db,
+  rawCode: string,
+  now: Date,
+): Promise<PairByCodeResult> {
+  const code = normalisePairingCode(rawCode);
+  if (!isPairingCode(code)) {
+    return {
+      ok: false,
+      code,
+      reason: 'invalid',
+      message: 'Enter the six-character code shown on the device.',
+    };
+  }
+
+  const outcome = await claimPairingCode(db, code, now);
+  if (outcome.ok) {
+    return { ok: true, code };
+  }
+  return {
+    ok: false,
+    code,
+    reason: outcome.reason,
+    message: messageFor(outcome.reason),
+  };
+}
+
+/**
+ * Every paired device, newest first, each marked online or offline at `now`
+ * and carrying its last frame's thumbnail. The thumbnail is the PNG the frame
+ * service stored for the last frame actually sent to the device, so what the
+ * owner sees is what is on the panel right now.
+ */
+export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
+  const rows = await db
+    .select({
+      id: devices.id,
+      name: devices.name,
+      hwId: devices.hwId,
+      createdAt: devices.createdAt,
+      lastSeenAt: devices.lastSeenAt,
+      nextPollSeconds: devices.nextPollSeconds,
+      mode: devices.mode,
+      activeLayoutId: devices.activeLayoutId,
+      badge: devices.badge,
+      status: devices.lastStatus,
+      lastStatusAt: devices.lastStatusAt,
+      thumbnail: frames.png,
+    })
+    .from(devices)
+    .leftJoin(frames, eq(frames.deviceId, devices.id))
+    .orderBy(desc(devices.createdAt));
+
+  return rows.map((row) => ({
+    ...row,
+    thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
+    online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
+  }));
+}
+
+/**
+ * Renames a device, normalising the name the owner typed (web/SPEC.md → Device
+ * management → Rename). The name is trimmed and length-capped so the list stays
+ * readable; a blank name is refused rather than written. Returns whether the
+ * device was renamed.
+ */
+export async function renameDevice(
+  db: Db,
+  id: string,
+  rawName: string,
+): Promise<boolean> {
+  const name = rawName.trim().slice(0, MAX_DEVICE_NAME_LENGTH);
+  if (name.length === 0) {
+    return false;
+  }
+  return renameDeviceRow(db, id, name);
+}
+
+/**
+ * Asks the server to answer the device's next poll with a full `gray2` refresh,
+ * so the owner can clear ghosting remotely (web/SPEC.md → Device management →
+ * Force full refresh). Returns whether the device exists.
+ */
+export async function forceFullRefresh(db: Db, id: string): Promise<boolean> {
+  return requestForceFull(db, id);
+}
+
+/** Upper-cased with whitespace removed, matching how codes are written. */
+export function normalisePairingCode(raw: string): string {
+  return raw.replace(/\s+/g, '').toUpperCase();
+}
+
+function messageFor(reason: 'unknown' | 'expired' | 'claimed'): string {
+  switch (reason) {
+    case 'unknown':
+      return 'No device is showing that code. Check it and try again.';
+    case 'expired':
+      return 'That code has expired. Ask the device for a new one.';
+    case 'claimed':
+      return 'That code was already used.';
+  }
+}

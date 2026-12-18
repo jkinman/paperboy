@@ -1,0 +1,38 @@
+{
+  "name": "web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Next.js server, dashboard and device emulator.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "generate-fixtures": "UPDATE_FIXTURES=1 vitest run --root .. web/test/protocol-fixtures.test.ts",
+    "update-goldens": "UPDATE_GOLDENS=1 vitest run --root .. web/test/golden-frame.test.ts web/test/weather.test.ts web/test/calendar.test.ts web/test/gauge.test.ts",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@resvg/resvg-js": "2.6.2",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "next": "^16.5.3",
+    "next-auth": "5.0.0-beta.32",
+    "protocol": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "satori": "0.67.0",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5"
+  }
+}
