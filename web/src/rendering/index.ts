@@ -6,6 +6,7 @@
  */
 
 export { render } from './render';
+export { Badge } from './badge';
 export { helloLayout } from './layouts/hello';
 export { gaugesLayout } from './layouts/gauges';
 export { weatherLayout } from './layouts/weather';
@@ -39,3 +40,4 @@ export type {
   WidgetInstance,
   WidgetSize,
 } from './types';
+export type { BadgeMode } from './badge';

@@ -1,4 +1,9 @@
 {
-  "stub": true,
-  "todo": "waits on #17 (buttons): the frame POST /api/v1/button returns"
+  "status": 200,
+  "headers": {
+    "X-Paperboy-Format": "gray2",
+    "X-Paperboy-Refresh": "full",
+    "X-Paperboy-Next": "60"
+  },
+  "body": "button-response.gray2"
 }

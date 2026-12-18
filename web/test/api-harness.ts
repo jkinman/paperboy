@@ -17,9 +17,10 @@
  * establishes; later tickets add their routes to {@link ROUTES}.
  */
 
-import type { PairRequest, Status } from 'protocol';
+import type { ButtonKey, PairRequest, Status } from 'protocol';
 
 import { GET as cronGET } from '../app/api/cron/sources/route';
+import { POST as buttonPOST } from '../app/api/v1/button/route';
 import { GET as frameGET } from '../app/api/v1/frame/route';
 import { POST as ingestPOST } from '../app/api/v1/ingest/[source]/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
@@ -45,6 +46,7 @@ import {
   findDeviceByToken,
   recordDevicePoll,
   removeDevice,
+  setDeviceBadge,
   type DeviceRecord,
 } from '../src/device/devices';
 import {
@@ -143,6 +145,7 @@ const ROUTES: Readonly<
   'GET /api/v1/frame': frameGET,
   'GET /api/cron/sources': cronGET,
   'GET /api/v1/firmware': firmwareGET,
+  'POST /api/v1/button': buttonPOST,
   'POST /api/v1/devices/pair': pairPOST,
   'POST /api/v1/status': statusPOST,
 };
@@ -265,6 +268,8 @@ export interface DeviceClient {
   }): Promise<DeviceFrame>;
   /** Posts a status report the way the firmware does; resolves to its status. */
   reportStatus(status: Status): Promise<number>;
+  /** Presses a server-side key (`POST /button`) and returns the new frame. */
+  pressButton(key: ButtonKey): Promise<DeviceFrame>;
   /** Checks for a firmware update the way the firmware does (`GET /firmware`). */
   checkFirmware(current: string): Promise<Response>;
 }
@@ -308,6 +313,8 @@ export interface DashboardActions {
   setLayout(deviceId: string, layoutId: string): Promise<void>;
   /** Points a device at a rotation, or the default one with null (#16). */
   setRotation(deviceId: string, rotationId: string | null): Promise<void>;
+  /** Turns a device's cycling/pinned badge on or off (#17). */
+  setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
 
 /** The Settings page's server-side read, write and form save. */
@@ -496,6 +503,17 @@ export async function createApiHarness(
         });
         return response.status;
       },
+      async pressButton(key): Promise<DeviceFrame> {
+        const response = await request('/api/v1/button', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ key }),
+        });
+        return decodeFrameResponse(response);
+      },
       async checkFirmware(current): Promise<Response> {
         return request(
           `/api/v1/firmware?v=${encodeURIComponent(current)}`,
@@ -675,6 +693,9 @@ export async function createApiHarness(
       },
       setRotation(deviceId, rotationId) {
         return setDeviceRotation(db, deviceId, rotationId, clock.now());
+      },
+      setBadge(deviceId, badge) {
+        return setDeviceBadge(db, deviceId, badge);
       },
     },
     async seedDevice(seedOptions) {

@@ -24,13 +24,19 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { runtimeDeps } from '@/api/runtime';
-import { listDevices, MAX_DEVICE_NAME_LENGTH, type DeviceSummary } from '@/dashboard/devices';
+import {
+  listDevices,
+  MAX_DEVICE_NAME_LENGTH,
+  type DeviceSummary,
+} from '@/dashboard/devices';
+import { listLayoutOptions, type LayoutOption } from '@/dashboard/rotations';
 
 import {
   forceFullRefreshAction,
   removeDeviceAction,
   renameDeviceAction,
 } from './actions';
+import { DeviceControls } from './device-controls';
 import { PairDeviceForm } from './pair-device-form';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +45,10 @@ export const metadata = { title: 'Devices · paperboy' };
 
 export default async function DevicesPage() {
   const { db, clock } = await runtimeDeps();
-  const devices = await listDevices(db, clock.now());
+  const [devices, layouts] = await Promise.all([
+    listDevices(db, clock.now()),
+    listLayoutOptions(db),
+  ]);
 
   return (
     <DashboardShell title="Devices">
@@ -66,7 +75,7 @@ export default async function DevicesPage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {devices.map((device) => (
-              <DeviceRow key={device.id} device={device} />
+              <DeviceRow key={device.id} device={device} layouts={layouts} />
             ))}
           </ul>
         )}
@@ -76,7 +85,13 @@ export default async function DevicesPage() {
 }
 
 /** One device: its identity, whether it is online, and its last status report. */
-function DeviceRow({ device }: { readonly device: DeviceSummary }) {
+function DeviceRow({
+  device,
+  layouts,
+}: {
+  readonly device: DeviceSummary;
+  readonly layouts: readonly LayoutOption[];
+}) {
   const state =
     device.lastSeenAt === null ? 'never' : device.online ? 'online' : 'offline';
 
@@ -110,6 +125,7 @@ function DeviceRow({ device }: { readonly device: DeviceSummary }) {
               Paired {formatDay(device.createdAt)} · no status reported yet
             </p>
           )}
+          <DeviceControls device={device} layouts={layouts} />
           <DeviceActions device={device} />
         </CardContent>
       </Card>

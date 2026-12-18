@@ -153,7 +153,7 @@ describe('cycling', () => {
     await api.dashboard.rotations.create('Work', [full.id, half.id]);
     await api.dashboard.setMode('dev', 'cycling');
 
-    await api.device().getFrame();
+    const onFirst = await api.device().getFrame();
     api.clock.advance(5 * 60 * 1000 + 1000);
     const onSecond = await api.device().getFrame();
     expect(onSecond.status).toBe(200);
@@ -163,9 +163,15 @@ describe('cycling', () => {
     api.clock.advance(60 * 60 * 1000);
     const frozen = await api.device().getFrame({ ifNoneMatch: onSecond.etag! });
 
-    // ...so the poll is a 304, not the next layout.
-    expect(frozen.status).toBe(304);
-    expect(frozen.etag).toBe(onSecond.etag);
+    // ...so an hour later it is still the second layout, not the first (the
+    // frame changes only its badge, pinned instead of cycling)...
+    expect(frozen.gray2).not.toEqual(onFirst.gray2);
+    expect((await api.deviceRecord(api.devToken))!.activeLayoutId).toBe('half');
+
+    // ...and a further poll confirms it is frozen: nothing changes at all.
+    const settled = await api.device().getFrame({ ifNoneMatch: frozen.etag! });
+    expect(settled.status).toBe(304);
+    expect(settled.etag).toBe(frozen.etag);
   });
 });
 

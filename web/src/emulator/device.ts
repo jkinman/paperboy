@@ -13,6 +13,10 @@
  *   codec, follows `X-Paperboy-Next` and handles `304` and `401`;
  * - it reports its status like firmware, `POST /status` every 15 minutes and at
  *   the end of any wake that hit an error (protocol/SPEC.md → Status body);
+ * - it has the panel's keys: Key1 (`next`) and Key2 (`mode`) post to the server
+ *   and draw the frame it returns, Key3's short press asks for a full frame and
+ *   Key3 held factory-resets the tab (#17). While offline, Key1 and Key2 do
+ *   nothing but Key3 still works (protocol/SPEC.md → Offline behaviour);
  * - it has an **offline toggle**: while offline it keeps its last frame, makes
  *   no requests, retries with the protocol's backoff (60 s, then 2 m and 5 m,
  *   up to 5 m) and, after 3 consecutive failures, draws the offline badge over
@@ -70,6 +74,13 @@ function framePollPath(nonFullRefreshes: number): string {
 
 /** The status report's path. */
 export const STATUS_PATH = '/api/v1/status';
+/** The button press path (`next`/`mode`). */
+export const BUTTON_PATH = '/api/v1/button';
+/**
+ * How long Key3 is held before it factory-resets the tab, in ms
+ * (protocol/SPEC.md → Buttons: Key3 held 10 s wipes everything and reprovisions).
+ */
+export const FACTORY_RESET_HOLD_MS = 10_000;
 /** The firmware version the emulator reports; like a device it always sends one. */
 export const EMULATOR_FW = 'emulator/0.1.0';
 /** How long the device waits before re-posting its pairing code, in ms. */
@@ -151,6 +162,12 @@ export interface RequestLogEntry {
 /** `pairing` until the token is collected, then `ready`. */
 export type EmulatorPhase = 'pairing' | 'ready';
 
+/**
+ * A panel key the emulator can press. `next` and `mode` are the server-side
+ * buttons (Key1 and Key2); `full` is Key3's short press, which is local.
+ */
+export type EmulatorKey = 'next' | 'mode' | 'full';
+
 /** A decoded frame: the panel's pixels, however the server sent them. */
 export interface EmulatorFrame {
   readonly format: FrameFormat;
@@ -230,6 +247,18 @@ export interface Emulator {
   setBatteryMv(millivolts: number): void;
   /** Runs the tab's clock `speed` times faster than real time. */
   setSpeed(speed: number): void;
+  /**
+   * Presses a panel key (web/SPEC.md → Device emulator → buttons). `next` and
+   * `mode` post to the server and draw the frame it returns; while the network
+   * is down (or after three consecutive failures) they do nothing. `full` is
+   * Key3's short press: it always works and asks for a full gray frame.
+   */
+  pressKey(key: EmulatorKey): Promise<void>;
+  /**
+   * Key3 held: factory-resets the tab. It forgets its Wi-Fi, server and token
+   * and returns to pairing. It works even while offline.
+   */
+  factoryReset(): Promise<void>;
   getState(): EmulatorState;
   /** Calls `listener` on every state change; returns an unsubscribe. */
   subscribe(listener: (state: EmulatorState) => void): () => void;
@@ -566,8 +595,56 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     );
   }
 
-  /** Polls `GET /frame` and handles the frame, `304` or `401` it answers with. */
-  async function pollFrame(): Promise<void> {
+  /** Handles a `200` frame: decodes it, keeps its ETag, schedules the next poll. */
+  async function acceptFrame(
+    response: Response,
+    bytes: Uint8Array,
+  ): Promise<void> {
+    noteSuccess();
+    const frame = decodeFrame(response, bytes, state.frame);
+    const responseEtag = response.headers.get('etag');
+    if (responseEtag === null) {
+      storage.remove(ETAG_KEY);
+    } else {
+      storage.set(ETAG_KEY, responseEtag);
+    }
+    const next = nextPollSeconds(response);
+    publish({
+      phase: 'ready',
+      frame,
+      nextPollSeconds: next,
+      lastError: null,
+      refreshCounts: countRefresh(frame.refresh),
+      // A full clears the streak; anything else extends it. Once it reaches
+      // the limit the next poll forces a full (see {@link framePollPath}).
+      nonFullRefreshes:
+        frame.refresh === 'full' ? 0 : state.nonFullRefreshes + 1,
+    });
+    await reportStatusIfDue();
+    schedule(next * 1000, pollFrame);
+  }
+
+  /** The `401` path: the token is dead, so wipe it and pair again. */
+  async function returnToPairing(): Promise<void> {
+    noteSuccess();
+    wipeCredential();
+    publish({
+      phase: 'pairing',
+      deviceId: null,
+      pairingCode: null,
+      pairingExpiresS: null,
+      frame: null,
+      nextPollSeconds: null,
+    });
+    await requestPairing();
+  }
+
+  /**
+   * Polls `GET /frame` and handles the frame, `304` or `401` it answers with.
+   * `full` asks for a full gray frame (`?full=1`) — Key3's short press, which
+   * clears ghosting (protocol/SPEC.md → Buttons).
+   */
+  async function pollFrame(full = false): Promise<void> {
     if (!running) {
       return;
     }
@@ -577,13 +654,15 @@ export function createEmulator(options: EmulatorOptions): Emulator {
       return;
     }
 
+    // Key3's short press forces a full; otherwise panel health does once the
+    // non-full streak reaches its limit (protocol/SPEC.md → Refresh policy).
+    const path = full
+      ? `${FRAME_PATH}?full=1`
+      : framePollPath(state.nonFullRefreshes);
+
     // The toggle makes the network fail like it would when unreachable.
     if (state.offline) {
-      await offlineAttempt(
-        'GET',
-        framePollPath(state.nonFullRefreshes),
-        pollFrame,
-      );
+      await offlineAttempt('GET', path, pollFrame);
       return;
     }
 
@@ -593,16 +672,12 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     let response: Response;
     let bytes: Uint8Array;
     try {
-      ({ response, bytes } = await call(
-        'GET',
-        framePollPath(state.nonFullRefreshes),
-        {
-          headers: {
-            authorization: `Bearer ${token}`,
-            ...(etag === null ? {} : { 'if-none-match': etag }),
-          },
+      ({ response, bytes } = await call('GET', path, {
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(etag === null ? {} : { 'if-none-match': etag }),
         },
-      ));
+      }));
     } catch (error) {
       await pollFailed(describeError(error), pollFrame);
       return;
@@ -612,28 +687,7 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     }
 
     if (response.status === 200) {
-      noteSuccess();
-      const frame = decodeFrame(response, bytes, state.frame);
-      const responseEtag = response.headers.get('etag');
-      if (responseEtag === null) {
-        storage.remove(ETAG_KEY);
-      } else {
-        storage.set(ETAG_KEY, responseEtag);
-      }
-      const next = nextPollSeconds(response);
-      publish({
-        phase: 'ready',
-        frame,
-        nextPollSeconds: next,
-        lastError: null,
-        refreshCounts: countRefresh(frame.refresh),
-        // A full clears the streak; anything else extends it. Once it reaches
-        // the limit the next poll forces a full (see {@link framePollPath}).
-        nonFullRefreshes:
-          frame.refresh === 'full' ? 0 : state.nonFullRefreshes + 1,
-      });
-      await reportStatusIfDue();
-      schedule(next * 1000, pollFrame);
+      await acceptFrame(response, bytes);
       return;
     }
 
@@ -650,21 +704,100 @@ export function createEmulator(options: EmulatorOptions): Emulator {
 
     // The device was removed in the dashboard: forget the token and pair again.
     if (response.status === 401) {
-      noteSuccess();
-      wipeCredential();
-      publish({
-        phase: 'pairing',
-        deviceId: null,
-        pairingCode: null,
-        pairingExpiresS: null,
-        frame: null,
-        nextPollSeconds: null,
-      });
-      await requestPairing();
+      await returnToPairing();
       return;
     }
 
     await pollFailed(`frame poll failed with ${response.status}`, pollFrame);
+  }
+
+  /**
+   * Posts a `next` or `mode` press and draws the frame the server answers with
+   * (protocol/SPEC.md → Buttons). The response is the same full frame as a
+   * `200` poll, so it is handled the same way.
+   */
+  async function sendButton(key: 'next' | 'mode'): Promise<void> {
+    const token = storage.get(TOKEN_KEY);
+    if (token === null) {
+      return;
+    }
+
+    let response: Response;
+    let bytes: Uint8Array;
+    try {
+      ({ response, bytes } = await call('POST', BUTTON_PATH, {
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ key }),
+      }));
+    } catch (error) {
+      await pollFailed(describeError(error), pollFrame);
+      return;
+    }
+    if (!running) {
+      return;
+    }
+
+    if (response.status === 200) {
+      await acceptFrame(response, bytes);
+      return;
+    }
+    if (response.status === 401) {
+      await returnToPairing();
+      return;
+    }
+
+    await pollFailed(`button press failed with ${response.status}`, pollFrame);
+  }
+
+  /**
+   * Presses a panel key (protocol/SPEC.md → Buttons). Key1/Key2 (`next`/`mode`)
+   * post to the server, but do nothing while the network is down or after three
+   * consecutive failures — the same refusal the firmware makes when offline.
+   * Key3's short press (`full`) is local and always works.
+   */
+  async function pressKey(key: EmulatorKey): Promise<void> {
+    if (!running) {
+      return;
+    }
+    if (key === 'full') {
+      // Nothing to refresh before the tab has a frame.
+      if (storage.get(TOKEN_KEY) === null) {
+        return;
+      }
+      await pollFrame(true);
+      return;
+    }
+    if (state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES) {
+      return;
+    }
+    await sendButton(key);
+  }
+
+  /**
+   * Key3 held for {@link FACTORY_RESET_HOLD_MS}: factory-resets the tab. It
+   * wipes its Wi-Fi, server and token and goes back to pairing, keeping its
+   * hardware id (the physical unit is unchanged). Key3 works offline too.
+   */
+  async function factoryReset(): Promise<void> {
+    wipeCredential();
+    publish({
+      phase: 'pairing',
+      deviceId: null,
+      pairingCode: null,
+      pairingExpiresS: null,
+      frame: null,
+      nextPollSeconds: null,
+      failedAttempts: 0,
+      offlineBadge: false,
+    });
+    if (!running) {
+      return;
+    }
+    clearTimer();
+    await run(() => requestPairing());
   }
 
   function wipeCredential(): void {
@@ -725,6 +858,8 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     setOffline,
     setBatteryMv,
     setSpeed,
+    pressKey,
+    factoryReset,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);

@@ -25,7 +25,8 @@ which writes the fixtures through the same seam the drift test reads them from.
 | `pair-pending.json` | the `202 {pairingCode, expiresS}` response |
 | `pair-paired.json` | the `200 {deviceId, token}` response |
 | `status.json` | a device's `POST /api/v1/status` request body |
-| `button-request.json`, `button-response.json` | **stubs**: wait on #17 (buttons) |
+| `button-request.json` | a device's `POST /api/v1/button` request (`{key}`) |
+| `button-response.gray2` + `button-response.json` | the `full` `gray2` frame `POST /api/v1/button` answers with, and its headers |
 
 A frame `.json` is `{status, headers, body}`, where `body` names the sibling
 binary file and `headers` are the `X-Paperboy-*` headers as the device sees

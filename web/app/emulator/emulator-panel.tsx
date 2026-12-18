@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   createEmulator,
+  FACTORY_RESET_HOLD_MS,
   tabStorage,
   type Emulator,
   type EmulatorFrame,
@@ -69,6 +70,8 @@ export function EmulatorPanel() {
   return (
     <>
       <Panel state={state} />
+
+      <Keys emulator={emulator} />
 
       <Card>
         <CardHeader>
@@ -121,6 +124,111 @@ export function EmulatorPanel() {
 
       <RequestLog state={state} />
     </>
+  );
+}
+
+/**
+ * The panel's three keys (web/SPEC.md → Device emulator → buttons;
+ * protocol/SPEC.md → Buttons). Key1 (`next`) and Key2 (`mode`) post to the
+ * server and draw the frame it returns; Key3's short press asks for a full gray
+ * frame, and holding it for ten seconds factory-resets the tab. The keyboard's
+ * 1, 2 and 3 do exactly the same.
+ */
+function Keys({ emulator }: { readonly emulator: Emulator }) {
+  const holdTimer = useRef<number | null>(null);
+
+  const clearHold = () => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  };
+
+  const startKey3 = () => {
+    clearHold();
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      void emulator.factoryReset();
+    }, FACTORY_RESET_HOLD_MS);
+  };
+
+  const endKey3 = () => {
+    const wasShort = holdTimer.current !== null;
+    clearHold();
+    if (wasShort) {
+      void emulator.pressKey('full');
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) {
+        return;
+      }
+      if (event.key === '1') {
+        void emulator.pressKey('next');
+      } else if (event.key === '2') {
+        void emulator.pressKey('mode');
+      } else if (event.key === '3') {
+        startKey3();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === '3') {
+        endKey3();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      clearHold();
+    };
+    // startKey3/endKey3 only touch refs and `emulator`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emulator]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Panel keys</CardTitle>
+        <CardDescription>
+          Key1 jumps to the next layout, Key2 toggles cycling and pinned, Key3
+          forces a full refresh. Hold Key3 for ten seconds to factory-reset the
+          tab, or use the keyboard&apos;s 1, 2 and 3.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void emulator.pressKey('next')}
+        >
+          Key1 · next
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => void emulator.pressKey('mode')}
+        >
+          Key2 · mode
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onPointerDown={startKey3}
+          onPointerUp={endKey3}
+          onPointerLeave={endKey3}
+          onPointerCancel={endKey3}
+        >
+          Key3 · full (hold to reset)
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -23,7 +23,7 @@ import { desc, eq } from 'drizzle-orm';
 import type { Status } from 'protocol';
 
 import type { Db } from '../db/client';
-import { devices, frames } from '../db/schema';
+import { devices, frames, type DeviceMode } from '../db/schema';
 import { claimPairingCode } from '../device/pairing';
 import {
   renameDevice as renameDeviceRow,
@@ -67,6 +67,12 @@ export interface DeviceSummary {
   readonly lastSeenAt: Date | null;
   /** Seconds the server last told this device to wait between polls. */
   readonly nextPollSeconds: number;
+  /** Cycling or pinned (web/SPEC.md → Cycling / pinned; #16). */
+  readonly mode: DeviceMode;
+  /** The layout the device is anchored on; null means its rotation's first. */
+  readonly activeLayoutId: string | null;
+  /** Whether its frames carry the cycling/pinned badge (#17). */
+  readonly badge: boolean;
   /** The last status report, or null until the device sends one. */
   readonly status: Status | null;
   /** When the last status report arrived; null until the first one. */
@@ -140,6 +146,9 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
       createdAt: devices.createdAt,
       lastSeenAt: devices.lastSeenAt,
       nextPollSeconds: devices.nextPollSeconds,
+      mode: devices.mode,
+      activeLayoutId: devices.activeLayoutId,
+      badge: devices.badge,
       status: devices.lastStatus,
       lastStatusAt: devices.lastStatusAt,
       thumbnail: frames.png,

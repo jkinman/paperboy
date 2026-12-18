@@ -8,6 +8,8 @@
 
 import type { ReactNode } from 'react';
 
+import type { BadgeMode } from './badge';
+
 /** The laid-out size of a widget, in panel pixels. */
 export interface WidgetSize {
   readonly width: number;
@@ -66,6 +68,11 @@ export interface RenderOptions {
   readonly width?: number;
   readonly height?: number;
   readonly background?: string;
+  /**
+   * The cycling/pinned badge to draw over the layout (#17), or null/undefined
+   * for none. The frame service passes the device's mode when its badge is on.
+   */
+  readonly badge?: BadgeMode | null;
 }
 
 /** What the frame renderer produces: a reviewable PNG and the packed panel bodies. */

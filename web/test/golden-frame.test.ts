@@ -44,6 +44,23 @@ describe('the hello frame', () => {
   });
 });
 
+describe('the cycling/pinned badge', () => {
+  it('draws a distinct badge for each mode, in committed goldens', async () => {
+    const cycling = await render(helloLayout, {}, { badge: 'cycling' });
+    const pinned = await render(helloLayout, {}, { badge: 'pinned' });
+
+    // The badge is drawn by the compositor, so both frames differ from the plain
+    // hello layout and from each other (#17).
+    await expectGoldenFrame('badge-cycling', cycling);
+    await expectGoldenFrame('badge-pinned', pinned);
+
+    const plain = await render(helloLayout);
+    expect(cycling.gray2).not.toEqual(plain.gray2);
+    expect(pinned.gray2).not.toEqual(plain.gray2);
+    expect(cycling.gray2).not.toEqual(pinned.gray2);
+  });
+});
+
 describe('quantisation', () => {
   it('dithers a chart or image region differently from thresholded UI', async () => {
     const dithered = await render(gradientLayout);

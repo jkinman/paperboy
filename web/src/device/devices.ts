@@ -80,6 +80,19 @@ export async function recordDeviceStatus(
 }
 
 /**
+ * Turns the cycling/pinned badge on or off for one device (#17). The next frame
+ * it polls reflects the change: the badge is part of the frame's inputs, so its
+ * `ETag` changes and the device gets a fresh full frame.
+ */
+export async function setDeviceBadge(
+  db: Db,
+  id: string,
+  badge: boolean,
+): Promise<void> {
+  await db.update(devices).set({ badge }).where(eq(devices.id, id));
+}
+
+/**
  * Renames a device (web/SPEC.md → Device management → Rename). The name is the
  * only owner-visible label, so this is all "rename" means. Returns whether a
  * device with that id exists.
