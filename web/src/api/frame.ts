@@ -8,7 +8,8 @@
  * polling costs the server no rendering.
  *
  * A served frame carries the `X-Paperboy-*` headers the device follows and its
- * `ETag`. Ticket #11 layers the refresh planner on top of this same handler.
+ * `ETag`. The refresh planner (#11) picks the kind, format and window by
+ * diffing against the device's last frame; `?full=1` always asks for `full`.
  *
  * The body is sent raw, without protocol v1's optional `Content-Encoding:
  * gzip`. Next.js 16.4.5+ drops `Content-Encoding` from every Route Handler
@@ -50,10 +51,20 @@ export async function handleFrame(
   const now = deps.clock.now();
   await recordDeviceSeen(deps.db, device.id, now);
 
-  const inputs = await deps.frameInputs(device, now);
-  const frame = await frameFor(deps.db, device.id, inputs, now);
+  // `GET /frame?full=1`: the device is enforcing its own panel-health rule and
+  // wants a full gray frame regardless of what changed (protocol/SPEC.md).
+  const forceFull = new URL(request.url).searchParams.get('full') === '1';
 
-  if (ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)) {
+  const inputs = await deps.frameInputs(device, now);
+  const { frame, unchanged } = await frameFor(deps.db, device.id, inputs, now, {
+    forceFull,
+  });
+
+  if (
+    unchanged ||
+    (!forceFull &&
+      ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag))
+  ) {
     // Nothing changed: no body, no rendering, and the device keeps its frame.
     return notModified(frame.etag);
   }
@@ -77,6 +88,10 @@ export function encodeFrame(
     [HEADERS.next]: String(nextSeconds),
     etag: frame.etag,
   };
+  if (frame.window !== undefined) {
+    const { x, y, w, h } = frame.window;
+    headers[HEADERS.window] = `${x},${y},${w},${h}`;
+  }
   return new Response(toBody(frame.body), { status: 200, headers });
 }
 
