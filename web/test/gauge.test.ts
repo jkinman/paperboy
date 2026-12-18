@@ -135,7 +135,7 @@ describe('the OpenRouter source through the server', () => {
       },
     });
 
-    await expect(fetcher({ settings: DEFAULT_SETTINGS })).rejects.toThrow(
+    await expect(fetcher({ settings: DEFAULT_SETTINGS, now: AT })).rejects.toThrow(
       /OPENROUTER_API_KEY/,
     );
   });

@@ -77,8 +77,8 @@ export async function refreshDueSources(
         continue;
       }
       await recordSourceSuccess(db, id, value, now);
-      // A gauge source's value is also a reading the model stores, so the cron
-      // feeds the gauge as well as the Sources page (#24, #25).
+      // A fetched gauge source's value is also a reading the model stores, so
+      // the cron feeds the gauge as well as the Sources page (#24).
       const readings = definition.readings?.(value, now) ?? [];
       if (readings.length > 0) {
         await recordReadings(db, readings, now);
