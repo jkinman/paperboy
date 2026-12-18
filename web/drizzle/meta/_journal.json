@@ -36,6 +36,13 @@
       "when": 1797632615399,
       "tag": "0004_purple_luminals",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797632712927,
+      "tag": "0005_nappy_loki",
+      "breakpoints": true
     }
   ]
 }
