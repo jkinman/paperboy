@@ -260,6 +260,13 @@ export interface Emulator {
    */
   factoryReset(): Promise<void>;
   getState(): EmulatorState;
+  /**
+   * The deterministic state before {@link start}: what a server render shows.
+   * `useSyncExternalStore` takes it as its `getServerSnapshot`, so the server
+   * render and the first client render agree; it reads no storage and carries
+   * no browser-only hardware id.
+   */
+  getServerSnapshot(): EmulatorState;
   /** Calls `listener` on every state change; returns an unsubscribe. */
   subscribe(listener: (state: EmulatorState) => void): () => void;
 }
@@ -320,12 +327,26 @@ export function createEmulator(options: EmulatorOptions): Emulator {
   const { storage } = options;
   const timers = options.timers ?? realTimers;
   const fw = options.fw ?? EMULATOR_FW;
-  const hwId = readHwId();
+  /**
+   * This tab's hardware id, resolved when the tab starts (see {@link start}).
+   * It is left unset here — not read from storage, and not generated — so the
+   * state a render builds, and the server snapshot that goes with it, hold no
+   * browser-only value.
+   */
+  let hwId = options.hwId ?? '';
 
-  let state: EmulatorState = {
+  /**
+   * The state before the tab starts: what a server render shows, and what the
+   * first client render during hydration must match. It reads no storage and
+   * generates no id — the device's hardware id and its stored device id come
+   * from the browser, which the server does not have, so they would disagree
+   * between the two renders. {@link start} fills in the real values after
+   * mount, once the effect runs.
+   */
+  const serverState: EmulatorState = {
     phase: 'pairing',
     hwId,
-    deviceId: storage.get(DEVICE_ID_KEY),
+    deviceId: null,
     pairingCode: null,
     pairingExpiresS: null,
     frame: null,
@@ -341,6 +362,7 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     batteryMv: options.batteryMv ?? DEFAULT_BATTERY_MV,
     speed: normaliseSpeed(options.speed ?? 1),
   };
+  let state: EmulatorState = serverState;
   const listeners = new Set<(next: EmulatorState) => void>();
   let running = false;
   let timer: unknown = null;
@@ -356,10 +378,12 @@ export function createEmulator(options: EmulatorOptions): Emulator {
   function readHwId(): string {
     const stored = storage.get(HW_ID_KEY);
     if (stored !== null) {
+      hwId = stored;
       return stored;
     }
     const created = options.hwId ?? `emu-${randomId()}`;
     storage.set(HW_ID_KEY, created);
+    hwId = created;
     return created;
   }
 
@@ -811,6 +835,11 @@ export function createEmulator(options: EmulatorOptions): Emulator {
       return;
     }
     running = true;
+    // The tab touches its storage for the first time here, after mount: its
+    // hardware id (found or minted) and its stored device id are published in
+    // one update, so the first client render — which matched the server's —
+    // gives way to the real values at once.
+    publish({ hwId: readHwId(), deviceId: storage.get(DEVICE_ID_KEY) });
     await run(() =>
       storage.get(TOKEN_KEY) === null ? requestPairing() : pollFrame(),
     );
@@ -861,6 +890,7 @@ export function createEmulator(options: EmulatorOptions): Emulator {
     pressKey,
     factoryReset,
     getState: () => state,
+    getServerSnapshot: () => serverState,
     subscribe(listener) {
       listeners.add(listener);
       return () => {

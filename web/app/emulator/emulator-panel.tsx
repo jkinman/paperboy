@@ -59,7 +59,10 @@ export function EmulatorPanel() {
   const state = useSyncExternalStore(
     emulator.subscribe,
     emulator.getState,
-    emulator.getState,
+    // The store's server snapshot is the storage-free state before the tab
+    // starts, so the server render and the first client render agree; the
+    // effect below then starts the device and publishes the real values.
+    emulator.getServerSnapshot,
   );
 
   useEffect(() => {
