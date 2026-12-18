@@ -8,6 +8,9 @@ import { signOutAction } from '@/auth/actions';
 const NAV = [
   { href: '/', label: 'Overview' },
   { href: '/devices', label: 'Devices' },
+  { href: '/rotations', label: 'Rotations' },
+  { href: '/sources', label: 'Sources' },
+  { href: '/settings', label: 'Settings' },
   { href: '/emulator', label: 'Emulator' },
 ] as const;
 

@@ -19,29 +19,15 @@
 
 import type { PairRequest, Status } from 'protocol';
 
+import { GET as cronGET } from '../app/api/cron/sources/route';
 import { GET as frameGET } from '../app/api/v1/frame/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
+import { GET as firmwareGET } from '../app/api/v1/firmware/route';
 import { POST as statusPOST } from '../app/api/v1/status/route';
+import type { CronRunResponse } from '../src/api/cron';
 import type { ApiDeps } from '../src/api/deps';
 import { injectApiDeps } from '../src/api/runtime';
-import { createInMemoryDb, closeDb } from '../src/db/client';
-import { migrateDb } from '../src/db/migrate';
-import { seedDevice, seedDevDevice } from '../src/db/seed';
-import type { DeviceRow } from '../src/db/schema';
-import {
-  findDeviceByToken,
-  recordDevicePoll,
-  removeDevice,
-  type DeviceRecord,
-} from '../src/device/devices';
-import {
-  claimPairingCode,
-  type ClaimOutcome,
-} from '../src/device/pairing';
-import {
-  lastFrame as lastFrameOf,
-  type Frame,
-} from '../src/frame/frame-service';
+import { applySettingsForm, type SettingsFormState } from '../src/dashboard/settings';
 import {
   forceFullRefresh,
   listDevices,
@@ -50,6 +36,55 @@ import {
   type DeviceSummary,
   type PairByCodeResult,
 } from '../src/dashboard/devices';
+import { createInMemoryDb, closeDb } from '../src/db/client';
+import { migrateDb } from '../src/db/migrate';
+import { seedDevice, seedDevDevice } from '../src/db/seed';
+import type { DeviceMode, DeviceRow } from '../src/db/schema';
+import {
+  findDeviceByToken,
+  recordDevicePoll,
+  removeDevice,
+  type DeviceRecord,
+} from '../src/device/devices';
+import {
+  setDeviceLayout,
+  setDeviceMode,
+  setDeviceRotation,
+} from '../src/device/rotation';
+import {
+  claimPairingCode,
+  type ClaimOutcome,
+} from '../src/device/pairing';
+import type { FirmwareRelease } from '../src/firmware/firmware';
+import {
+  createLayout,
+  type LayoutRecord,
+  type StoredWidgetInstance,
+} from '../src/layouts';
+import {
+  createRotation,
+  listLayoutOptions,
+  listRotations,
+  renameRotation,
+  reorderRotation,
+  setLayoutDwell,
+  type LayoutOption,
+  type RotationView,
+} from '../src/dashboard/rotations';
+import {
+  lastFrame as lastFrameOf,
+  type Frame,
+} from '../src/frame/frame-service';
+import {
+  storedFrameInputsProvider,
+} from '../src/frame/inputs';
+import { readSettings, writeSettings, type Settings } from '../src/settings/settings';
+import {
+  createSourceRegistry,
+  type SourceDefinition,
+  type SourceRegistry,
+} from '../src/sources/registry';
+import { listSourceStatuses, type SourceStatus } from '../src/sources/status';
 import { createFakeClock, type FakeClock } from './fake-clock';
 import {
   createFakeFrameInputs,
@@ -65,6 +100,8 @@ const ROUTES: Readonly<
   Record<string, (request: Request) => Promise<Response>>
 > = {
   'GET /api/v1/frame': frameGET,
+  'GET /api/cron/sources': cronGET,
+  'GET /api/v1/firmware': firmwareGET,
   'POST /api/v1/devices/pair': pairPOST,
   'POST /api/v1/status': statusPOST,
 };
@@ -78,6 +115,17 @@ export interface ApiHarnessOptions {
   readonly fetchers?: FakeFetchers;
   /** Reuse a fake-input set instead of creating a fresh one. */
   readonly frameInputs?: FakeFrameInputs;
+  /** The sources the server is configured with (default: none). */
+  readonly sources?: readonly SourceDefinition[];
+  /** The environment the Sources page reads credentials from (default: empty). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /**
+   * The cron secret the route checks. Defaults to a test-only value; the empty
+   * string means "not configured", which the route treats as trusted nobody.
+   */
+  readonly cronSecret?: string;
+  /** The firmware release the server offers; none by default. */
+  readonly firmwareRelease?: FirmwareRelease | null;
 }
 
 export interface SeedDeviceOptions {
@@ -85,6 +133,33 @@ export interface SeedDeviceOptions {
   readonly id?: string;
   readonly name?: string;
   readonly hwId?: string | null;
+}
+
+/** A stored layout to seed, e.g. to put in a rotation (ticket #16). */
+export interface SeedLayoutOptions {
+  readonly id?: string;
+  readonly name: string;
+  readonly widgets: readonly StoredWidgetInstance[];
+}
+
+/** The Rotations screen's actions, as the page's forms invoke them (#16). */
+export interface RotationActions {
+  create(
+    name: string,
+    layoutIds: readonly string[],
+  ): Promise<RotationView>;
+  list(): Promise<RotationView[]>;
+  listLayouts(): Promise<LayoutOption[]>;
+  reorder(
+    rotationId: string,
+    orderedLayoutIds: readonly string[],
+  ): Promise<void>;
+  setDwell(
+    rotationId: string,
+    layoutId: string,
+    dwellSeconds: number | null,
+  ): Promise<void>;
+  rename(rotationId: string, name: string): Promise<void>;
 }
 
 /** What a test observes when it acts as a device. */
@@ -97,6 +172,8 @@ export interface DeviceClient {
   }): Promise<DeviceFrame>;
   /** Posts a status report the way the firmware does; resolves to its status. */
   reportStatus(status: Status): Promise<number>;
+  /** Checks for a firmware update the way the firmware does (`GET /firmware`). */
+  checkFirmware(current: string): Promise<Response>;
 }
 
 /** A decoded `POST /devices/pair` response: pending or paired. */
@@ -126,12 +203,40 @@ export interface DashboardActions {
   forceFull(deviceId: string): Promise<boolean>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
+  /** The Rotations screen's actions (#16). */
+  readonly rotations: RotationActions;
+  /** Switches a device between cycling and pinned (#16, #17). */
+  setMode(deviceId: string, mode: DeviceMode): Promise<void>;
+  /** Puts a device on a layout, e.g. the dashboard's layout switch (#16, #17). */
+  setLayout(deviceId: string, layoutId: string): Promise<void>;
+  /** Points a device at a rotation, or the default one with null (#16). */
+  setRotation(deviceId: string, rotationId: string | null): Promise<void>;
+}
+
+/** The Settings page's server-side read, write and form save. */
+export interface SettingsClient {
+  /** Reads the persisted settings (or the defaults before anything is saved). */
+  read(): Promise<Settings>;
+  /** Merges `patch` into the stored settings. */
+  write(patch: Partial<Settings>): Promise<Settings>;
+  /** Saves the Settings form exactly as the page's action does. */
+  saveForm(form: FormData): Promise<SettingsFormState>;
+}
+
+/** A cron run's outcome: the status, and the body when it was accepted. */
+export interface CronRun {
+  readonly status: number;
+  readonly body: CronRunResponse | null;
 }
 
 export interface ApiHarness {
   readonly deps: ApiDeps;
   readonly clock: FakeClock;
   readonly fetchers: FakeFetchers;
+  /** The sources the server is configured with. */
+  readonly sources: SourceRegistry;
+  /** The environment the Sources page reads credentials from. */
+  readonly env: Readonly<Record<string, string | undefined>>;
   /** The frame inputs the next poll renders from; change one and poll again. */
   readonly frameInputs: FakeFrameInputs;
   /** The token of the device seeded at startup. */
@@ -142,10 +247,18 @@ export interface ApiHarness {
   device(options?: { readonly token?: string }): DeviceClient;
   /** Posts a pairing request as a device would, decoding the response. */
   pair(request: PairRequest): Promise<PairAttempt>;
+  /** Calls the source cron as Vercel does, with the configured secret by default. */
+  runCron(options?: { readonly authorization?: string }): Promise<CronRun>;
+  /** The Sources page's data: each source's status. */
+  sourceStatuses(): Promise<SourceStatus[]>;
+  /** The Settings page's read/write, as the page and its form use them. */
+  readonly settings: SettingsClient;
   /** The owner's dashboard actions, not yet behind a route of their own. */
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
+  /** Inserts a stored layout, e.g. to put in a rotation (ticket #16). */
+  seedLayout(options: SeedLayoutOptions): Promise<LayoutRecord>;
   /**
    * Stands in for the server sending a device a particular `X-Paperboy-Next`
    * (e.g. a quiet-hours-length sleep, #16), recording it as the interval last
@@ -169,18 +282,32 @@ export async function createApiHarness(
 ): Promise<ApiHarness> {
   const clock = createFakeClock(options.now ?? '2026-01-01T00:00:00.000Z');
   const fetchers = options.fetchers ?? createFakeFetchers();
-  const frameInputs = options.frameInputs ?? createFakeFrameInputs();
   const devToken = options.devToken ?? 'test-dev-token';
+  const sources = createSourceRegistry(options.sources ?? []);
+  const env = options.env ?? {};
+  const cronSecret = options.cronSecret ?? 'test-cron-secret';
 
   const db = createInMemoryDb();
   await migrateDb(db);
   await seedDevDevice(db, devToken, clock.now());
 
+  // The device's real inputs (its active layout, the stored sources and
+  // settings) with any test override layered on top; a test with no override
+  // sees exactly what production resolves.
+  const frameInputs =
+    options.frameInputs ?? createFakeFrameInputs(storedFrameInputsProvider(db));
+
   const deps: ApiDeps = {
     db,
     clock,
+    sources,
     fetchers: fetchers.fetchers,
-    frameInputs: frameInputs.provider,
+    // The real inputs: the active layout and the stored sources and settings,
+    // with the fake's overrides (a layout, a badge) on top, exactly as the
+    // runtime composes them.
+    frameInputs: (device, now) => frameInputs.provider(device, now),
+    cronSecret,
+    firmwareRelease: options.firmwareRelease ?? null,
   };
 
   async function request(
@@ -226,6 +353,12 @@ export async function createApiHarness(
         });
         return response.status;
       },
+      async checkFirmware(current): Promise<Response> {
+        return request(
+          `/api/v1/firmware?v=${encodeURIComponent(current)}`,
+          { headers: { authorization: `Bearer ${token}` } },
+        );
+      },
     };
   }
 
@@ -233,6 +366,8 @@ export async function createApiHarness(
     deps,
     clock,
     fetchers,
+    sources,
+    env,
     frameInputs,
     devToken,
     request,
@@ -245,6 +380,32 @@ export async function createApiHarness(
       });
       const payload = (await response.json()) as Record<string, unknown>;
       return { ...payload, status: response.status } as PairAttempt;
+    },
+    async runCron(cronOptions = {}) {
+      const authorization =
+        cronOptions.authorization ?? `Bearer ${cronSecret}`;
+      const response = await request('/api/cron/sources', {
+        headers: { authorization },
+      });
+      const body =
+        response.status === 200
+          ? ((await response.json()) as CronRunResponse)
+          : null;
+      return { status: response.status, body };
+    },
+    sourceStatuses() {
+      return listSourceStatuses(db, sources, env);
+    },
+    settings: {
+      read() {
+        return readSettings(db);
+      },
+      write(patch) {
+        return writeSettings(db, patch, clock.now());
+      },
+      saveForm(form) {
+        return applySettingsForm(db, form, clock.now());
+      },
     },
     dashboard: {
       claim(code) {
@@ -265,6 +426,35 @@ export async function createApiHarness(
       remove(deviceId) {
         return removeDevice(db, deviceId);
       },
+      rotations: {
+        create(name, layoutIds) {
+          return createRotation(db, name, layoutIds, clock.now());
+        },
+        list() {
+          return listRotations(db);
+        },
+        listLayouts() {
+          return listLayoutOptions(db);
+        },
+        reorder(rotationId, orderedLayoutIds) {
+          return reorderRotation(db, rotationId, orderedLayoutIds, clock.now());
+        },
+        setDwell(rotationId, layoutId, dwellSeconds) {
+          return setLayoutDwell(db, rotationId, layoutId, dwellSeconds, clock.now());
+        },
+        rename(rotationId, name) {
+          return renameRotation(db, rotationId, name, clock.now());
+        },
+      },
+      setMode(deviceId, mode) {
+        return setDeviceMode(db, deviceId, mode, clock.now());
+      },
+      setLayout(deviceId, layoutId) {
+        return setDeviceLayout(db, deviceId, layoutId, clock.now());
+      },
+      setRotation(deviceId, rotationId) {
+        return setDeviceRotation(db, deviceId, rotationId, clock.now());
+      },
     },
     async seedDevice(seedOptions) {
       return seedDevice(db, {
@@ -274,6 +464,9 @@ export async function createApiHarness(
         hwId: seedOptions.hwId,
         now: clock.now(),
       });
+    },
+    async seedLayout(layout) {
+      return createLayout(db, layout, clock.now());
     },
     async setNextPollInterval(token, seconds) {
       const device = await findDeviceByToken(db, token);

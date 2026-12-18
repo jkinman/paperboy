@@ -90,6 +90,32 @@ The Devices page (`/devices`) lists paired devices and pairs a new one: the
 owner types the code the device shows, which claims it; the device then appears
 once it collects its token on its next poll.
 
+## Sources, the cron and settings
+
+A **source** is a data feed the server collects on a schedule. Each is one
+record in [`src/sources/definitions.ts`](src/sources/definitions.ts) — an id, a
+refresh interval in milliseconds, the credentials it needs and an optional
+schema — while its fetcher is injected (see `SourceFetchers` in
+[`src/api/deps.ts`](src/api/deps.ts)). A source with no interval is **push-fed**
+and waits for a reporter push instead. Sources are added by the tickets that
+build them (weather #20, calendar #21, provider gauges #23).
+
+Vercel calls `GET /api/cron/sources` every minute (see `vercel.json`). The route
+checks `Authorization: Bearer $CRON_SECRET` before doing any work and **fails
+closed**: with no `CRON_SECRET` set it refuses everyone. The tick refreshes each
+source whose interval has elapsed, records its last good value (or its failure)
+and leaves the rest alone. A new value is a new frame input, so the device's next
+poll renders a new frame — no separate staleness flag.
+
+| Screen | What it shows |
+|---|---|
+| `/sources` | Each source's last fetch, last error, sample data and missing credentials |
+| `/settings` | Timezone, units, weather location and weekly budgets |
+
+Settings are stored in one row and read by both sources (through their fetch
+context) and widgets (through the frame's inputs), so a settings save reaches
+the device on its next poll.
+
 ## Database
 
 The schema is Drizzle over libSQL/SQLite (local file in dev, Turso in

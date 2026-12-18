@@ -8,9 +8,10 @@
  * polling costs the server no rendering.
  *
  * A served frame carries the `X-Paperboy-*` headers the device follows and its
- * `ETag`. A force-full request from the dashboard (#14) makes the next poll a
- * full `gray2` frame even when nothing changed, and is consumed by it. Ticket
- * #11 layers the refresh planner on top of this same handler.
+ * `ETag`. The refresh planner (#11) picks the kind, format and window by
+ * diffing against the device's last frame; `?full=1` always asks for `full`, and
+ * a pending force-full request from the dashboard (#14) does the same until the
+ * poll that consumes it.
  *
  * The body is sent raw, without protocol v1's optional `Content-Encoding:
  * gzip`. Next.js 16.4.5+ drops `Content-Encoding` from every Route Handler
@@ -33,6 +34,7 @@ import {
   recordDevicePoll,
 } from '../device/devices';
 import { bearerToken } from '../device/tokens';
+import { firmwareUpdateFor, type FirmwareRelease } from '../firmware/firmware';
 import type { ApiDeps } from './deps';
 
 /** Seconds until the device's next poll, in normal operation (protocol v1). */
@@ -56,28 +58,37 @@ export async function handleFrame(
   const now = deps.clock.now();
   await recordDevicePoll(deps.db, device.id, now, NEXT_POLL_SECONDS);
 
-  // A pending force-full request (#14) makes this poll a full `gray2` frame
-  // even if nothing changed, and is consumed by it.
-  const forced = device.forceFull;
-  let inputs = await deps.frameInputs(device, now);
-  if (forced) {
-    inputs = { ...inputs, format: 'gray2' };
-  }
-  const frame = await frameFor(deps.db, device.id, inputs, now);
+  // The version this device reported (protocol/SPEC.md → Status body), offered
+  // an update when the registered release is newer. Sent on the poll and on its
+  // `304`, so a device whose frame is idle still learns it has an update.
+  const update = firmwareUpdateFor(device.lastStatus?.fw, deps.firmwareRelease);
+
+  // A full gray frame is forced either by the device — `GET /frame?full=1`, when
+  // it is enforcing its own panel-health rule (protocol/SPEC.md) — or by the
+  // owner's pending dashboard request (#14). The planner turns either into a
+  // `full` plan, so neither is a parallel code path.
+  const deviceRequestedFull =
+    new URL(request.url).searchParams.get('full') === '1';
+  const forceFull = device.forceFull || deviceRequestedFull;
+
+  const inputs = await deps.frameInputs(device, now);
+  const frame = await frameFor(deps.db, device.id, inputs, now, { forceFull });
 
   if (
-    !forced &&
+    !forceFull &&
     ifNoneMatchSatisfied(request.headers.get('if-none-match'), frame.etag)
   ) {
     // Nothing changed: no body, no rendering, and the device keeps its frame.
-    return notModified(frame.etag);
+    return notModified(frame.etag, update);
   }
 
   await recordFrameSent(deps.db, device.id, now);
-  if (forced) {
+  // The owner's force-full request is one-shot: the poll that answered it with a
+  // full frame consumed it, so the next poll plans normally.
+  if (device.forceFull) {
     await clearForceFull(deps.db, device.id);
   }
-  return encodeFrame(frame);
+  return encodeFrame(frame, NEXT_POLL_SECONDS, update);
 }
 
 /**
@@ -87,6 +98,7 @@ export async function handleFrame(
 export function encodeFrame(
   frame: Frame,
   nextSeconds: number = NEXT_POLL_SECONDS,
+  update: FirmwareRelease | null = null,
 ): Response {
   const headers: Record<string, string> = {
     'content-type': 'application/octet-stream',
@@ -94,19 +106,35 @@ export function encodeFrame(
     [HEADERS.refresh]: frame.refresh,
     [HEADERS.next]: String(nextSeconds),
     etag: frame.etag,
+    ...firmwareHeader(update),
   };
+  if (frame.window !== undefined) {
+    const { x, y, w, h } = frame.window;
+    headers[HEADERS.window] = `${x},${y},${w},${h}`;
+  }
   return new Response(toBody(frame.body), { status: 200, headers });
 }
 
 /** The `304` a poll gets when its `If-None-Match` matches the cached frame. */
-function notModified(etag: string): Response {
+function notModified(
+  etag: string,
+  update: FirmwareRelease | null = null,
+): Response {
   return new Response(null, {
     status: 304,
     headers: {
       etag,
       [HEADERS.next]: String(NEXT_POLL_SECONDS),
+      ...firmwareHeader(update),
     },
   });
+}
+
+/** `X-Paperboy-Fw` for a newer release, or no header when there is none. */
+function firmwareHeader(
+  update: FirmwareRelease | null,
+): Record<string, string> {
+  return update === null ? {} : { [HEADERS.fw]: update.version };
 }
 
 /** Copies bytes into a fresh `ArrayBuffer`, the body type `Response` accepts. */

@@ -22,9 +22,11 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   createEmulator,
   tabStorage,
+  type Emulator,
   type EmulatorFrame,
   type EmulatorState,
 } from '@/emulator/device';
@@ -34,6 +36,9 @@ const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 
 /** The pixel zooms offered for the 800×480 panel. */
 const ZOOMS = [1, 2] as const;
+
+/** How much faster than real time the debug controls can run the tab. */
+const SPEEDS = [1, 60, 600] as const;
 
 export function EmulatorPanel() {
   const emulator = useMemo(
@@ -80,6 +85,15 @@ export function EmulatorPanel() {
                   : `${state.nextPollSeconds} s`
               }
             />
+            <Fact label="Wakes" value={String(state.wakes)} />
+            <Fact
+              label="Refreshes"
+              value={`${state.refreshCounts.full} full · ${state.refreshCounts.fast} fast · ${state.refreshCounts.partial} partial`}
+            />
+            <Fact
+              label="Failed attempts"
+              value={String(state.failedAttempts)}
+            />
           </dl>
           {state.lastError === null ? null : (
             <p className="mt-4 text-sm text-destructive">
@@ -89,8 +103,76 @@ export function EmulatorPanel() {
         </CardContent>
       </Card>
 
+      <Controls emulator={emulator} state={state} />
+
       <RequestLog state={state} />
     </>
+  );
+}
+
+/** The debugging controls: offline, speed and the fake battery voltage. */
+function Controls({
+  emulator,
+  state,
+}: {
+  readonly emulator: Emulator;
+  readonly state: EmulatorState;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Debug controls</CardTitle>
+        <CardDescription>
+          Exercise the offline backoff and status reports without waiting on the
+          real clock. A report goes out every 15 minutes anyway; speed it up to
+          see one in seconds.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={state.offline ? 'default' : 'outline'}
+            onClick={() => void emulator.setOffline(!state.offline)}
+          >
+            {state.offline ? 'Come back online' : 'Go offline'}
+          </Button>
+          {state.offlineBadge ? (
+            <span className="text-sm font-medium text-amber-700 dark:text-amber-400">
+              offline badge drawn
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs uppercase tracking-wide text-muted-foreground">
+            Speed
+          </span>
+          {SPEEDS.map((speed) => (
+            <Button
+              key={speed}
+              type="button"
+              size="sm"
+              variant={speed === state.speed ? 'default' : 'outline'}
+              onClick={() => emulator.setSpeed(speed)}
+            >
+              {speed}×
+            </Button>
+          ))}
+        </div>
+        <label className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wide text-muted-foreground">
+          Battery (mV)
+          <Input
+            type="number"
+            className="w-28"
+            value={state.batteryMv}
+            onChange={(event) =>
+              emulator.setBatteryMv(Number(event.target.value))
+            }
+          />
+        </label>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -141,9 +223,24 @@ function Panel({ state }: { readonly state: EmulatorState }) {
             }}
           />
           {state.phase === 'pairing' ? <PairingCode state={state} /> : null}
+          {state.offlineBadge ? <OfflineBadge /> : null}
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * The badge the device draws over the frame it kept when the server is
+ * unreachable (protocol/SPEC.md → Offline behaviour). It is drawn locally, as a
+ * partial refresh: no frame is fetched for it.
+ */
+function OfflineBadge() {
+  return (
+    <div className="absolute right-2 bottom-2 flex items-center gap-1.5 rounded border border-amber-500 bg-white/90 px-2 py-1 text-xs font-medium text-amber-700">
+      <span className="size-2 rounded-full bg-amber-500" aria-hidden />
+      offline
+    </div>
   );
 }
 
@@ -187,6 +284,7 @@ function RequestLog({ state }: { readonly state: EmulatorState }) {
                   <th className="py-1 pr-3 font-medium">Method</th>
                   <th className="py-1 pr-3 font-medium">Path</th>
                   <th className="py-1 pr-3 font-medium">Status</th>
+                  <th className="py-1 pr-3 font-medium">Retry</th>
                   <th className="py-1 text-right font-medium">Size</th>
                 </tr>
               </thead>
@@ -198,7 +296,14 @@ function RequestLog({ state }: { readonly state: EmulatorState }) {
                     <td
                       className={`py-1 pr-3 ${statusTone(entry.status)}`}
                     >
-                      {entry.status}
+                      {entry.status === 0
+                        ? (entry.note ?? 'failed')
+                        : entry.status}
+                    </td>
+                    <td className="py-1 pr-3 text-muted-foreground">
+                      {entry.retryInSeconds === undefined
+                        ? '—'
+                        : `${entry.retryInSeconds} s`}
                     </td>
                     <td className="py-1 text-right">
                       {formatBytes(entry.bytes)}

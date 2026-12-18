@@ -14,6 +14,7 @@ export const helloLayout: Layout = {
     {
       id: 'hello',
       widget: helloWidget,
+      type: 'hello',
       box: { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT },
     },
   ],
