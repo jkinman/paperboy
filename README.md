@@ -49,6 +49,22 @@ Two complete units (one bench, one desk). Full details, links and live-price che
 
 **Estimated total: ~$115 plus shipping** (optional external charger extra). No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery pigtail.
 
+### Where to order
+
+Check live prices and stock; links are examples, not endorsements.
+
+| Item | Order links |
+|---|---|
+| EE05 board | [Seeed Studio](https://www.seeedstudio.com/XIAO-ePaper-Display-Board-EE05-p-6755.html) · [Amazon listing](https://www.amazon.com/dp/B0GZP18LLC) (third-party seller, compare price) · [OpenELAB](https://openelab.com/products/seeed-studio-xiao-epaper-board-ee05) |
+| 7.5" UC8179 panel | [Seeed Studio](https://www.seeedstudio.com/7-5-Monochrome-ePaper-Display-with-800x480-Pixels-p-5788.html) · [Adafruit #6396](https://www.adafruit.com/product/6396) (bare display, same UC8179 chipset; check FPC adapter) |
+| USB-C data cable | [Anker USB-C to USB-C 2-pack, 1 m](https://www.amazon.com/dp/B088NMR44C) |
+| USB power adapter | [Anker 20W USB-C charger](https://www.amazon.com/dp/B09491172V) |
+| 18650 cells (spares) | [Samsung 35E protected button-top, 18650BatteryStore](https://www.18650batterystore.com/products/samsung-35e-protected) — measure your owned cells first |
+| 18650 holder | [SparkFun wired holder](https://www.sparkfun.com/products/12899) · [SparkFun PTH holder](https://www.sparkfun.com/battery-holder-18650-pth.html) · [BerryBase holder with JST-PH 2.0 lead](https://www.berrybase.de/en/battery-holder-for-1x-18650-with-connection-cable-and-jst-ph-2.0-connector) · [Amazon 2-pack with bare leads](https://www.amazon.com/dp/B092TGQ7PB) |
+| JST-PH 2.0 female pigtail | [Adafruit #261](https://www.adafruit.com/product/261) · [Amazon JST-PH 2.0 connector kit](https://www.amazon.com/dp/B0F9PD2LPW) |
+| Optional 2-bay charger | [XTAR VC2SL](https://www.amazon.com/dp/B09WRDVS34) |
+| PLA/PETG filament | [Creality Hyper PLA black, 1 kg](https://www.amazon.com/dp/B0C4PGN3NY) · [OVERTURE PLA black, 1 kg](https://www.amazon.com/dp/B07PGY2JP1) |
+
 ## Decisions so far
 - Battery powered: single 18650 charged over USB-C by the EE05, desk size (~7.5", 800×480) ([ADR 0008](docs/adr/0008-battery-power.md)). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
 - Everything is written from scratch. No TRMNL or OpenDisplay firmware or cloud.
