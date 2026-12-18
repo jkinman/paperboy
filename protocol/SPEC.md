@@ -14,7 +14,7 @@ Status: **v1 agreed** in the protocol kickoff, 2026-12-18 (see [KICKOFF.md](KICK
 3. **Pair:** `POST /devices/pair` returns a 6-character pairing code, which the device shows on the panel. The user types it into the dashboard. The device re-posts every 5 s until it receives `{deviceId, token}`, then stores it in NVS. The code expires after 15 minutes.
 4. **Run:** `GET /frame` every `X-Paperboy-Next` seconds (60 by default).
 5. **Buttons:** `POST /button`, whose response is the new frame.
-6. **Report:** `POST /status` every 15 minutes and after any error.
+6. **Report:** `POST /status` every 15 minutes and at the end of any wake that hit an error.
 7. **Update:** when `X-Paperboy-Fw` names a newer version, `GET /firmware`, verify it, install it, and roll back if it never checks in.
 
 All paths below are under `/api/v1`. Every call except pairing sends `Authorization: Bearer <token>`. A `401` means the device was removed in the dashboard, so the device wipes its token and goes back to pairing.
@@ -27,7 +27,7 @@ All paths below are under `/api/v1`. Every call except pairing sends `Authorizat
 | `GET /frame` | `If-None-Match: <etag>` | `200` frame, or `304` |
 | `POST /button` | `{key:"next"}` or `{key:"mode"}` | `200` frame, the same as `GET /frame` |
 | `POST /status` | see below | `204` |
-| `GET /firmware?v=<current>` | — | `200` binary with `X-Paperboy-Sha256`, or `204` if there's nothing newer |
+| `GET /firmware?v=<current>` | — | `302` to the binary, with `X-Paperboy-Sha256`, or `204` if there's nothing newer for the device's channel |
 
 ### Frame response headers
 
@@ -38,7 +38,7 @@ All paths below are under `/api/v1`. Every call except pairing sends `Authorizat
 | `X-Paperboy-Refresh` | `full`, `fast` or `partial` |
 | `X-Paperboy-Window` | `x,y,w,h` for `partial`. `x` and `w` are multiples of 8, and the body covers only the window |
 | `X-Paperboy-Next` | Seconds until the next poll: 60 normally, longer during quiet hours |
-| `X-Paperboy-Fw` | The latest firmware version, sent only when newer than the device's |
+| `X-Paperboy-Fw` | The latest firmware version on the device's channel (stable or beta), sent only when newer than the device's |
 
 ### Frame body
 - Raw, packed, row-major, top-left first, MSB first.
@@ -48,7 +48,17 @@ All paths below are under `/api/v1`. Every call except pairing sends `Authorizat
 - The device rejects a body whose decoded length doesn't match the format and window, keeps the current frame, and reports the error.
 
 ### Status body
-`{fw, uptimeS, rssi, heapFree, psramFree, refreshCounts:{full,fast,partial}, lastError?}`. The dashboard marks a device **offline** after 3 missed polls.
+`{fw, awakeMs, wakes, resetReason, rssi, heapFree, refreshCounts:{full,fast,partial}, batteryMv?, lastError?, log?}`
+
+- `awakeMs`: how long this wake took, from wake to sleep (the main battery-life figure).
+- `wakes`: wakes since the last power-on.
+- `resetReason`: from `esp_reset_reason` (catches crashes and brownouts).
+- `batteryMv`: battery voltage in millivolts. The server may lengthen `X-Paperboy-Next` when it is low.
+- `log`: the device's recent log lines (array of strings), cleared once reported.
+
+Sent every 15 minutes and at the end of any wake that hit an error. The dashboard marks a device **offline** after 3 missed polls.
+
+_Changed 2026-12-18 in the firmware kickoff: `uptimeS` → `awakeMs`; added `wakes`, `resetReason`, `batteryMv`, `log`; dropped `psramFree`. Every poll is a cold boot from deep sleep ([ADR 0009](../docs/adr/0009-firmware-wake-run-sleep-on-esp-idf.md))._
 
 ## Buttons
 
@@ -57,7 +67,10 @@ All paths below are under `/api/v1`. Every call except pairing sends `Authorizat
 | Key1 | `next`: the next layout in the rotation. When cycling, the timer resets and cycling continues | server, via `POST /button` |
 | Key2 | `mode`: toggle **cycling ↔ pinned** | server, via `POST /button` |
 | Key3, short | Force a **full** refresh of the current frame, to clear ghosting | device only |
+| Key3, held 5 s | Wi‑Fi setup: reopen the captive portal, keeping the server URL and token | device only |
 | Key3, held 10 s | Factory reset: wipe Wi‑Fi, server and token, then provision again | device only |
+
+While Key3 is held, the panel shows (by partial refresh) which action releasing it will take. Wi‑Fi failures never open the portal by themselves; they back off and show the offline badge.
 
 The device debounces presses and waits for the button response before accepting another `next` or `mode`.
 
@@ -81,6 +94,10 @@ The device debounces presses and waits for the button response before accepting 
 - If the server is unreachable, the device keeps the last frame and retries with backoff (60 s, then 2 m and 5 m, up to 5 m).
 - After 3 consecutive failures, it draws a small **offline badge** with a partial refresh. A `next` or `mode` press does nothing; Key3 still works.
 
-## Fixtures (to create)
+## Fixtures
+Committed under [`fixtures/`](fixtures/) and generated from the real server; see
+[`fixtures/README.md`](fixtures/README.md). Regenerate them with
+`pnpm generate-fixtures`; a test fails when the server and the fixtures drift.
 - `fixtures/frame-full.gray2` and `frame-fast.bw1`, plus `frame-partial-64x32.bw1` with its headers in `.json`
 - `fixtures/pair-*.json`, `status.json`, `button-*.json`
+- `frame-partial-64x32` and the `button-*` fixtures are stubbed with a TODO until #11 and #17 exist.

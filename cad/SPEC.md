@@ -15,6 +15,8 @@ Status: draft, 2026-12-18. Parked until the parts arrive. Depends on [`../hardwa
 | Panel active area | 163.2 × 97.92 mm (Seeed's sheet says 97.72; probably a typo) | GDEY075T7 datasheet |
 | Panel FPC tail | Length and width **to measure** | — |
 | EE05 board | Outline, mounting holes, and the positions of the buttons, USB-C and the battery switch **to measure** | No dimensions published |
+| 18650 cell | Ø18 mm × 65 mm bare, or ~69–70 mm protected/button-top; **measure the owned cells** | User's cells |
+| 18650 holder | Outline, height, mounting holes, and lead exit **to measure** after choosing the holder | Chosen holder (see [`../hardware/bom.md`](../hardware/bom.md)) |
 
 **Rule:** don't finalise any dimension from a datasheet. Measure the real parts and record them in `measurements/` first.
 
@@ -26,11 +28,12 @@ Status: draft, 2026-12-18. Parked until the parts arrive. Depends on [`../hardwa
 5. **EE05 mounting:** behind the panel, with screws or snap clips, removable for flashing and debugging.
 6. **Access:**
    - Key1–3 and reset reachable from the side, or through printed button caps or plungers.
-   - USB-C exits at the back or bottom, with cable strain relief.
-   - The battery slide switch doesn't need to be reachable; it stays off.
-7. **Ventilation:** not needed. Heat is negligible.
-8. **Printability:** each part fits the printer bed, prints flat-side-down with minimal or no supports, in PLA or PETG. Wall thickness ≥ 1.6 mm (4 perimeters at 0.4 mm).
-9. **Assembly:** no glue needed. Heat-set inserts (M2/M2.5) or snap fits are acceptable.
+   - USB-C exits at the back or bottom, with cable strain relief, and is reachable for charging.
+   - The battery slide switch (SW6) is reachable from the side or back, so the cell can be disconnected for storage or swapping.
+7. **Battery bay:** a single 18650 holder in the base of the stand (low center of gravity), with the cell removable by hand without tools. Strain-relieve the battery lead, route it clear of the FPC ribbon, and keep the cell and holder clear of the panel. The bay must fit the measured cell length (65 mm bare vs ~69–70 mm protected/button-top).
+8. **Ventilation:** not needed. Heat is negligible.
+9. **Printability:** each part fits the printer bed, prints flat-side-down with minimal or no supports, in PLA or PETG. Wall thickness ≥ 1.6 mm (4 perimeters at 0.4 mm).
+10. **Assembly:** no glue needed. Heat-set inserts (M2/M2.5) or snap fits are acceptable.
 
 ## Proposed form (to confirm)
 - **Option A, two-piece:** a front frame (bezel and panel pocket) and a back shell with an integrated wedge foot. Clean look, and the board is hidden.
@@ -47,6 +50,7 @@ Status: draft, 2026-12-18. Parked until the parts arrive. Depends on [`../hardwa
 | `fit_clearance` | 0.3 | Pocket clearance per side; tune after a test print |
 | `tilt_deg` | 18 | |
 | `wall` | 2.0 | |
+| `cell_d`, `cell_l` | 18.5, 70 | Replace with measured cell + holder clearance |
 
 ## Process (when we pick this up)
 1. Measure the panel, FPC and EE05 → `measurements/`.
@@ -64,5 +68,6 @@ Status: draft, 2026-12-18. Parked until the parts arrive. Depends on [`../hardwa
   - Fusion or Onshape (GUI; exports only)
 - [ ] Form: A, B or C?
 - [ ] Tilt angle: fixed 15–20°, or adjustable?
+- [ ] Which 18650 holder (and cell length) from the hardware kickoff? It drives the battery bay and base depth.
 - [ ] Colour and material: matte black or white PLA, or PETG?
 - [ ] Wall mounting as well? A keyhole slot on the back is nearly free to add.

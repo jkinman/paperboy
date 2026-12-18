@@ -20,6 +20,30 @@ _Avoid_: update, repaint
 Linking a new device to the server, once, by typing the code the device shows into the dashboard.
 _Avoid_: registration, setup, onboarding
 
+**Wake**:
+One run of the firmware from deep sleep back to deep sleep: connect, poll, draw if changed, report if due, sleep. Every poll is a wake.
+_Avoid_: boot, cycle, tick
+
+**Interactive window**:
+The ~20 s after a key press during which the device stays on Wi‑Fi waiting for more presses, so clicking through a rotation is quick. Each press restarts it.
+_Avoid_: awake mode, session
+
+**System screen**:
+A screen the device draws itself rather than fetching from the server: Wi‑Fi setup, pairing code, offline badge, charge me, battery empty, "press any key to set up". Static art is pre-rendered at build time.
+_Avoid_: local UI, error screen
+
+**Charge me**:
+The system screen shown when the battery runs low (about 3.3 V). The device keeps polling, more slowly.
+_Avoid_: low-battery warning
+
+**Battery empty**:
+The system screen shown at cutoff (about 3.1 V). The device then sleeps until a key is pressed and checks the voltage again.
+_Avoid_: shutdown, dead battery
+
+**Firmware channel**:
+Which firmware releases a device receives: stable, or beta (gets new builds first).
+_Avoid_: track, ring, branch
+
 ## Content
 
 **Layout**:
