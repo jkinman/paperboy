@@ -165,17 +165,41 @@ describe('schedules', () => {
       endMinute: 7 * 60,
     });
 
-    // Quiet hours are open: the night layout is up.
+    // 22:30 to 07:00: the whole quiet-hours sleep, in seconds.
+    const untilDawn = 8 * 60 * 60 + 30 * 60;
+
+    // Quiet hours are open: the night layout is up and the device is told to
+    // sleep until they end.
     const quiet = await api.device().getFrame();
     expect(quiet.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
+    expect(quiet.next).toBe(untilDawn);
 
-    // Key1's `next` during quiet hours works: it advances the underlying
-    // rotation, and the server still answers with a frame (the night layout).
-    await api.dashboard.setLayout('dev', work2.id);
-    const pressed = await api.device().getFrame();
+    // Key1's `next` arrives over HTTP during quiet hours. It advances the
+    // device's stored rotation (work1 → work2), not the night layout, and the
+    // response still draws the night layout with a next-poll that lasts to the
+    // end of quiet hours — never the usual minute.
+    const pressed = await api.device().pressButton('next');
     expect(pressed.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
+    expect(pressed.next).toBe(untilDawn);
+    // The long interval is what offline marking counts, so it is stored too.
+    expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(
+      untilDawn,
+    );
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
+      work2.id,
+    );
+
+    // Pressing again keeps advancing through the rotation and wraps at the end.
+    await api.device().pressButton('next');
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
+      work1.id,
+    );
+    await api.device().pressButton('next');
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
+      work2.id,
+    );
 
     // After quiet hours the pre-quiet rotation and mode resume, on the layout
     // the button moved to.

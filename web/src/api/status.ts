@@ -15,6 +15,7 @@ import { statusSchema } from 'protocol';
 import { findDeviceByToken, recordDeviceStatus } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import type { ApiDeps } from './deps';
+import { badRequest, readJson, unauthorized } from './responses';
 
 /** Validates a status report and records it against the reporting device. */
 export async function handleStatus(
@@ -43,34 +44,4 @@ export async function handleStatus(
 
   await recordDeviceStatus(deps.db, device.id, parsed.data, deps.clock.now());
   return new Response(null, { status: 204 });
-}
-
-/** The parsed JSON body, or undefined when the request has no valid JSON. */
-async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    return undefined;
-  }
-}
-
-function badRequest(reason: string): Response {
-  return json(400, { error: 'invalid_request', reason });
-}
-
-function unauthorized(reason: string): Response {
-  return new Response(JSON.stringify({ error: 'unauthorized', reason }), {
-    status: 401,
-    headers: {
-      'content-type': 'application/json',
-      'www-authenticate': 'Bearer',
-    },
-  });
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
 }

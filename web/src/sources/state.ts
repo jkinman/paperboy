@@ -12,6 +12,7 @@ import { asc, eq, isNotNull } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { sourceStates } from '../db/schema';
+import { decodeJson } from '../lib/json';
 
 /** One source's stored state, decoded. */
 export interface SourceState {
@@ -101,16 +102,6 @@ export async function recordSourceFailure(
     .onConflictDoUpdate({ target: sourceStates.sourceId, set: fields });
 }
 
-/** Stores a pushed value as a good value (reporter-fed sources; #58 wires it). */
-export async function recordSourcePush(
-  db: Db,
-  sourceId: string,
-  value: unknown,
-  at: Date,
-): Promise<void> {
-  await recordSourceSuccess(db, sourceId, value, at);
-}
-
 type SourceStateRow = typeof sourceStates.$inferSelect;
 
 function decode(row: SourceStateRow): SourceState {
@@ -125,16 +116,4 @@ function decode(row: SourceStateRow): SourceState {
 
 function encodeJson(value: unknown): string | null {
   return value === undefined ? null : JSON.stringify(value);
-}
-
-/** Parses a stored JSON value, tolerating a row written outside this module. */
-function decodeJson(text: string | null): unknown {
-  if (text === null) {
-    return null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
 }

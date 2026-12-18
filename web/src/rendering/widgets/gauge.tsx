@@ -18,6 +18,7 @@
 
 import { gaugeIdOf } from '../../gauges';
 import type { Gauge, Reading } from '../../gauges';
+import { clamp } from '../../lib/clamp';
 import type { Widget, WidgetData, WidgetSize } from '../types';
 
 /** The muted gray the 4-gray panel resolves to level 1, not level 3. */
@@ -48,13 +49,23 @@ export function primaryGauge(gauges: readonly Gauge[]): Gauge | null {
   return gauges.length === 0 ? null : gauges[0]!;
 }
 
-/** The secondary gauge: the shortest window, a smaller gauge under the main one. */
+/**
+ * The secondary gauge: the smaller gauge beside the main one. A balance always
+ * gets this slot when one exists (story 55) — otherwise, with a weekly allowance
+ * and a short window both present, the balance would never be drawn. With no
+ * balance to show, it is the shortest window, as before.
+ */
 export function secondaryGauge(gauges: readonly Gauge[]): Gauge | null {
   const primary = primaryGauge(gauges);
   if (primary === null) {
     return null;
   }
-  const shorter = gauges.filter((gauge) => rankOf(gauge) > rankOf(primary));
+  const others = gauges.filter((gauge) => gauge.id !== primary.id);
+  const balance = others.find((gauge) => gauge.window === 'balance');
+  if (balance !== undefined) {
+    return balance;
+  }
+  const shorter = others.filter((gauge) => rankOf(gauge) > rankOf(primary));
   return shorter.length === 0 ? null : shorter[shorter.length - 1]!;
 }
 
@@ -368,10 +379,6 @@ function rankOf(gauge: Gauge): number {
 
 function capitalize(value: string): string {
   return value.length === 0 ? value : value[0]!.toUpperCase() + value.slice(1);
-}
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(Math.max(value, low), high);
 }
 
 function round(value: number): number {

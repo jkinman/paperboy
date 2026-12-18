@@ -285,11 +285,17 @@ describe('the gauge, never usage', () => {
     expect(percentLeft(weekly)).toBe(62);
   });
 
-  it('picks the weekly allowance first and a short window as the secondary', () => {
+  it('keeps a slot for the balance beside a weekly and a short-window gauge', () => {
     const gauges = gaugesFrom(gaugeData([fiveHour, weekly, healthy]));
     expect(primaryGauge(gauges)?.id).toBe('anthropic.week');
-    expect(secondaryGauge(gauges)?.id).toBe('anthropic.5h');
-    // A lone balance has no shorter window to pair with.
+    // Story 55: the OpenRouter balance is still shown, so it takes the
+    // secondary slot ahead of Claude's shorter 5-hour window.
+    expect(secondaryGauge(gauges)?.id).toBe('openrouter.balance');
+    // With no balance, the shortest window is the secondary, as before.
+    expect(secondaryGauge(gaugesFrom(gaugeData([fiveHour, weekly])))?.id).toBe(
+      'anthropic.5h',
+    );
+    // A lone balance has no second gauge to pair with.
     expect(secondaryGauge(gaugesFrom(gaugeData([healthy])))).toBeNull();
   });
 
@@ -323,6 +329,15 @@ describe('the gauge layout golden frames', () => {
     const frame = await render(gaugesLayout, gaugeData([weekly, fiveHour], weekReadings));
 
     await expectGoldenFrame('gauge-secondary', frame);
+  });
+
+  it('renders the balance beside a weekly and a short-window gauge (story 55)', async () => {
+    const frame = await render(
+      gaugesLayout,
+      gaugeData([fiveHour, weekly, healthy], weekReadings),
+    );
+
+    await expectGoldenFrame('gauge-balance-secondary', frame);
   });
 
   it('renders the same bytes on every run, from bundled fonts and no network', async () => {

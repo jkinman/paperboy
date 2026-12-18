@@ -14,6 +14,7 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import type { StoredWidgetInstance } from '../layouts/types';
+import { clamp } from '../lib/clamp';
 import type { WidgetBox } from '../rendering/types';
 
 /** The grid the panel is divided into: 4 columns of 200 px. */
@@ -196,8 +197,4 @@ function withBox(
     return { ok: false, reason: 'missing', id, conflicts: [] };
   }
   return placeWidget(widgets, { ...found, box });
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
 }

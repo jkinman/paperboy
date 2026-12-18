@@ -18,6 +18,7 @@
 import { findReporterByToken, recordIngestPush } from '../ingest';
 import { bearerToken } from '../device/tokens';
 import type { ApiDeps } from './deps';
+import { badRequest, json, readJson, unauthorized } from './responses';
 
 /** Authenticates a reporter push, validates it and records it. */
 export async function handleIngest(
@@ -60,36 +61,7 @@ export async function handleIngest(
   return new Response(null, { status: 202 });
 }
 
-/** The parsed JSON body, or undefined when the request has no valid JSON. */
-async function readJson(request: Request): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    return undefined;
-  }
-}
-
-function badRequest(reason: string): Response {
-  return json(400, { error: 'invalid_request', reason });
-}
-
-function unauthorized(reason: string): Response {
-  return new Response(JSON.stringify({ error: 'unauthorized', reason }), {
-    status: 401,
-    headers: {
-      'content-type': 'application/json',
-      'www-authenticate': 'Bearer',
-    },
-  });
-}
-
+/** `404`: the caller is authenticated but the server has no such source. */
 function notFound(reason: string): Response {
   return json(404, { error: 'not_found', reason });
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
 }

@@ -22,6 +22,7 @@
 
 import { HEADERS } from 'protocol';
 
+import type { Db } from '../db/client';
 import {
   frameFor,
   ifNoneMatchSatisfied,
@@ -37,9 +38,21 @@ import { bearerToken } from '../device/tokens';
 import { firmwareUpdateFor, type FirmwareRelease } from '../firmware/firmware';
 import { quietHoursNextPollSeconds } from '../schedule';
 import type { ApiDeps } from './deps';
+import { unauthorized } from './responses';
 
 /** Seconds until the device's next poll, in normal operation (protocol v1). */
 export const NEXT_POLL_SECONDS = 60;
+
+/**
+ * The `X-Paperboy-Next` the server sends the device now: the usual minute, or —
+ * while quiet hours are open — the seconds until they end, so the device sleeps
+ * through the night (protocol/SPEC.md → Quiet hours). Every response that tells
+ * a device when to wake uses this one function, so a poll and a button press
+ * never disagree.
+ */
+export async function nextPollSeconds(db: Db, now: Date): Promise<number> {
+  return (await quietHoursNextPollSeconds(db, now)) ?? NEXT_POLL_SECONDS;
+}
 
 /** Authenticates the poll and returns the frame the device should draw. */
 export async function handleFrame(
@@ -61,8 +74,7 @@ export async function handleFrame(
   // the interval sent is also what offline marking counts three of, so a
   // quiet-hours sleep is not read as a dead unit (protocol/SPEC.md → Quiet
   // hours).
-  const nextSeconds =
-    (await quietHoursNextPollSeconds(deps.db, now)) ?? NEXT_POLL_SECONDS;
+  const nextSeconds = await nextPollSeconds(deps.db, now);
   await recordDevicePoll(deps.db, device.id, now, nextSeconds);
 
   // The version this device reported (protocol/SPEC.md → Status body), offered
@@ -150,14 +162,4 @@ function toBody(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return buffer;
-}
-
-function unauthorized(reason: string): Response {
-  return new Response(JSON.stringify({ error: 'unauthorized', reason }), {
-    status: 401,
-    headers: {
-      'content-type': 'application/json',
-      'www-authenticate': 'Bearer',
-    },
-  });
 }

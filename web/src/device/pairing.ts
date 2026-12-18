@@ -20,7 +20,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { and, eq, isNull } from 'drizzle-orm';
-import type { PairRequest } from 'protocol';
+import {
+  PAIRING_CODE_ALPHABET,
+  PAIRING_CODE_LENGTH,
+  type PairRequest,
+} from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices, pairingCodes, type PairingCodeRow } from '../db/schema';
@@ -28,16 +32,6 @@ import { hashToken } from './tokens';
 
 /** How long a pairing code stays valid (protocol v1: 15 minutes). */
 export const PAIRING_TTL_MS = 15 * 60 * 1000;
-/** A code is six characters, as the panel shows it and the schema requires. */
-const PAIRING_CODE_LENGTH = 6;
-
-/**
- * The characters a code is drawn from: A–Z and 2–9 without `I`, `O`, `0` or
- * `1`. The owner reads the code off a 4-gray panel and types it on a phone, so
- * ambiguity is worth avoiding; the 32-character alphabet also divides a byte
- * evenly, leaving no modulo bias.
- */
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** What the device is told when it posts a pairing request. */
 export type PairingResolution =
@@ -231,7 +225,7 @@ function generateCode(): string {
   const bytes = randomBytes(PAIRING_CODE_LENGTH);
   let code = '';
   for (const byte of bytes) {
-    code += CODE_ALPHABET[byte % CODE_ALPHABET.length];
+    code += PAIRING_CODE_ALPHABET[byte % PAIRING_CODE_ALPHABET.length];
   }
   return code;
 }

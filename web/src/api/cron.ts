@@ -16,6 +16,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { SourceRunResult } from '../sources/refresh';
 import { refreshDueSources } from '../sources/refresh';
 import type { ApiDeps } from './deps';
+import { json } from './responses';
 
 /** The cron run's JSON body, so the scheduler can see what each source did. */
 export interface CronRunResponse {
@@ -43,10 +44,8 @@ export async function handleCron(
   deps: ApiDeps,
 ): Promise<Response> {
   if (!cronAuthorized(request.headers.get('authorization'), deps.cronSecret)) {
-    return new Response(JSON.stringify({ error: 'unauthorized' }), {
-      status: 401,
-      headers: { 'content-type': 'application/json' },
-    });
+    // The cron secret is not a bearer challenge, so this is a bare 401 body.
+    return json(401, { error: 'unauthorized' });
   }
 
   const results = await refreshDueSources({
