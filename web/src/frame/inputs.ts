@@ -32,7 +32,8 @@ export async function storedFrameInputs(
   return {
     layout: resolved.layout,
     data: { sources, settings },
-    badge: false,
+    badge: device.badge,
+    mode: resolved.mode,
     attention: false,
     format: 'gray2',
   };

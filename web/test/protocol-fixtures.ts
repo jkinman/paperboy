@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   bw1WindowBytes,
+  buttonRequestSchema,
   frameFormatSchema,
   GRAY2_BYTES,
   HEADERS,
@@ -29,6 +30,7 @@ import {
   pairPendingResponseSchema,
   pairRequestSchema,
   statusSchema,
+  type ButtonRequest,
   type FrameFormat,
   type FrameWindow,
   type PairRequest,
@@ -64,18 +66,10 @@ export interface PendingFixture {
 
 /**
  * Fixtures that depend on later tickets. Each is committed as a `stub` marker
- * with a TODO; the drift test skips it until the feature exists.
+ * with a TODO; the drift test skips it until the feature exists. None remain
+ * after #17 filled the button fixtures in.
  */
-export const PENDING_FIXTURES: readonly PendingFixture[] = [
-  {
-    name: 'button-request.json',
-    todo: 'waits on #17 (buttons): POST /api/v1/button',
-  },
-  {
-    name: 'button-response.json',
-    todo: 'waits on #17 (buttons): the frame POST /api/v1/button returns',
-  },
-];
+export const PENDING_FIXTURES: readonly PendingFixture[] = [];
 
 /**
  * The example device request paired throughout. Fixed so the fixtures are
@@ -101,6 +95,11 @@ export const STATUS_REPORT: Status = statusSchema.parse({
   log: ['wake: timer 60s', 'frame: 304 untouched'],
 });
 
+/** An example `POST /button` request, validated against the shared schema. */
+export const BUTTON_REQUEST: ButtonRequest = buttonRequestSchema.parse({
+  key: 'next',
+});
+
 /**
  * The server mints these fresh on every pairing request, so the fixture masks
  * them to stable placeholders. Their shapes are still asserted against the
@@ -120,6 +119,7 @@ export async function buildProtocolFixtures(
     ...(await fastFrameFixture()),
     ...(await partialFrameFixture()),
     ...(await pairFixtures(api)),
+    ...(await buttonFixtures(api)),
     jsonFile('status.json', STATUS_REPORT),
   ];
 }
@@ -195,10 +195,14 @@ export interface FrameFixture {
   readonly meta: FrameFixtureMeta;
 }
 
-/** Every non-stub `frame-*.json` under the fixtures folder, in name order. */
+/** Every non-stub `frame-*.json` and `button-response.json`, in name order. */
 export async function readFrameFixtures(): Promise<FrameFixture[]> {
   const names = (await readdir(FIXTURE_DIR))
-    .filter((name) => name.startsWith('frame-') && name.endsWith('.json'))
+    .filter(
+      (name) =>
+        (name.startsWith('frame-') || name === 'button-response.json') &&
+        name.endsWith('.json'),
+    )
     .sort();
 
   const fixtures: FrameFixture[] = [];
@@ -410,6 +414,36 @@ async function pairFixtures(api: ApiHarness): Promise<GeneratedFixture[]> {
   );
 
   return files;
+}
+
+/**
+ * The button fixtures: the `POST /api/v1/button` request body and the frame the
+ * server answers with. Generated through the real endpoint (#17), so the
+ * response is the refresh planner's and compositor's real output — a `full`
+ * `gray2` frame carrying the device's badge.
+ */
+async function buttonFixtures(api: ApiHarness): Promise<GeneratedFixture[]> {
+  const files: GeneratedFixture[] = [
+    jsonFile('button-request.json', BUTTON_REQUEST),
+  ];
+
+  const frame = await api.device().pressButton(BUTTON_REQUEST.key);
+  if (frame.status !== 200 || frame.format !== 'gray2') {
+    throw new Error(
+      `POST /api/v1/button did not return a gray2 frame ` +
+        `(status ${frame.status}, format ${frame.format ?? 'none'})`,
+    );
+  }
+  const meta = {
+    status: frame.status,
+    headers: frameHeaders(frame.headers),
+    body: 'button-response.gray2',
+  };
+  return [
+    ...files,
+    jsonFile('button-response.json', meta),
+    { name: 'button-response.gray2', bytes: frame.body },
+  ];
 }
 
 /** The `X-Paperboy-*` headers of a frame response, in their canonical order. */

@@ -50,6 +50,13 @@
       "when": 1797632910663,
       "tag": "0006_soft_agent_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797633246666,
+      "tag": "0007_late_aaron_stack",
+      "breakpoints": true
     }
   ]
 }

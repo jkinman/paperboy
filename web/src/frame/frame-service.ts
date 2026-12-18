@@ -32,7 +32,7 @@ import {
 } from 'protocol';
 
 import type { Db } from '../db/client';
-import { frames } from '../db/schema';
+import { frames, type DeviceMode } from '../db/schema';
 import {
   helloLayout,
   render,
@@ -51,8 +51,10 @@ export interface FrameInputs {
   readonly layout: Layout;
   /** The data the layout's widgets render from; widgets never fetch. */
   readonly data: WidgetData;
-  /** Whether the cycling/pinned badge is drawn (#29). */
+  /** Whether the cycling/pinned badge is drawn (#17). */
   readonly badge: boolean;
+  /** The device's cycling/pinned mode, which picks the badge's glyph (#17). */
+  readonly mode: DeviceMode;
   /** Whether an agent attention request is shown (#83). */
   readonly attention: boolean;
   /**
@@ -104,6 +106,7 @@ export function defaultFrameInputs(): FrameInputs {
     layout: helloLayout,
     data: {},
     badge: false,
+    mode: 'pinned',
     attention: false,
     format: 'gray2',
   };
@@ -132,7 +135,9 @@ export async function frameFor(
     return previous;
   }
 
-  const rendered = await render(inputs.layout, inputs.data);
+  const rendered = await render(inputs.layout, inputs.data, {
+    badge: inputs.badge ? inputs.mode : null,
+  });
   const plan: RefreshPlan =
     previous === null
       ? { kind: 'full' }
@@ -315,7 +320,10 @@ function canonicalise(inputs: FrameInputs): string {
       })),
     },
     data: inputs.data,
-    badge: inputs.badge,
+    // The badge's identity is which glyph is drawn: none, cycling or pinned.
+    // The mode only matters when the badge is shown, so a mode change with the
+    // badge off is not a new frame.
+    badge: inputs.badge ? inputs.mode : false,
     attention: inputs.attention,
     format: inputs.format,
   });

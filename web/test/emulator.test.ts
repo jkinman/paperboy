@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   EMULATOR_FW,
+  BUTTON_PATH,
+  PAIR_PATH,
   createEmulator,
   memoryStorage,
 } from '../src/emulator/device';
@@ -22,11 +24,24 @@ import { createFakeTimers } from './fake-timers';
 
 const open: ApiHarness[] = [];
 
-/** The committed hello frame: the pixels a paired device's poll must decode to. */
-const HELLO_GOLDEN = new URL('./golden-frames/hello.gray2', import.meta.url);
+/** The committed hello frame with the default pinned badge: a new device's frame. */
+const PINNED_FRAME_GOLDEN = new URL(
+  './golden-frames/badge-pinned.gray2',
+  import.meta.url,
+);
 
-async function helloPixels(): Promise<Uint8Array> {
-  return unpackGray2(new Uint8Array(await readFile(HELLO_GOLDEN)));
+async function pinnedFramePixels(): Promise<Uint8Array> {
+  return unpackGray2(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)));
+}
+
+/** The committed hello frame with the cycling badge: the frame after Key2. */
+const CYCLING_FRAME_GOLDEN = new URL(
+  './golden-frames/badge-cycling.gray2',
+  import.meta.url,
+);
+
+async function cyclingFramePixels(): Promise<Uint8Array> {
+  return unpackGray2(new Uint8Array(await readFile(CYCLING_FRAME_GOLDEN)));
 }
 
 /** A scripted server: answers each request with the next response in turn. */
@@ -46,7 +61,7 @@ function scriptedServer(responses: Response[]) {
 
 /** A `200` frame response holding the hello golden bytes. */
 async function frameResponse(next: number, etag = '"hello"'): Promise<Response> {
-  return new Response(new Uint8Array(await readFile(HELLO_GOLDEN)), {
+  return new Response(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)), {
     status: 200,
     headers: {
       [HEADERS.format]: 'gray2',
@@ -122,7 +137,7 @@ describe('emulator tab', () => {
     expect(tab.timers.pendingMs).toBe(5_000);
   });
 
-  it('shows the hello frame once the owner claims the code on the Devices page', async () => {
+  it('shows the default device frame once the owner claims the code on the Devices page', async () => {
     const api = await harness();
     const tab = openTab(api);
     await tab.emulator.start();
@@ -139,9 +154,9 @@ describe('emulator tab', () => {
     expect(state.pairingCode).toBeNull();
     expect(state.frame?.format).toBe('gray2');
     expect(state.frame?.refresh).toBe('full');
-    // The decoded pixels are the committed hello frame, 800x480 levels.
+    // The decoded pixels are the committed default device frame, 800x480 levels.
     expect(state.frame?.pixels).toHaveLength(800 * 480);
-    expect(state.frame?.pixels).toEqual(await helloPixels());
+    expect(state.frame?.pixels).toEqual(await pinnedFramePixels());
 
     // Polling follows X-Paperboy-Next: 60 s from the frame, then again.
     expect(state.nextPollSeconds).toBe(60);
@@ -182,8 +197,8 @@ describe('emulator tab', () => {
     const idAlpha = alpha.emulator.getState().deviceId!;
     const idBeta = beta.emulator.getState().deviceId!;
     expect(idBeta).not.toBe(idAlpha);
-    expect(alpha.emulator.getState().frame?.pixels).toEqual(await helloPixels());
-    expect(beta.emulator.getState().frame?.pixels).toEqual(await helloPixels());
+    expect(alpha.emulator.getState().frame?.pixels).toEqual(await pinnedFramePixels());
+    expect(beta.emulator.getState().frame?.pixels).toEqual(await pinnedFramePixels());
 
     const listed = (await api.dashboard.listDevices()).map((device) => device.id);
     expect(listed).toEqual(expect.arrayContaining([idAlpha, idBeta]));
@@ -375,7 +390,7 @@ describe('emulator status and offline behaviour', () => {
     expect(status.awakeMs).toBeGreaterThan(0);
     expect(status.wakes).toBeGreaterThan(0);
     expect(status.resetReason).toBeTruthy();
-    expect(status.refreshCounts.full).toBe(1); // the one hello frame it drew
+    expect(status.refreshCounts.full).toBe(1); // the one device frame it drew
     expect(status.batteryMv).toBeGreaterThan(0);
     expect(device!.lastStatusAt).not.toBeNull();
 
@@ -515,5 +530,112 @@ describe('emulator status and offline behaviour', () => {
       path: '/api/v1/frame',
       status: 304,
     });
+  });
+});
+
+describe('emulator buttons', () => {
+  /** Opens a paired tab: the pairing code claimed and the first frame drawn. */
+  async function pairedTab(api: ApiHarness) {
+    const tab = openTab(api);
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+    return tab;
+  }
+
+  it('drives Key1 and Key2 through POST /button and draws the returned frame', async () => {
+    const api = await harness();
+    const tab = await pairedTab(api);
+    const pinned = Uint8Array.from(tab.emulator.getState().frame!.pixels);
+
+    // Key1 (`next`) is a server call whose answer is the same pinned frame.
+    await tab.emulator.pressKey('next');
+    expect(tab.emulator.getState().log[0]).toMatchObject({
+      method: 'POST',
+      path: BUTTON_PATH,
+      status: 200,
+    });
+    expect(tab.emulator.getState().frame!.pixels).toEqual(pinned);
+
+    // Key2 (`mode`) flips to cycling, and the frame it draws carries the
+    // cycling badge.
+    await tab.emulator.pressKey('mode');
+    const state = tab.emulator.getState();
+    expect(state.log[0]).toMatchObject({
+      method: 'POST',
+      path: BUTTON_PATH,
+      status: 200,
+    });
+    expect(state.frame!.format).toBe('gray2');
+    expect(state.frame!.refresh).toBe('full');
+    expect(state.frame!.pixels).not.toEqual(pinned);
+    expect(state.frame!.pixels).toEqual(await cyclingFramePixels());
+    expect(state.refreshCounts.full).toBe(3); // hello, next and mode
+  });
+
+  it('asks for a full gray frame when Key3 is pressed briefly', async () => {
+    const api = await harness();
+    const tab = await pairedTab(api);
+
+    await tab.emulator.pressKey('full');
+
+    const state = tab.emulator.getState();
+    expect(state.log[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame?full=1',
+      status: 200,
+    });
+    expect(state.frame!.format).toBe('gray2');
+    expect(state.frame!.refresh).toBe('full');
+    expect(state.frame!.pixels).toEqual(await pinnedFramePixels());
+  });
+
+  it('ignores Key1 and Key2 while offline, but Key3 still refreshes', async () => {
+    const api = await harness();
+    const tab = await pairedTab(api);
+    const pixels = Uint8Array.from(tab.emulator.getState().frame!.pixels);
+
+    await tab.emulator.setOffline(true);
+    await tab.timers.fire();
+    await tab.timers.fire();
+    expect(tab.emulator.getState().offlineBadge).toBe(true);
+
+    const callsBefore = tab.emulator.getState().log.length;
+    await tab.emulator.pressKey('next');
+    await tab.emulator.pressKey('mode');
+
+    // Nothing happened: no call, no new frame.
+    expect(tab.emulator.getState().log.length).toBe(callsBefore);
+    expect(tab.emulator.getState().frame!.pixels).toEqual(pixels);
+
+    // Key3 still works: it asks for a full frame (which fails offline).
+    await tab.emulator.pressKey('full');
+    expect(tab.emulator.getState().log[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame?full=1',
+      status: 0,
+      note: 'offline',
+    });
+  });
+
+  it('returns the tab to pairing when Key3 is held (factory reset)', async () => {
+    const api = await harness();
+    const tab = await pairedTab(api);
+    expect(tab.emulator.getState().phase).toBe('ready');
+
+    await tab.emulator.factoryReset();
+
+    const state = tab.emulator.getState();
+    expect(state.phase).toBe('pairing');
+    expect(state.deviceId).toBeNull();
+    expect(state.frame).toBeNull();
+    expect(state.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
+    // The old token is gone, so the tab is posting a fresh pairing request.
+    expect(state.log[0]).toMatchObject({
+      method: 'POST',
+      path: PAIR_PATH,
+      status: 202,
+    });
+    expect(tab.storage.get('paperboy.emulator.token')).toBeNull();
   });
 });

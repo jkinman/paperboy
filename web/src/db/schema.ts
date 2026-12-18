@@ -48,6 +48,11 @@ export const devices = sqliteTable(
     lastStatus: text('last_status', { mode: 'json' }).$type<Status>(),
     /** Cycling follows the rotation on a timer; pinned stays put (#16). */
     mode: text('mode').$type<DeviceMode>().notNull().default('pinned'),
+    /**
+     * Whether the compositor draws the cycling/pinned badge on this device's
+     * frames (#17). On by default; the owner turns it off for a clean display.
+     */
+    badge: integer('badge', { mode: 'boolean' }).notNull().default(true),
     /** The device's active rotation; null uses the default (oldest) one. */
     rotationId: text('rotation_id').references(() => rotations.id, {
       onDelete: 'set null',

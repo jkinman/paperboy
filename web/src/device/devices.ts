@@ -78,6 +78,19 @@ export async function recordDeviceStatus(
 }
 
 /**
+ * Turns the cycling/pinned badge on or off for one device (#17). The next frame
+ * it polls reflects the change: the badge is part of the frame's inputs, so its
+ * `ETag` changes and the device gets a fresh full frame.
+ */
+export async function setDeviceBadge(
+  db: Db,
+  id: string,
+  badge: boolean,
+): Promise<void> {
+  await db.update(devices).set({ badge }).where(eq(devices.id, id));
+}
+
+/**
  * Removes a device, revoking its token (web/SPEC.md → Device management).
  *
  * The token hash goes with the row, so the removed unit's next request is a

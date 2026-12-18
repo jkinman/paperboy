@@ -8,8 +8,8 @@
  *
  *   pnpm generate-fixtures
  *
- * Fixtures that wait on a later ticket are committed as `{ stub: true, todo }`
- * markers and listed as todos below until the feature that produces them lands.
+ * Every fixture the server can produce today is covered; none wait on a later
+ * ticket since #17 filled the button fixtures in.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,7 +28,6 @@ import {
   expectCommittedFixtures,
   frameFixtureFormat,
   frameFixtureWindow,
-  PENDING_FIXTURES,
   readCommittedFixture,
   readFrameFixtures,
   type FrameFixtureMeta,
@@ -81,25 +80,6 @@ describe('protocol fixtures', () => {
         const window = frameFixtureWindow(meta);
         expect(unpackBw1(body, window), name).toHaveLength(decodedPixels(meta));
       }
-    }
-  });
-
-  it('stubs every fixture that waits on a later ticket with a TODO', async () => {
-    for (const pending of PENDING_FIXTURES) {
-      const committed: unknown = JSON.parse(
-        new TextDecoder().decode(await readCommittedFixture(pending.name)),
-      );
-
-      expect(committed, pending.name).toMatchObject({ stub: true });
-      expect((committed as { todo?: string }).todo, pending.name).toBe(
-        pending.todo,
-      );
-    }
-  });
-
-  describe('waiting on later tickets', () => {
-    for (const pending of PENDING_FIXTURES) {
-      it.todo(`${pending.name} — ${pending.todo}`);
     }
   });
 });

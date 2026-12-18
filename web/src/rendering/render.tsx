@@ -15,6 +15,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH, packBw1, packGray2 } from 'protocol';
 import satori from 'satori';
 
 import { FONT_FAMILY, loadFonts } from './fonts';
+import { Badge } from './badge';
 import { encodeGrayPng } from './png';
 import {
   type QuantiseRegion,
@@ -55,6 +56,7 @@ export async function render(
       }}
     >
       {layout.widgets.map((instance) => placeWidget(instance, data))}
+      {options.badge ? <Badge mode={options.badge} /> : null}
     </div>
   );
 

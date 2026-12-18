@@ -148,6 +148,42 @@ export function nextLayoutId(
   return entries[(index === -1 ? 0 : index + 1) % entries.length].layoutId;
 }
 
+/**
+ * Moves a device to the next layout in its rotation — the `next` button
+ * (protocol/SPEC.md → Buttons) — wrapping at the end. The move restarts the
+ * device's dwell from `now`, so while cycling the chosen layout gets its full
+ * dwell; it returns the layout it moved to, or null when the device has no
+ * rotation to advance through.
+ */
+export async function pressNextLayout(
+  db: Db,
+  device: DeviceRecord,
+  now: Date,
+): Promise<string | null> {
+  const resolved = await resolveDeviceLayout(db, device, now);
+  if (resolved.rotationId === null) {
+    return null;
+  }
+  const entries = await getRotationEntries(db, resolved.rotationId);
+  const layoutId = nextLayoutId(entries, resolved.layoutId);
+  if (layoutId === null) {
+    return null;
+  }
+  await setDeviceLayout(db, device.id, layoutId, now);
+  return layoutId;
+}
+
+/** The `mode` button: flips a device between cycling and pinned (ticket #17). */
+export async function toggleDeviceMode(
+  db: Db,
+  device: DeviceRecord,
+  now: Date,
+): Promise<DeviceMode> {
+  const mode: DeviceMode = device.mode === 'cycling' ? 'pinned' : 'cycling';
+  await setDeviceMode(db, device.id, mode, now);
+  return mode;
+}
+
 /** The index into `entries` the device is on at `now`. */
 function resolveIndex(
   device: DeviceRecord,
