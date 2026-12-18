@@ -17,14 +17,25 @@
  * establishes; later tickets add their routes to {@link ROUTES}.
  */
 
+import type { PairRequest } from 'protocol';
+
 import { GET as frameGET } from '../app/api/v1/frame/route';
+import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
 import type { ApiDeps } from '../src/api/deps';
 import { injectApiDeps } from '../src/api/runtime';
 import { createInMemoryDb, closeDb } from '../src/db/client';
 import { migrateDb } from '../src/db/migrate';
 import { seedDevice, seedDevDevice } from '../src/db/seed';
 import type { DeviceRow } from '../src/db/schema';
-import { findDeviceByToken, type DeviceRecord } from '../src/device/devices';
+import {
+  findDeviceByToken,
+  removeDevice,
+  type DeviceRecord,
+} from '../src/device/devices';
+import {
+  claimPairingCode,
+  type ClaimOutcome,
+} from '../src/device/pairing';
 import { createFakeClock, type FakeClock } from './fake-clock';
 import { createFakeFetchers, type FakeFetchers } from './fake-fetchers';
 import { decodeFrameResponse, type DeviceFrame } from './frame-decoder';
@@ -36,6 +47,7 @@ const ROUTES: Readonly<
   Record<string, (request: Request) => Promise<Response>>
 > = {
   'GET /api/v1/frame': frameGET,
+  'POST /api/v1/devices/pair': pairPOST,
 };
 
 export interface ApiHarnessOptions {
@@ -61,6 +73,24 @@ export interface DeviceClient {
   getFrame(options?: { readonly full?: boolean }): Promise<DeviceFrame>;
 }
 
+/** A decoded `POST /devices/pair` response: pending or paired. */
+export interface PairAttempt {
+  /** `202` while the code waits, `200` once the device has its token. */
+  readonly status: number;
+  readonly pairingCode?: string;
+  readonly expiresS?: number;
+  readonly deviceId?: string;
+  readonly token?: string;
+}
+
+/** The owner's dashboard actions from web/SPEC.md, invoked as #6 will. */
+export interface DashboardActions {
+  /** Claims a device's pairing code, linking it to a new device. */
+  claim(code: string): Promise<ClaimOutcome>;
+  /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
+  remove(deviceId: string): Promise<boolean>;
+}
+
 export interface ApiHarness {
   readonly deps: ApiDeps;
   readonly clock: FakeClock;
@@ -71,6 +101,10 @@ export interface ApiHarness {
   request(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** A client that acts as a device, defaulting to the seeded dev token. */
   device(options?: { readonly token?: string }): DeviceClient;
+  /** Posts a pairing request as a device would, decoding the response. */
+  pair(request: PairRequest): Promise<PairAttempt>;
+  /** The owner's dashboard actions, not yet behind a route of their own. */
+  readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
   /** The stored device row for a token, for clock and state assertions. */
@@ -134,6 +168,23 @@ export async function createApiHarness(
     devToken,
     request,
     device,
+    async pair(body) {
+      const response = await request('/api/v1/devices/pair', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json()) as Record<string, unknown>;
+      return { ...payload, status: response.status } as PairAttempt;
+    },
+    dashboard: {
+      claim(code) {
+        return claimPairingCode(db, code, clock.now());
+      },
+      remove(deviceId) {
+        return removeDevice(db, deviceId);
+      },
+    },
     async seedDevice(seedOptions) {
       return seedDevice(db, {
         token: seedOptions.token,

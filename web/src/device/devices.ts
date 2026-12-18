@@ -36,3 +36,17 @@ export async function recordDeviceSeen(
 ): Promise<void> {
   await db.update(devices).set({ lastSeenAt: at }).where(eq(devices.id, id));
 }
+
+/**
+ * Removes a device, revoking its token (web/SPEC.md → Device management).
+ *
+ * The token hash goes with the row, so the removed unit's next request is a
+ * `401` and it falls back to pairing. Returns whether a device was removed.
+ */
+export async function removeDevice(db: Db, id: string): Promise<boolean> {
+  const removed = await db
+    .delete(devices)
+    .where(eq(devices.id, id))
+    .returning({ id: devices.id });
+  return removed.length > 0;
+}
