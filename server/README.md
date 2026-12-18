@@ -13,4 +13,4 @@ Runs on the home server. It's the brains of paperboy.
 - **Storage:** devices, layouts, widget configs, secrets and cached data.
 - **Dashboard API:** the backend for [`../dashboard`](../dashboard/).
 
-Language and framework: to be decided (see `docs/adr/`). Ships as a Docker image for the home server.
+**Stack:** TypeScript on Node.js LTS ([ADR 0002](../docs/adr/0002-server-typescript-node.md)). Ships as a Docker image for the home server.
