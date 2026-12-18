@@ -9,10 +9,14 @@
 
 import { readFile } from 'node:fs/promises';
 
-import { HEADERS, unpackGray2 } from 'protocol';
+import { HEADERS, statusSchema, unpackGray2 } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createEmulator, memoryStorage } from '../src/emulator/device';
+import {
+  EMULATOR_FW,
+  createEmulator,
+  memoryStorage,
+} from '../src/emulator/device';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeTimers } from './fake-timers';
 
@@ -338,5 +342,178 @@ describe('emulator tab', () => {
     tab.emulator.stop();
 
     expect(tab.timers.pendingMs).toBeNull();
+  });
+});
+
+/** Runs `count` scheduled wakes in turn, as the browser would over time. */
+async function fireTimes(
+  timers: ReturnType<typeof createFakeTimers>,
+  count: number,
+): Promise<void> {
+  for (let index = 0; index < count; index += 1) {
+    await timers.fire();
+  }
+}
+
+describe('emulator status and offline behaviour', () => {
+  it('reports its status like firmware, so the Devices page shows it', async () => {
+    const api = await harness();
+    const tab = openTab(api);
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+
+    // Status goes out every 15 device-minutes; the server's poll is 60 s.
+    await fireTimes(tab.timers, 16);
+
+    const device = (await api.dashboard.listDevices()).find(
+      (candidate) => candidate.id === tab.emulator.getState().deviceId,
+    );
+    // It validates against the shared protocol schema, so the row is well-formed.
+    const status = statusSchema.parse(device!.status);
+    expect(status.fw).toBe(EMULATOR_FW);
+    expect(status.awakeMs).toBeGreaterThan(0);
+    expect(status.wakes).toBeGreaterThan(0);
+    expect(status.resetReason).toBeTruthy();
+    expect(status.refreshCounts.full).toBe(1); // the one hello frame it drew
+    expect(status.batteryMv).toBeGreaterThan(0);
+    expect(device!.lastStatusAt).not.toBeNull();
+
+    // The report is a real protocol call, in the log.
+    expect(
+      tab.emulator
+        .getState()
+        .log.some(
+          (entry) =>
+            entry.method === 'POST' &&
+            entry.path === '/api/v1/status' &&
+            entry.status === 204,
+        ),
+    ).toBe(true);
+  });
+
+  it('reports the error at the end of a wake that hit one', async () => {
+    const server = scriptedServer([
+      jsonResponse(200, { deviceId: 'device_1', token: 'token_1' }),
+      new Response('boom', { status: 500 }),
+      new Response(null, { status: 204 }),
+    ]);
+    const timers = createFakeTimers();
+    const emulator = createEmulator({
+      storage: memoryStorage(),
+      timers,
+      fetch: server.fetch,
+    });
+
+    await emulator.start();
+
+    const report = server.requests.find(
+      (request) => request.url === '/api/v1/status',
+    );
+    expect(report).toBeDefined();
+    const body = statusSchema.parse(JSON.parse(String(report!.init?.body)));
+    expect(body.lastError).toContain('500');
+    expect(emulator.getState().lastError).toContain('500');
+  });
+
+  it('sends an adjustable battery voltage', async () => {
+    const api = await harness();
+    const tab = openTab(api);
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+
+    tab.emulator.setBatteryMv(3_712);
+    await fireTimes(tab.timers, 16);
+
+    const device = (await api.dashboard.listDevices()).find(
+      (candidate) => candidate.id === tab.emulator.getState().deviceId,
+    );
+    expect(device!.status!.batteryMv).toBe(3_712);
+  });
+
+  it('speeds its intervals up for manual testing', async () => {
+    const server = scriptedServer([
+      jsonResponse(200, { deviceId: 'device_1', token: 'token_1' }),
+      await frameResponse(60),
+      await frameResponse(60),
+    ]);
+    const timers = createFakeTimers();
+    const emulator = createEmulator({
+      storage: memoryStorage(),
+      timers,
+      fetch: server.fetch,
+      speed: 60,
+    });
+
+    await emulator.start();
+
+    expect(emulator.getState().speed).toBe(60);
+    // 60 s of the device's time, at 60×: a real second before the next poll.
+    expect(timers.pendingMs).toBe(1_000);
+  });
+
+  it('keeps its frame and backs off 60 s, 2 m then 5 m while offline', async () => {
+    const api = await harness();
+    const tab = openTab(api);
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+    const pixels = Uint8Array.from(tab.emulator.getState().frame!.pixels);
+
+    await tab.emulator.setOffline(true);
+
+    // The first attempt fails at once and schedules a retry 60 s out.
+    expect(tab.emulator.getState().log[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame',
+      status: 0,
+      retryInSeconds: 60,
+    });
+    expect(tab.timers.pendingMs).toBe(60_000);
+
+    await tab.timers.fire();
+    expect(tab.emulator.getState().log[0].retryInSeconds).toBe(120);
+    expect(tab.timers.pendingMs).toBe(120_000);
+
+    // Then 5 m, and 5 m again: the backoff never exceeds five minutes.
+    await tab.timers.fire();
+    expect(tab.emulator.getState().log[0].retryInSeconds).toBe(300);
+    expect(tab.timers.pendingMs).toBe(300_000);
+
+    await tab.timers.fire();
+    expect(tab.emulator.getState().log[0].retryInSeconds).toBe(300);
+    expect(tab.timers.pendingMs).toBe(300_000);
+
+    // It never drew anything new: the last frame is still on the panel.
+    expect(tab.emulator.getState().frame!.pixels).toEqual(pixels);
+    expect(tab.emulator.getState().failedAttempts).toBe(4);
+  });
+
+  it('draws the offline badge after the third failure and clears it back online', async () => {
+    const api = await harness();
+    const tab = openTab(api);
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+
+    await tab.emulator.setOffline(true);
+    expect(tab.emulator.getState().offlineBadge).toBe(false);
+    await tab.timers.fire();
+    expect(tab.emulator.getState().offlineBadge).toBe(false);
+    await tab.timers.fire();
+    expect(tab.emulator.getState().offlineBadge).toBe(true);
+
+    await tab.emulator.setOffline(false);
+
+    const state = tab.emulator.getState();
+    expect(state.offlineBadge).toBe(false);
+    expect(state.failedAttempts).toBe(0);
+    // Back online it polls again: the newest call is a real frame poll.
+    expect(state.log[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame',
+      status: 304,
+    });
   });
 });
