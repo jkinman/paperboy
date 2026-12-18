@@ -59,5 +59,8 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     // The real inputs (active layout, source data, badge, attention) arrive
     // with layouts and sources (#16, #19); until then the hello layout.
     frameInputs: () => defaultFrameInputs(),
+    // The owner registers a firmware release through the environment (Doppler);
+    // with none set the server has nothing to offer.
+    firmwareRelease: config.firmwareRelease,
   };
 }
