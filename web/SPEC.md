@@ -29,7 +29,7 @@ One Next.js app does all the server-side work:
 ## Core concepts
 - **Source:** a fetcher with an interval and a zod schema. It stores its last good value, a timestamp and its last error. Reporter-fed sources receive pushes instead of fetching.
 - **Widget:** a TSX component `(data, size) → JSX`. It reads source data and never fetches. It renders within Satori's CSS subset: flexbox, no grid, SVG for charts.
-- **Layout:** a grid of widget instances (position, size, settings).
+- **Layout:** a grid of widget instances (position, size, settings). The grid is **4 × 3 cells of 200 × 160 px**, filling the 800 × 480 panel exactly; a widget snaps to whole cells and no two instances overlap.
 - **Rotation:** an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout).
 - **Cycling / pinned:** per-device state, stored on the server. New devices start pinned.
 - **Schedule:** chooses the active rotation by time or day. A switch starts on the first layout and keeps cycling or pinned.
@@ -75,7 +75,7 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 | Screen | What it does |
 |---|---|
 | **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code** |
-| **Layout editor** | An 800×480 canvas on a grid; add, move and resize widgets and edit their settings. **Live preview = the real server-rendered frame**, at 1:1 and 2× |
+| **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, at 1:1 and 2× |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
 | **Rotations** | Ordered lists of layouts with a dwell time each |
 | **Schedules** | Rules such as "weekdays 08–18 → Work rotation", plus **quiet hours** with a night layout |
@@ -105,4 +105,4 @@ The workspace is scaffolded and the app is deployed. One "hello" widget renders 
 
 ## Open questions
 - [x] Satori font choice and hinting for crisp 4-gray text (settled in the first deliverable, #3): **Inter**, static Regular (400) and SemiBold (600), bundled in `web/src/rendering/fonts/`. Satori and resvg do no hinting, so crispness comes from thresholding the anti-aliased render to the panel's 4 grays (Inter's uniform strokes and large x-height survive it). Changing the bundled font changes the golden frames.
-- [ ] Exact layout grid size (e.g. 4×3 cells).
+- [x] Exact layout grid size: **4 × 3 cells of 200 × 160 px** (the panel divides evenly; 1 × 1, 2 × 1 and 2 × 2 spans cover the v1 widgets). Settled in ticket #18.

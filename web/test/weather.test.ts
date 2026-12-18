@@ -54,6 +54,9 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
+/** The instant the fetcher runs at; weather parsing does not depend on it. */
+const FETCHED_AT = new Date('2026-01-01T00:00:00Z');
+
 /** The frame inputs a device renders the weather layout from. */
 async function weatherFrameData(
   fixture: string,
@@ -61,7 +64,7 @@ async function weatherFrameData(
   units: Settings['units'] = 'metric',
 ): Promise<WidgetData> {
   const fetcher = createWeatherFetcher(async () => jsonResponse(await loadFixture(fixture)));
-  const weather = await fetcher({ settings: settingsFor(location, units) });
+  const weather = await fetcher({ now: FETCHED_AT, settings: settingsFor(location, units) });
   return { sources: { weather }, settings: settingsFor(location, units) };
 }
 
@@ -69,7 +72,7 @@ describe('parsing a recorded Open-Meteo response', () => {
   it('turns a dry day into current conditions, today high/low and the next 12 hours', async () => {
     const fetcher = createWeatherFetcher(async () => jsonResponse(await loadFixture('open-meteo-dry')));
 
-    const weather = await fetcher({ settings: settingsFor(ASWAN, 'metric') });
+    const weather = await fetcher({ now: FETCHED_AT, settings: settingsFor(ASWAN, 'metric') });
 
     expect(weather.location).toBe('Aswan');
     expect(weather.units).toEqual({ temperature: '°C', precipitation: 'mm' });
@@ -87,7 +90,7 @@ describe('parsing a recorded Open-Meteo response', () => {
   it('keeps each rainy hour probability and amount', async () => {
     const fetcher = createWeatherFetcher(async () => jsonResponse(await loadFixture('open-meteo-rainy')));
 
-    const weather = await fetcher({ settings: settingsFor(LONDON, 'metric') });
+    const weather = await fetcher({ now: FETCHED_AT, settings: settingsFor(LONDON, 'metric') });
 
     expect(weather.location).toBe('London');
     expect(weather.hours[0]).toEqual({
@@ -130,7 +133,7 @@ describe('the weather request follows Settings', () => {
       return jsonResponse(await loadFixture('open-meteo-imperial'));
     });
 
-    const weather = await fetcher({ settings: settingsFor(LONDON, 'imperial') });
+    const weather = await fetcher({ now: FETCHED_AT, settings: settingsFor(LONDON, 'imperial') });
 
     expect(requested).toContain('temperature_unit=fahrenheit');
     expect(requested).toContain('precipitation_unit=inch');
@@ -144,7 +147,7 @@ describe('the weather request follows Settings', () => {
     });
 
     await expect(
-      fetcher({ settings: { ...settingsFor(ASWAN, 'metric'), weatherLocation: null } }),
+      fetcher({ now: FETCHED_AT, settings: { ...settingsFor(ASWAN, 'metric'), weatherLocation: null } }),
     ).rejects.toThrow(/weather location/i);
   });
 });
@@ -156,7 +159,7 @@ describe('the weather source through the server', () => {
     expect(weatherSource.credentials ?? []).toEqual([]);
 
     const fetcher = createWeatherFetcher(async () => jsonResponse(await loadFixture('open-meteo-dry')));
-    const weather: WeatherData = await fetcher({ settings: settingsFor(ASWAN, 'metric') });
+    const weather: WeatherData = await fetcher({ now: FETCHED_AT, settings: settingsFor(ASWAN, 'metric') });
     expect(weatherSource.schema?.safeParse(weather).success).toBe(true);
   });
 

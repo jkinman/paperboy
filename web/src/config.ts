@@ -9,6 +9,7 @@
  * seeded development token.
  */
 
+import { parseIcsUrls } from './calendar/urls';
 import type { FirmwareRelease } from './firmware/firmware';
 
 /** Where the local SQLite file lives when no database URL is configured. */
@@ -21,6 +22,8 @@ export interface AppConfig {
   readonly databaseAuthToken?: string;
   /** The Vercel cron secret the source cron route must be called with. */
   readonly cronSecret?: string;
+  /** The private ICS URLs the calendar source reads and merges. */
+  readonly icsUrls: readonly string[];
   /** The firmware release the owner has registered, or null when there is none. */
   readonly firmwareRelease: FirmwareRelease | null;
 }
@@ -32,6 +35,7 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       env.TURSO_DATABASE_URL ?? env.PAPERBOY_DATABASE_URL ?? DEFAULT_DATABASE_URL,
     databaseAuthToken: env.TURSO_AUTH_TOKEN,
     cronSecret: env.CRON_SECRET,
+    icsUrls: parseIcsUrls(env.PAPERBOY_ICS_URLS),
     firmwareRelease: firmwareReleaseFromEnv(env),
   };
 }
