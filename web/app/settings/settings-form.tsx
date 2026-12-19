@@ -1,13 +1,5 @@
 'use client';
 
-/**
- * The Settings form (web/SPEC.md → Dashboard screens → Settings).
- *
- * A client component because `useActionState` tracks the submit's pending state
- * and shows the result without a full reload; the work happens in the server
- * action, which is the same module the tests drive.
- */
-
 import { useActionState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -91,6 +83,46 @@ export function SettingsForm({ settings }: { readonly settings: Settings }) {
         </p>
       </div>
 
+      <fieldset className="flex flex-col gap-3">
+        <legend className="text-sm font-medium">Quiet hours</legend>
+        <p className="text-sm text-muted-foreground">
+          While on, the device keeps showing its last frame between these times
+          (in the timezone above) and polls again when they end. Buttons still
+          work.
+        </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="quietHoursEnabled"
+            defaultChecked={settings.quietHours.enabled}
+            className="size-4"
+          />
+          Keep the last frame during quiet hours
+        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="quietHoursStart">Start</Label>
+            <Input
+              id="quietHoursStart"
+              name="quietHoursStart"
+              type="time"
+              defaultValue={timeValue(settings.quietHours.startMinute)}
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="quietHoursEnd">End</Label>
+            <Input
+              id="quietHoursEnd"
+              name="quietHoursEnd"
+              type="time"
+              defaultValue={timeValue(settings.quietHours.endMinute)}
+              required
+            />
+          </div>
+        </div>
+      </fieldset>
+
       <Button type="submit" disabled={pending} className="self-start">
         {pending ? 'Saving…' : 'Save settings'}
       </Button>
@@ -104,9 +136,14 @@ export function SettingsForm({ settings }: { readonly settings: Settings }) {
   );
 }
 
-/** The budgets as the `provider = amount` lines the textarea edits. */
 function budgetsText(budgets: Readonly<Record<string, number>>): string {
   return Object.entries(budgets)
     .map(([provider, amount]) => `${provider} = ${amount}`)
     .join('\n');
+}
+
+function timeValue(minutes: number): string {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }

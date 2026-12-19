@@ -1,13 +1,3 @@
-/**
- * The Layout editor (web/SPEC.md → Dashboard screens → Layout editor).
- *
- * One layout: an 800×480 canvas on the 4×3 grid where the owner adds, moves and
- * resizes widget instances and edits their settings, and the live preview — the
- * real server-rendered frame, fitted to the page by default and at an exact 1×
- * or 2× on demand. The page reads the layout and renders its first preview on
- * the server; every later change goes through the editor's server actions.
- */
-
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -27,7 +17,7 @@ import {
   getLayoutForEditor,
   previewPng,
   widgetOptions,
-} from '@/dashboard/layouts';
+} from '@/layouts';
 
 import { renameLayoutAction } from '../actions';
 import { LayoutEditor } from './layout-editor';

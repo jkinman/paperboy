@@ -1,17 +1,3 @@
-/**
- * The weather widget (web/SPEC.md → v1 sources and widgets → Weather +
- * precipitation; ticket #20).
- *
- * It is a pure `(data, size, settings) → JSX` function of the stored weather
- * source: the location, an optional condition icon, current conditions and
- * today's high and low, plus an optional 24-hour precipitation chart drawn as
- * inline SVG (bars or a line). It never fetches and never reads the clock.
- *
- * The widget reports its own quantise regions so the chart can dither while
- * the words stay `threshold` (crisp text), as web/SPEC.md → Frame renderer
- * requires.
- */
-
 import { isWeatherData, type WeatherData } from '../../sources/weather';
 import type { QuantiseRegion } from '../quantise';
 import type { Widget, WidgetBox, WidgetData, WidgetSize } from '../types';
@@ -21,7 +7,6 @@ import {
   type ResolvedWeatherSettings,
 } from '../widget-settings';
 
-/** Reads the stored weather source out of the frame's widget data, or null. */
 export function weatherFrom(data: WidgetData): WeatherData | null {
   const sources = data.sources;
   if (typeof sources !== 'object' || sources === null) {
@@ -31,9 +16,7 @@ export function weatherFrom(data: WidgetData): WeatherData | null {
   return isWeatherData(weather) ? weather : null;
 }
 
-/** How much of a full weather panel the conditions words take. */
 const CONDITIONS_HEIGHT = 170;
-/** The smallest chart worth drawing under the conditions words. */
 const MIN_CHART_HEIGHT = 140;
 
 interface WeatherPlan {
@@ -43,7 +26,6 @@ interface WeatherPlan {
   readonly chartHeight: number;
 }
 
-/** Decides which sections fit in `size`, shared by rendering and quantising. */
 function planWeather(
   size: WidgetSize,
   rawSettings: Readonly<Record<string, unknown>> | undefined,
@@ -71,10 +53,6 @@ function planWeather(
   };
 }
 
-/**
- * The Weather widget's quantise regions: conditions crisp, chart dithered.
- * Mirrors {@link planWeather} so the pixel split always matches what is drawn.
- */
 export function weatherQuantiseRegions(
   box: WidgetBox,
   settings: Readonly<Record<string, unknown>> | undefined,
@@ -95,10 +73,6 @@ export function weatherQuantiseRegions(
   return [{ ...box, mode: plan.showChart ? 'dither' : 'threshold' }];
 }
 
-/**
- * The configurable weather widget: any mix of location, icon, condition text,
- * current temperature, high/low and the 24-hour precipitation chart.
- */
 export const weatherWidget: Widget = (data, size, settings) => {
   const weather = weatherFrom(data);
   if (weather === null) {
@@ -219,7 +193,6 @@ function Conditions({
 
 type IconKind = 'sun' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
 
-/** WMO weather code → which simple line icon to draw. */
 function iconKind(code: number): IconKind {
   if (code === 0 || code === 1) {
     return 'sun';
@@ -249,7 +222,6 @@ function iconKind(code: number): IconKind {
   return 'cloud';
 }
 
-/** A simple monochrome weather icon for the current condition code. */
 function WeatherIcon({ code, size }: { code: number; size: number }) {
   const kind = iconKind(code);
   return (
@@ -360,7 +332,6 @@ function SnowMark({ x, y }: { x: number; y: number }) {
   );
 }
 
-/** Vertical padding of the chart widget; the chart height is measured against it. */
 const CHART_PAD_Y = 16;
 const CHART_PAD_X = 28;
 const TITLE_HEIGHT = 34;
@@ -482,7 +453,6 @@ function Precipitation({
   );
 }
 
-/** `2026-12-18T22:00` → `22`, the hour of the day. */
 function hourLabel(time: string): string {
   return time.slice(11, 13);
 }
@@ -505,13 +475,11 @@ const columnFrame = {
   color: '#000000',
 } as const;
 
-/** The conditions words: padded so its rows fit the 800x170 box exactly. */
 const conditions = {
   ...columnFrame,
   padding: '18px 30px',
 } as const;
 
-/** The chart: its own padding, matched by {@link CHART_PAD_Y}. */
 const chartFrame = {
   ...columnFrame,
   padding: `${CHART_PAD_Y}px ${CHART_PAD_X}px`,

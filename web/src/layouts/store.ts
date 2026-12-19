@@ -1,16 +1,3 @@
-/**
- * The layout store (web/SPEC.md → Layout).
- *
- * A deep module behind a small interface: layouts are arrangements of named
- * widgets. Devices own their own ordered list of layouts and dwells; the layout
- * editor writes layouts here.
- *
- * A stored layout holds widget *types*, not functions, so a rendered layout is
- * produced by resolving each type through the widget registry
- * ({@link toRenderLayout}). Everything is deterministic and takes the clock as
- * an argument, so tests stay off the wall clock.
- */
-
 import { randomUUID } from 'node:crypto';
 
 import { asc, eq } from 'drizzle-orm';
@@ -24,10 +11,8 @@ import {
 } from '../rendering';
 import type { StoredWidgetInstance } from './types';
 
-/** The dwell a device layout gets when it has no override: five minutes. */
 export const DEFAULT_DWELL_SECONDS = 300;
 
-/** A layout as the store reads and writes it. */
 export interface LayoutRecord {
   readonly id: string;
   readonly name: string;
@@ -36,14 +21,12 @@ export interface LayoutRecord {
   readonly updatedAt: Date;
 }
 
-/** A layout to create; the id defaults to a random one. */
 export interface NewLayout {
   readonly id?: string;
   readonly name: string;
   readonly widgets: readonly StoredWidgetInstance[];
 }
 
-/** Inserts a layout and returns it. */
 export async function createLayout(
   db: Db,
   layout: NewLayout,
@@ -60,7 +43,6 @@ export async function createLayout(
   return values;
 }
 
-/** Every layout, oldest first (ties broken by id, so the order is stable). */
 export async function listLayouts(db: Db): Promise<LayoutRecord[]> {
   const rows = await db
     .select()
@@ -69,7 +51,6 @@ export async function listLayouts(db: Db): Promise<LayoutRecord[]> {
   return rows.map(toLayoutRecord);
 }
 
-/** One layout, or null when there is none with that id. */
 export async function getLayout(
   db: Db,
   id: string,
@@ -79,11 +60,6 @@ export async function getLayout(
   return row === undefined ? null : toLayoutRecord(row);
 }
 
-/**
- * Updates a layout's name and/or widget instances, and returns it (or null when
- * there is none with that id). Only the fields given are touched; the layout
- * editor writes `widgets`, and the timestamp always advances.
- */
 export async function updateLayout(
   db: Db,
   id: string,
@@ -104,14 +80,6 @@ export async function updateLayout(
   return getLayout(db, id);
 }
 
-/**
- * A render layout for a stored one: each widget type is looked up in the
- * registry. Instances whose type is unknown are dropped, so a layout referencing
- * a widget this build doesn't have still renders its other widgets.
- *
- * It needs only the layout's id and widget instances, so the editor can render
- * a draft it has not saved yet through the same path.
- */
 export function toRenderLayout(record: {
   readonly id: string;
   readonly widgets: readonly StoredWidgetInstance[];

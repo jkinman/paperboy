@@ -1,16 +1,5 @@
-/**
- * Quantisation: turning the rendered grayscale into the panel's 4 grays.
- *
- * Text and UI regions are **thresholded** to the nearest level, giving hard,
- * crisp edges. Charts and images are **dithered** with an ordered 4x4 Bayer
- * matrix, which is deterministic (no error diffusion, no randomness) and reads
- * as a smooth wash on a 4-level panel. The `bw1` body uses the same split: a
- * threshold to black or white, or a 1-bit Bayer dither.
- */
-
 import type { QuantiseMode } from './types';
 
-/** A panel-pixel rectangle to quantise a particular way. */
 export interface QuantiseRegion {
   readonly x: number;
   readonly y: number;
@@ -19,11 +8,9 @@ export interface QuantiseRegion {
   readonly mode: QuantiseMode;
 }
 
-/** The panel's 4 gray levels: 0 is black, 3 is white. */
 const GRAY_LEVELS = 4;
 const GRAY_MAX = GRAY_LEVELS - 1;
 
-/** Ordered dither thresholds, 0..15, tiled over the panel. */
 const BAYER_4X4: readonly (readonly number[])[] = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
@@ -32,7 +19,6 @@ const BAYER_4X4: readonly (readonly number[])[] = [
 ];
 const BAYER_LEVELS = 16;
 
-/** Reduces rendered RGBA to luma 0 (black) .. 255 (white), over a white backdrop. */
 export function toGray(
   rgba: Uint8Array,
   width: number,
@@ -50,7 +36,6 @@ export function toGray(
   return gray;
 }
 
-/** Quantises grayscale to 4 levels (`gray2` pixels): 0 black, 3 white. */
 export function quantiseGray2(
   gray: Uint8Array,
   width: number,
@@ -68,7 +53,6 @@ export function quantiseGray2(
   return out;
 }
 
-/** Quantises grayscale to 1 bit (`bw1` pixels): 0 black, 1 white. */
 export function quantiseBw1(
   gray: Uint8Array,
   width: number,
@@ -89,7 +73,6 @@ export function quantiseBw1(
   return out;
 }
 
-/** For each pixel, 1 when it falls in a `dither` region, else 0. */
 function ditherMask(
   pixels: number,
   width: number,
@@ -108,7 +91,6 @@ function ditherMask(
   return mask;
 }
 
-/** The ordered-dither threshold at a pixel, in (0, 1). */
 function bayer(pixel: number, width: number): number {
   const x = pixel % width;
   const y = Math.floor(pixel / width);

@@ -1,32 +1,15 @@
-/**
- * The panel grid and its placement maths (web/SPEC.md → Dashboard screens →
- * Layout editor, → Layout).
- *
- * The panel is a grid of 4 columns x 3 rows of 200x160 px cells, filling the
- * 800x480 panel. Every function here is pure and imports nothing server-side, so
- * the editor's browser canvas can snap a drag and refuse an overlap with the
- * same code the server saves with — the module the saving and rendering live in
- * ({@link import('./layouts')}) re-exports these.
- *
- * No clock and no network: a box goes in, its whole-cell placement comes out.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
-import type { StoredWidgetInstance } from '../layouts/types';
 import { clamp } from '../lib/clamp';
 import type { WidgetBox } from '../rendering/types';
 
-/** The grid the panel is divided into: 4 columns of 200 px. */
+import type { StoredWidgetInstance } from './types';
+
 export const GRID_COLUMNS = 4;
-/** The grid's rows: 3 of 160 px. */
 export const GRID_ROWS = 3;
-/** One grid cell's width, in panel pixels. */
 export const GRID_CELL_WIDTH = PANEL_WIDTH / GRID_COLUMNS;
-/** One grid cell's height, in panel pixels. */
 export const GRID_CELL_HEIGHT = PANEL_HEIGHT / GRID_ROWS;
 
-/** A widget's whole-cell placement on the grid. */
 export interface GridCells {
   readonly col: number;
   readonly row: number;
@@ -34,11 +17,6 @@ export interface GridCells {
   readonly rows: number;
 }
 
-/**
- * The result of adding, moving or resizing a widget. On success it carries the
- * snapped pixel box and the new instance list; on failure the list is unchanged
- * and `conflicts` names the widgets (if any) that were in the way.
- */
 export type PlacementResult =
   | {
       readonly ok: true;
@@ -52,7 +30,6 @@ export type PlacementResult =
       readonly conflicts: readonly string[];
     };
 
-/** The whole-cell placement a pixel box snaps to, kept on the panel. */
 export function boxToCells(box: WidgetBox): GridCells {
   const col = clamp(Math.round(box.x / GRID_CELL_WIDTH), 0, GRID_COLUMNS - 1);
   const row = clamp(Math.round(box.y / GRID_CELL_HEIGHT), 0, GRID_ROWS - 1);
@@ -61,7 +38,6 @@ export function boxToCells(box: WidgetBox): GridCells {
   return { col, row, cols, rows };
 }
 
-/** The pixel box for a whole-cell placement. */
 export function cellsToBox(cells: GridCells): WidgetBox {
   return {
     x: cells.col * GRID_CELL_WIDTH,
@@ -71,23 +47,16 @@ export function cellsToBox(cells: GridCells): WidgetBox {
   };
 }
 
-/** A pixel box snapped to the grid and clamped inside the panel. */
 export function snapBox(box: WidgetBox): WidgetBox {
   return cellsToBox(boxToCells(box));
 }
 
-/** Whether two panel boxes overlap. Touching edges do not. */
 export function overlaps(a: WidgetBox, b: WidgetBox): boolean {
   return (
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
   );
 }
 
-/**
- * Adds a widget, or replaces the one with the same id, snapping its box to the
- * grid. Fails without changing anything when the result would overlap another
- * instance.
- */
 export function placeWidget(
   widgets: readonly StoredWidgetInstance[],
   instance: StoredWidgetInstance,
@@ -109,7 +78,6 @@ export function placeWidget(
   return { ok: true, box, widgets: next };
 }
 
-/** Moves a widget to a new (snapped) box, keeping its type and settings. */
 export function moveWidget(
   widgets: readonly StoredWidgetInstance[],
   id: string,
@@ -118,10 +86,6 @@ export function moveWidget(
   return withBox(widgets, id, box);
 }
 
-/**
- * Resizes a widget to a new (snapped) box. A resize is a move with a different
- * width and height, so it goes through the same snapping and overlap check.
- */
 export function resizeWidget(
   widgets: readonly StoredWidgetInstance[],
   id: string,
@@ -130,7 +94,6 @@ export function resizeWidget(
   return withBox(widgets, id, box);
 }
 
-/** Edits one instance's settings. Boxes are unchanged, so nothing can overlap. */
 export function setWidgetSettings(
   widgets: readonly StoredWidgetInstance[],
   id: string,
@@ -139,7 +102,6 @@ export function setWidgetSettings(
   return widgets.map((widget) => (widget.id === id ? { ...widget, settings } : widget));
 }
 
-/** Removes a widget from the layout. */
 export function removeWidget(
   widgets: readonly StoredWidgetInstance[],
   id: string,
@@ -147,11 +109,6 @@ export function removeWidget(
   return widgets.filter((widget) => widget.id !== id);
 }
 
-/**
- * The first whole-cell placement of `cols` x `rows` that fits among `widgets`,
- * scanning top-left first, or null when none does. Adding a widget uses this so
- * it lands somewhere legal without the owner dragging it first.
- */
 export function findFreeSpot(
   widgets: readonly StoredWidgetInstance[],
   cols: number,
@@ -170,7 +127,6 @@ export function findFreeSpot(
   return null;
 }
 
-/** The ids of every widget that overlaps another one (either side is named). */
 export function conflictingIds(
   widgets: readonly StoredWidgetInstance[],
 ): readonly string[] {
@@ -186,7 +142,6 @@ export function conflictingIds(
   return [...conflicting];
 }
 
-/** Replaces one instance's box, or reports it missing. */
 function withBox(
   widgets: readonly StoredWidgetInstance[],
   id: string,

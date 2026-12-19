@@ -1,14 +1,3 @@
-/**
- * The frame service through the device's eyes (web/SPEC.md → Modules → Frame
- * service, protocol/SPEC.md → Frame response headers).
- *
- * A device polls `GET /api/v1/frame`; the server renders the frame on demand,
- * caches it per device by a hash of its inputs and serves that hash as the
- * `ETag`. Nothing changed means `304` and no work; an input change means a new
- * `ETag`; the body is sent raw; and the last frame sent is
- * kept per device for diffing and the dashboard thumbnail.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createApiHarness, type ApiHarness } from './api-harness';
@@ -44,13 +33,10 @@ describe('GET /api/v1/frame: caching and ETag', () => {
     api.clock.advance(60_000);
     const second = await api.device().getFrame({ ifNoneMatch: first.etag! });
 
-    // The device is told nothing changed and gets no body...
     expect(second.status).toBe(304);
     expect(second.body).toHaveLength(0);
     expect(second.etag).toBe(first.etag);
 
-    // ...and the stored frame proves the server did not render it again:
-    // rendering is the only thing that writes `renderedAt`.
     const stored = await api.lastFrame(api.devToken);
     expect(stored?.renderedAt.toISOString()).toBe(renderedAt!.toISOString());
   });
@@ -61,8 +47,6 @@ describe('GET /api/v1/frame: caching and ETag', () => {
     const first = await api.device().getFrame();
     expect(first.status).toBe(200);
 
-    // A source update, a badge change, a layout switch: any of these is a new
-    // frame input. Changing the layout is the most visible.
     api.frameInputs.set({ layout: gradientLayout });
     api.clock.advance(60_000);
     const second = await api.device().getFrame({ ifNoneMatch: first.etag! });
@@ -94,7 +78,6 @@ describe('GET /api/v1/frame: body encoding', () => {
     const frame = await api.device().getFrame();
 
     expect(frame.headers.get('content-encoding')).toBeNull();
-    // 800x480 at 4 pixels per byte is exactly 96,000 bytes.
     expect(frame.rawBody).toHaveLength(96_000);
     expect(frame.body).toHaveLength(96_000);
     expect(frame.gray2).toHaveLength(800 * 480);
@@ -111,7 +94,6 @@ describe('GET /api/v1/frame: the last frame sent', () => {
     expect(stored).not.toBeNull();
     expect(stored?.etag).toBe(frame.etag);
     expect(stored?.format).toBe('gray2');
-    // The stored frame is what a later diff and the dashboard thumbnail use.
     expect(stored?.body).toEqual(frame.body);
     expect(stored?.png.length).toBeGreaterThan(0);
   });
@@ -120,14 +102,11 @@ describe('GET /api/v1/frame: the last frame sent', () => {
     const api = await harness();
     await api.seedDevice({ token: 'unit-two', id: 'unit-two' });
 
-    // Device one polls the hello frame...
     const first = await api.device().getFrame();
 
-    // ...the inputs then change (a layout switch), and only device two polls.
     api.frameInputs.set({ layout: gradientLayout });
     const second = await api.device({ token: 'unit-two' }).getFrame();
 
-    // Each device keeps its own last frame under the inputs it saw.
     expect(first.etag).not.toBe(second.etag);
     expect((await api.lastFrame(api.devToken))?.etag).toBe(first.etag);
     expect((await api.lastFrame('unit-two'))?.etag).toBe(second.etag);

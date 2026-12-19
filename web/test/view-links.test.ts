@@ -1,16 +1,3 @@
-/**
- * View links and the read-only view API (ticket #127, ADR 0013, web/SPEC.md →
- * View links).
- *
- * The seam is the browser's HTTP call: the test mints a view link, then acts as
- * a browser view against the real route handlers, asserting on the frame it
- * gets back and, crucially, on the Device state it must leave untouched. A view
- * reads one Device's frame and presses its Next/Mode keys without being that
- * Device, so a second poller must never disturb the per-device frame and poll
- * state the real unit's refresh planning diffs against.
- */
-
-import { sql } from 'drizzle-orm';
 import { PANEL_HEIGHT, PANEL_WIDTH, statusSchema, type Status } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -37,7 +24,6 @@ afterEach(async () => {
   }
 });
 
-/** A valid status report, so a Device has a `last_status` to leave unchanged. */
 const STATUS: Status = statusSchema.parse({
   fw: '0.2.0',
   awakeMs: 4200,
@@ -49,12 +35,10 @@ const STATUS: Status = statusSchema.parse({
   batteryMv: 3968,
 });
 
-/** Two visibly different layouts: a full-width one and a right-half one. */
 function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
   return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
 }
 
-/** Seeds the same two layouts (`full` then `half`) into every given Device. */
 async function twoLayouts(
   api: ApiHarness,
   deviceIds: readonly string[],
@@ -76,18 +60,8 @@ async function twoLayouts(
   return { full: full.id, half: half.id };
 }
 
-describe('the device_view_links migration', () => {
-  it('adds the device_view_links table', async () => {
-    const api = await harness();
-
-    const rows = await api.deps.db.all<{ name: string }>(
-      sql`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
-    );
-
-    expect(rows.map((row) => row.name)).toContain('device_view_links');
-  });
-
-  it('deletes a Device\u2019s view links when the Device is removed', async () => {
+describe('removing a Device', () => {
+  it('deletes the Device\u2019s view links', async () => {
     const api = await harness();
     await api.viewLinks.mint('dev');
     expect(await api.viewLinks.list('dev')).toHaveLength(1);
@@ -113,7 +87,6 @@ describe('minting a view link', () => {
       tokenHash: hashToken(minted.token),
       lastUsedAt: null,
     });
-    // The plaintext token itself is nowhere in the stored row.
     expect(Object.values(links[0]!)).not.toContain(minted.token);
   });
 
@@ -132,7 +105,6 @@ describe('minting a view link', () => {
     const api = await harness();
     await api.seedDevice({ id: 'other', token: 'other-token' });
 
-    // Two links for one Device, one for another, and a Device with none.
     const first = await api.viewLinks.mint('dev');
     api.clock.advance(60_000);
     const second = await api.viewLinks.mint('dev');
@@ -162,7 +134,6 @@ describe('GET /api/v1/view/frame', () => {
     expect(frame.headers.get('x-paperboy-next')).toBe('60');
     expect(frame.body).toHaveLength(96_000);
     expect(frame.gray2).toHaveLength(PANEL_WIDTH * PANEL_HEIGHT);
-    // The ETag is the Device's own: the view renders the same inputs.
     const device = await api.device().getFrame();
     expect(frame.etag).toBe(device.etag);
     expect(frame.gray2).toEqual(device.gray2);
@@ -197,7 +168,6 @@ describe('GET /api/v1/view/frame', () => {
 describe('POST /api/v1/view/button', () => {
   it('changes the Device exactly like POST /api/v1/button and returns the new frame', async () => {
     const api = await harness();
-    // A second Device with the same layouts, pressed through the real endpoint.
     const other = await api.seedDevice({ id: 'other', token: 'other-token' });
     const { half } = await twoLayouts(api, ['dev', other.id]);
 
@@ -246,8 +216,6 @@ describe('a view leaves the Device\u2019s own state alone', () => {
   it('a view poll and a view key press change nothing the Device relies on', async () => {
     const api = await harness();
 
-    // Give the Device real state: a stored frame, a poll time, a status report
-    // and a pending force-full request the hardware has not collected yet.
     const layout = await api.seedLayout({
       id: 'work',
       name: 'Work',
@@ -272,14 +240,12 @@ describe('a view leaves the Device\u2019s own state alone', () => {
     const after = (await api.deviceRecord(api.devToken))!;
     const framesAfter = await api.deps.db.select().from(frames);
 
-    // The stored frame row is byte-for-byte the same.
     expect(framesAfter).toEqual(framesBefore);
     expect(after.lastSeenAt).toEqual(before.lastSeenAt);
     expect(after.nextPollSeconds).toBe(before.nextPollSeconds);
     expect(after.lastStatus).toEqual(before.lastStatus);
     expect(after.lastStatusAt).toEqual(before.lastStatusAt);
     expect(after.forceFull).toBe(true);
-    // The press did change what it is supposed to: the Device's mode.
     expect(after.mode).not.toBe(before.mode);
   });
 });

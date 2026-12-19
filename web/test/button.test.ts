@@ -1,15 +1,3 @@
-/**
- * The button endpoint and the cycling/pinned badge (ticket #17, protocol/SPEC.md
- * → Buttons, → Layouts, cycling and pinned; web/SPEC.md → Frame renderer).
- * The device's own layouts are seeded through the dashboard actions (#114).
- *
- * The seam is the device's HTTP call: the test acts as a device, presses `next`
- * or `mode` through the real route handler, and asserts on the frame it gets
- * back — the same headers, body and `ETag` as `GET /frame` — and on the state the
- * next poll then shows. The badge goldens (seam 2) are the independent source of
- * truth for what the compositor draws.
- */
-
 import { readFile } from 'node:fs/promises';
 
 import { PANEL_HEIGHT, PANEL_WIDTH, unpackGray2 } from 'protocol';
@@ -34,7 +22,6 @@ afterEach(async () => {
   }
 });
 
-/** The decoded pixels of a committed golden frame. */
 async function goldenPixels(name: string): Promise<Uint8Array> {
   const bytes = await readFile(
     new URL(`./golden-frames/${name}.gray2`, import.meta.url),
@@ -42,7 +29,6 @@ async function goldenPixels(name: string): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(bytes));
 }
 
-/** Two visibly different layouts: a full-width one and a right-half one. */
 function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
   return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
 }
@@ -107,7 +93,6 @@ describe('POST /api/v1/button', () => {
     expect(onSecond.gray2).not.toEqual(onFirst.gray2);
     expect((await api.deviceRecord(api.devToken))!.activeLayoutId).toBe(half);
 
-    // At the end of the device's layouts, `next` wraps back to the first.
     const wrapped = await api.device().pressButton('next');
     expect(wrapped.status).toBe(200);
     expect(wrapped.refresh).toBe('full');
@@ -123,14 +108,11 @@ describe('POST /api/v1/button', () => {
 
     const onFirst = await api.device().getFrame();
 
-    // Press `next` four minutes into the first layout's five-minute dwell.
     api.clock.advance(4 * 60 * 1000);
     const onSecond = await api.device().pressButton('next');
     expect(onSecond.refresh).toBe('full');
     expect((await api.deviceRecord(api.devToken))!.activeLayoutId).toBe(half);
 
-    // The dwell restarted at the press: a second short of five more minutes the
-    // second layout is still up...
     api.clock.advance(5 * 60 * 1000 - 1000);
     const stillSecond = await api.device().getFrame({
       ifNoneMatch: onSecond.etag!,
@@ -138,7 +120,6 @@ describe('POST /api/v1/button', () => {
     expect(stillSecond.status).toBe(304);
     expect(stillSecond.etag).toBe(onSecond.etag);
 
-    // ...and once that full dwell elapses it wraps back to the first layout.
     api.clock.advance(2000);
     const advanced = await api.device().getFrame({
       ifNoneMatch: onSecond.etag!,
@@ -150,7 +131,6 @@ describe('POST /api/v1/button', () => {
   it('toggles cycling and pinned, and the badge follows the mode', async () => {
     const api = await harness();
 
-    // A new device is pinned, so its first frame carries the pinned badge.
     const pinned = await api.device().getFrame();
     expect(pinned.refresh).toBe('full');
     expect(pinned.gray2).toEqual(await goldenPixels('badge-pinned'));
@@ -161,7 +141,6 @@ describe('POST /api/v1/button', () => {
     expect((await api.deviceRecord(api.devToken))!.mode).toBe('cycling');
     expect(toggled.gray2).toEqual(await goldenPixels('badge-cycling'));
 
-    // Toggling back pins the layout it is showing and restores the pin badge.
     const back = await api.device().pressButton('mode');
     expect((await api.deviceRecord(api.devToken))!.mode).toBe('pinned');
     expect(back.gray2).toEqual(await goldenPixels('badge-pinned'));
@@ -187,8 +166,6 @@ describe('the per-device badge', () => {
 
     await api.dashboard.setBadge('dev', true);
     api.clock.advance(1000);
-    // Force a full frame: a badge-only change is a small window, so the planner
-    // would otherwise send a partial.
     const badged = await api.device().getFrame({ full: true });
 
     expect(badged.gray2).toEqual(await goldenPixels('badge-pinned'));

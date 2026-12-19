@@ -1,14 +1,3 @@
-/**
- * The shared browser-device core (ticket #96; web/SPEC.md → Device emulator
- * and Browser display).
- *
- * The seam is the public device protocol: the core is driven directly with
- * injected fetch, storage, timers and device configuration, against the real
- * route handlers in process. That proves pairing, polling, buttons, status,
- * offline behaviour, the force-full rule and factory reset all live in the
- * shared core without React or browser globals.
- */
-
 import { readFile } from 'node:fs/promises';
 
 import {
@@ -16,8 +5,8 @@ import {
   PANEL_HEIGHT,
   PANEL_ID,
   PANEL_WIDTH,
-  statusSchema,
   unpackGray2,
+  type FrameWindow,
 } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -28,15 +17,13 @@ import {
   type BrowserDeviceOptions,
   type BrowserDeviceStorageKeys,
 } from '../src/browser-device/core';
-import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
-import { createFakeTimers, type FakeTimers } from './fake-timers';
+import { createFakeTimers } from './fake-timers';
 import { valueLayout } from './fixtures';
 
 const open: ApiHarness[] = [];
 
-/** The committed hello frame with the default pinned badge: a new device's frame. */
 const PINNED_FRAME_GOLDEN = new URL(
   './golden-frames/badge-pinned.gray2',
   import.meta.url,
@@ -46,7 +33,6 @@ async function pinnedFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)));
 }
 
-/** The committed hello frame with the cycling badge: the frame after Key2. */
 const CYCLING_FRAME_GOLDEN = new URL(
   './golden-frames/badge-cycling.gray2',
   import.meta.url,
@@ -56,7 +42,6 @@ async function cyclingFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(CYCLING_FRAME_GOLDEN)));
 }
 
-/** A scripted server: answers each request with the next response in turn. */
 function scriptedServer(responses: Response[]) {
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   let index = 0;
@@ -71,7 +56,6 @@ function scriptedServer(responses: Response[]) {
   };
 }
 
-/** A `200` frame response holding the hello golden bytes. */
 async function frameResponse(next: number, etag = '"hello"'): Promise<Response> {
   return new Response(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)), {
     status: 200,
@@ -84,7 +68,6 @@ async function frameResponse(next: number, etag = '"hello"'): Promise<Response> 
   });
 }
 
-/** A JSON response, as the pairing API sends its two answers. */
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -92,14 +75,15 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-/** Runs `count` scheduled wakes in turn, as the browser would over time. */
-async function fireTimes(timers: FakeTimers, count: number): Promise<void> {
-  for (let index = 0; index < count; index += 1) {
-    await timers.fire();
-  }
+function inside(window: FrameWindow, x: number, y: number): boolean {
+  return (
+    x >= window.x &&
+    x < window.x + window.w &&
+    y >= window.y &&
+    y < window.y + window.h
+  );
 }
 
-/** Core storage keys owned by the shell, not the core. */
 const STORAGE_KEYS: BrowserDeviceStorageKeys = {
   token: 'paperboy.test.token',
   deviceId: 'paperboy.test.deviceId',
@@ -120,7 +104,6 @@ afterEach(async () => {
   }
 });
 
-/** Opens one core configured like a browser display, through the real routes. */
 function openCore(
   api: ApiHarness,
   overrides: Partial<BrowserDeviceOptions> = {},
@@ -139,13 +122,11 @@ function openCore(
     storageKeys: STORAGE_KEYS,
     fw: 'display/0.1.0',
     hwId: 'display-test-1',
-    reportBattery: false,
     ...overrides,
   });
   return { device, storage, timers, requests };
 }
 
-/** Opens a core, pairs it with the dashboard and lets it draw its first frame. */
 async function pairedCore(
   api: ApiHarness,
   overrides: Partial<BrowserDeviceOptions> = {},
@@ -170,17 +151,8 @@ describe('browser-device core: pairing and polling', () => {
     expect(pairing.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
     expect(pairing.pairingExpiresS).toBeGreaterThan(0);
     expect(pairing.frame).toBeNull();
-    expect(pairing.log).toEqual([
-      {
-        method: 'POST',
-        path: '/api/v1/devices/pair',
-        status: 202,
-        bytes: expect.any(Number),
-      },
-    ]);
     expect(tab.timers.pendingMs).toBe(5_000);
 
-    // The configured identity is the shell's, sent in the protocol's pair body.
     const pairRequest = tab.requests[0];
     expect(pairRequest.input).toBe('/api/v1/devices/pair');
     expect(JSON.parse(String(pairRequest.init?.body))).toEqual({
@@ -203,19 +175,10 @@ describe('browser-device core: pairing and polling', () => {
     expect(state.frame?.pixels).toEqual(await pinnedFramePixels());
     expect(state.nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
-    expect(
-      state.log.map((entry) => `${entry.method} ${entry.path} ${entry.status}`),
-    ).toEqual([
-      'GET /api/v1/frame 200',
-      'POST /api/v1/devices/pair 200',
-      'POST /api/v1/devices/pair 202',
-    ]);
 
-    // Credentials use the shell-supplied storage keys, not emulator keys.
     expect(tab.storage.get(STORAGE_KEYS.token)).toBeTruthy();
     expect(tab.storage.get(STORAGE_KEYS.deviceId)).toBe(state.deviceId);
     expect(tab.storage.get(STORAGE_KEYS.etag)).toBeTruthy();
-    expect(tab.storage.get('paperboy.emulator.token')).toBeNull();
   });
 
   it('polls following X-Paperboy-Next and keeps its frame through a 304', async () => {
@@ -232,7 +195,6 @@ describe('browser-device core: pairing and polling', () => {
       timers,
       fw: 'display/0.1.0',
       hwId: 'display-test-1',
-      reportBattery: false,
     });
 
     await device.start();
@@ -247,45 +209,23 @@ describe('browser-device core: pairing and polling', () => {
     expect(state.frame!.pixels).toEqual(pixels);
     expect(state.nextPollSeconds).toBe(90);
     expect(timers.pendingMs).toBe(90_000);
-    expect(state.log[0]).toEqual({
-      method: 'GET',
-      path: '/api/v1/frame',
-      status: 304,
-      bytes: 0,
-    });
     expect(server.requests.map((request) => request.url)).toEqual([
       '/api/v1/devices/pair',
       '/api/v1/frame',
       '/api/v1/frame',
     ]);
-    // The poll offered the ETag it was given, with the stored device token.
     const secondPollHeaders = new Headers(server.requests[2].init?.headers);
     expect(secondPollHeaders.get('if-none-match')).toBe('"first"');
     expect(secondPollHeaders.get('authorization')).toBe('Bearer token_1');
   });
 
-  it('wakes from a quiet-hours sleep at once, revalidating with its ETag and following the resumed schedule', async () => {
+  it('wakes from a quiet-hours sleep at once, revalidating with its ETag', async () => {
     const api = await harness({
       now: '2026-01-05T23:00:00.000Z',
       frameInputs: createFakeFrameInputs({}),
     });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: [
-        {
-          id: 'hello',
-          type: 'hello',
-          box: { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT },
-        },
-      ],
-    });
-    await api.settings.createQuietHours({
-      name: 'Night',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
+    await api.settings.write({
+      quietHours: { enabled: true, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
 
     const tab = openCore(api);
@@ -293,9 +233,7 @@ describe('browser-device core: pairing and polling', () => {
     await api.dashboard.pairByCode(tab.device.getState().pairingCode!);
     await tab.timers.fire();
 
-    // Quiet hours are open: the server told it to sleep until 07:00.
-    const sleeping = tab.device.getState();
-    expect(sleeping.nextPollSeconds).toBe(8 * 60 * 60);
+    expect(tab.device.getState().nextPollSeconds).toBe(8 * 60 * 60);
     expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
     const etag = tab.storage.get(STORAGE_KEYS.etag);
     expect(etag).toBeTruthy();
@@ -303,32 +241,16 @@ describe('browser-device core: pairing and polling', () => {
       tab.requests.filter((request) => request.input.startsWith('/api/v1/frame'));
     const pollsBefore = framePolls().length;
 
-    // Quiet hours end while the display sleeps. Waking it cancels the long
-    // wait, polls now with the stored ETag (so an unchanged Frame is a cheap
-    // 304), and schedules the next poll from that answer.
     api.clock.set('2026-01-06T07:00:30.000Z');
     await tab.device.wake();
 
-    const awake = tab.device.getState();
     expect(framePolls()).toHaveLength(pollsBefore + 1);
-    expect(
-      awake.log.find(
-        (entry) => entry.method === 'GET' && entry.path === '/api/v1/frame',
-      ),
-    ).toEqual({
-      method: 'GET',
-      path: '/api/v1/frame',
-      status: 304,
-      bytes: 0,
-    });
-    expect(awake.nextPollSeconds).toBe(60);
+    expect(tab.device.getState().nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
     const wakePoll = framePolls()[framePolls().length - 1]!;
     expect(new Headers(wakePoll.init?.headers).get('if-none-match')).toBe(
       etag,
     );
-    const token = tab.storage.get(STORAGE_KEYS.token)!;
-    expect((await api.deviceRecord(token))?.nextPollSeconds).toBe(60);
   });
 
   it('keeps a deterministic, storage-free server snapshot before start', () => {
@@ -361,157 +283,68 @@ describe('browser-device core: pairing and polling', () => {
   });
 });
 
-describe('browser-device core: buttons and status', () => {
+describe('browser-device core: frames and keys', () => {
   it('posts Key1 and Key2 through POST /button and draws the returned frames', async () => {
     const api = await harness();
     const tab = await pairedCore(api);
     const pinned = Uint8Array.from(tab.device.getState().frame!.pixels);
 
-    // Key1 (`next`) is a server call whose answer is the same pinned frame.
     await tab.device.pressKey('next');
-    expect(tab.device.getState().log[0]).toMatchObject({
-      method: 'POST',
-      path: '/api/v1/button',
-      status: 200,
-    });
     expect(tab.device.getState().frame!.pixels).toEqual(pinned);
 
-    // Key2 (`mode`) flips to cycling, and the frame it draws carries the
-    // cycling badge.
     await tab.device.pressKey('mode');
     const state = tab.device.getState();
-    expect(state.log[0]).toMatchObject({
-      method: 'POST',
-      path: '/api/v1/button',
-      status: 200,
-    });
     expect(state.frame!.format).toBe('gray2');
     expect(state.frame!.refresh).toBe('full');
     expect(state.frame!.pixels).toEqual(await cyclingFramePixels());
-    expect(state.refreshCounts.full).toBe(3);
     const cycling = Uint8Array.from(state.frame!.pixels);
 
-    // Key3's short press is local: it asks the server for a full gray frame.
     await tab.device.pressKey('full');
     const fullState = tab.device.getState();
-    expect(fullState.log[0]).toMatchObject({
-      method: 'GET',
-      path: '/api/v1/frame?full=1',
-      status: 200,
-    });
     expect(fullState.frame!.format).toBe('gray2');
     expect(fullState.frame!.refresh).toBe('full');
     expect(fullState.frame!.pixels).toEqual(cycling);
+    const lastRequest = [...tab.requests].reverse()[0]!;
+    expect(lastRequest.input).toBe('/api/v1/frame?full=1');
   });
 
-  it('reports its configured firmware and omits batteryMv when battery reporting is off', async () => {
-    const api = await harness();
-    const tab = await pairedCore(api, {
-      fw: 'display/0.1.0',
-      hwId: 'display-test-1',
-      reportBattery: false,
+  it('changes only a partial frame window', async () => {
+    const api = await harness({
+      frameInputs: createFakeFrameInputs({
+        layout: valueLayout,
+        data: { value: '1' },
+      }),
     });
-    const deviceId = tab.device.getState().deviceId!;
-
-    await fireTimes(tab.timers, 16);
-
-    const device = (await api.dashboard.listDevices()).find(
-      (candidate) => candidate.id === deviceId,
-    );
-    const status = statusSchema.parse(device!.status);
-    expect(status.fw).toBe('display/0.1.0');
-    expect(status.batteryMv).toBeUndefined();
-    expect(Object.hasOwn(status, 'batteryMv')).toBe(false);
-    expect(status.refreshCounts.full).toBe(1);
-    expect(device!.lastStatusAt).not.toBeNull();
-    expect(
-      tab.device
-        .getState()
-        .log.some(
-          (entry) =>
-            entry.method === 'POST' &&
-            entry.path === '/api/v1/status' &&
-            entry.status === 204,
-        ),
-    ).toBe(true);
-  });
-
-  it('reports the adjustable battery voltage when battery reporting is on', async () => {
-    const api = await harness();
-    const tab = await pairedCore(api, {
-      fw: 'emulator/0.1.0',
-      hwId: 'emu-test-1',
-      reportBattery: true,
-      batteryMv: 3_800,
-    });
-    const deviceId = tab.device.getState().deviceId!;
-
-    tab.device.setBatteryMv(3_712);
-    await fireTimes(tab.timers, 16);
-
-    const device = (await api.dashboard.listDevices()).find(
-      (candidate) => candidate.id === deviceId,
-    );
-    expect(device!.status!.batteryMv).toBe(3_712);
-    expect(device!.status!.fw).toBe('emulator/0.1.0');
-  });
-});
-
-describe('browser-device core: offline, refresh policy and factory reset', () => {
-  it('backs off while offline, draws the badge after three failures, and clears it online', async () => {
-    const api = await harness();
     const tab = await pairedCore(api);
-    const pixels = Uint8Array.from(tab.device.getState().frame!.pixels);
+    const before = Uint8Array.from(tab.device.getState().frame!.pixels);
 
-    await tab.device.setOffline(true);
-    expect(tab.device.getState().log[0]).toMatchObject({
-      method: 'GET',
-      path: '/api/v1/frame',
-      status: 0,
-      retryInSeconds: 60,
-    });
-    expect(tab.timers.pendingMs).toBe(60_000);
-
+    api.frameInputs.set({ data: { value: '2' } });
+    api.clock.advance(60_000);
     await tab.timers.fire();
-    expect(tab.device.getState().log[0].retryInSeconds).toBe(120);
-    expect(tab.timers.pendingMs).toBe(120_000);
 
-    await tab.timers.fire();
-    expect(tab.device.getState().offlineBadge).toBe(true);
-    expect(tab.device.getState().log[0].retryInSeconds).toBe(300);
-    expect(tab.timers.pendingMs).toBe(300_000);
+    const frame = tab.device.getState().frame!;
+    expect(frame.refresh).toBe('partial');
+    expect(frame.format).toBe('bw1');
+    const window = frame.window;
+    expect(window).toBeDefined();
 
-    await tab.timers.fire();
-    expect(tab.device.getState().log[0].retryInSeconds).toBe(300);
-    expect(tab.device.getState().failedAttempts).toBe(4);
-    expect(tab.device.getState().frame!.pixels).toEqual(pixels);
-
-    // Key1 and Key2 do nothing offline; Key3 still asks for a full frame.
-    const callsBefore = tab.device.getState().log.length;
-    await tab.device.pressKey('next');
-    await tab.device.pressKey('mode');
-    expect(tab.device.getState().log.length).toBe(callsBefore);
-    await tab.device.pressKey('full');
-    expect(tab.device.getState().log[0]).toMatchObject({
-      method: 'GET',
-      path: '/api/v1/frame?full=1',
-      status: 0,
-      note: 'offline',
-    });
-
-    await tab.device.setOffline(false);
-    const state = tab.device.getState();
-    expect(state.offlineBadge).toBe(false);
-    expect(state.failedAttempts).toBe(0);
-    // Back online it serves the pending full-frame request rather than a 304.
-    expect(
-      state.log.find((entry) => entry.path.startsWith('/api/v1/frame')),
-    ).toMatchObject({
-      method: 'GET',
-      path: '/api/v1/frame?full=1',
-      status: 200,
-    });
-    expect(state.frame!.refresh).toBe('full');
+    let insideChanges = 0;
+    let outsideChanges = 0;
+    for (let y = 0; y < PANEL_HEIGHT; y += 1) {
+      for (let x = 0; x < PANEL_WIDTH; x += 1) {
+        const pixel = y * PANEL_WIDTH + x;
+        if (before[pixel] === frame.pixels[pixel]) {
+          continue;
+        }
+        if (inside(window as FrameWindow, x, y)) {
+          insideChanges += 1;
+        } else {
+          outsideChanges += 1;
+        }
+      }
+    }
+    expect(outsideChanges).toBe(0);
+    expect(insideChanges).toBeGreaterThan(0);
   });
 
   it('forces a full ?full=1 poll after five non-full refreshes', async () => {
@@ -522,23 +355,13 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
       }),
     });
     const tab = await pairedCore(api);
-    expect(tab.device.getState().refreshCounts).toEqual({
-      full: 1,
-      fast: 0,
-      partial: 0,
-    });
-    expect(tab.device.getState().nonFullRefreshes).toBe(0);
 
-    // Five small changes in a row: five partials, no full among them.
     for (let value = 2; value <= NON_FULL_REFRESH_LIMIT + 1; value += 1) {
       api.frameInputs.set({ data: { value: String(value) } });
       api.clock.advance(60_000);
       await tab.timers.fire();
       expect(tab.device.getState().frame!.refresh).toBe('partial');
     }
-    expect(tab.device.getState().nonFullRefreshes).toBe(
-      NON_FULL_REFRESH_LIMIT,
-    );
 
     api.frameInputs.set({ data: { value: 'full-now' } });
     api.clock.advance(60_000);
@@ -547,16 +370,15 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     const state = tab.device.getState();
     expect(state.frame!.refresh).toBe('full');
     expect(state.frame!.format).toBe('gray2');
-    expect(state.log[0]).toMatchObject({
-      method: 'GET',
-      path: '/api/v1/frame?full=1',
-      status: 200,
-    });
-    expect(state.refreshCounts).toEqual({ full: 2, fast: 0, partial: 5 });
-    expect(state.nonFullRefreshes).toBe(0);
+    const lastFramePoll = [...tab.requests]
+      .reverse()
+      .find((request) => request.input.startsWith('/api/v1/frame'));
+    expect(lastFramePoll?.input).toBe('/api/v1/frame?full=1');
   });
+});
 
-  it('factory-resets to pairing, wiping credentials while keeping its hardware id', async () => {
+describe('browser-device core: reset', () => {
+  it('wipes credentials and pairs again, keeping its hardware id', async () => {
     const api = await harness();
     const tab = await pairedCore(api);
     const deviceId = tab.device.getState().deviceId!;
@@ -564,7 +386,7 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     expect(tab.storage.get(STORAGE_KEYS.deviceId)).toBe(deviceId);
     expect(tab.storage.get(STORAGE_KEYS.etag)).toBeTruthy();
 
-    await tab.device.factoryReset();
+    await tab.device.reset();
 
     const state = tab.device.getState();
     expect(state.phase).toBe('pairing');
@@ -572,17 +394,11 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     expect(state.deviceId).toBeNull();
     expect(state.frame).toBeNull();
     expect(state.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
-    expect(state.log[0]).toMatchObject({
-      method: 'POST',
-      path: '/api/v1/devices/pair',
-      status: 202,
-    });
     expect(tab.storage.get(STORAGE_KEYS.token)).toBeNull();
     expect(tab.storage.get(STORAGE_KEYS.deviceId)).toBeNull();
     expect(tab.storage.get(STORAGE_KEYS.etag)).toBeNull();
     expect(tab.timers.pendingMs).toBe(5_000);
 
-    // The fresh pairing request keeps the same shell-owned hardware id.
     const lastPair = [...tab.requests]
       .reverse()
       .find((request) => request.input === '/api/v1/devices/pair');
@@ -590,5 +406,21 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
       hwId: 'display-test-1',
       fw: 'display/0.1.0',
     });
+  });
+
+  it('wipes its token and returns to pairing when it gets a 401', async () => {
+    const api = await harness();
+    const tab = await pairedCore(api);
+    const deviceId = tab.device.getState().deviceId!;
+
+    expect(await api.dashboard.remove(deviceId)).toBe(true);
+    await tab.timers.fire();
+
+    const state = tab.device.getState();
+    expect(state.phase).toBe('pairing');
+    expect(state.deviceId).toBeNull();
+    expect(state.frame).toBeNull();
+    expect(tab.storage.get(STORAGE_KEYS.token)).toBeNull();
+    expect(tab.timers.pendingMs).toBe(5_000);
   });
 });

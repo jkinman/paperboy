@@ -1,15 +1,3 @@
-/**
- * The frame renderer: a layout of TSX widgets → panel-ready output.
- *
- * Pipeline: compose the widgets on the panel → Satori (TSX → SVG) → resvg
- * (SVG → RGBA pixels) → grayscale → quantise to 4 grays (threshold for text
- * and UI, dither for charts and images) → encode the quantised frame as a PNG
- * and pack `gray2` and `bw1`.
- *
- * It is deterministic given its inputs and the bundled fonts: no network, no
- * clock, no randomness.
- */
-
 import { Resvg } from '@resvg/resvg-js';
 import { PANEL_HEIGHT, PANEL_WIDTH, packBw1, packGray2 } from 'protocol';
 import satori from 'satori';
@@ -32,10 +20,8 @@ import type {
   WidgetInstance,
 } from './types';
 
-/** The panel's 4 gray levels: 0 is black, 3 is white. */
 const GRAY_LEVELS = 4;
 
-/** Renders a layout to a reviewable PNG and the packed `gray2`/`bw1` bodies. */
 export async function render(
   layout: Layout,
   data: WidgetData = {},
@@ -95,7 +81,6 @@ export async function render(
   };
 }
 
-/** Scales 0..3 levels to the 0..255 a grayscale PNG expects. */
 function scaleLevels(levels: Uint8Array): Uint8Array {
   const scale = 255 / (GRAY_LEVELS - 1);
   const scaled = new Uint8Array(levels.length);

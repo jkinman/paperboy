@@ -1,14 +1,3 @@
-/**
- * The Sources page (web/SPEC.md → Dashboard screens → Sources).
- *
- * One screen of the dashboard: every source the server knows about, its last
- * fetch and last error, a sample of the data it last returned, and which of its
- * credentials are missing — so a feed can be fixed without reading logs. The
- * OpenRouter activity source (#85) gets a per-model spend table where the raw
- * sample would be. It reads through the source status module; there is nothing
- * to edit here yet.
- */
-
 import { DashboardShell } from '@/components/dashboard-shell';
 import {
   Card,
@@ -69,10 +58,6 @@ export default async function SourcesPage() {
   );
 }
 
-/**
- * How to connect Claude plan usage: one token from `claude setup-token`, kept in
- * Doppler. The server does the rest, so the steps stay short.
- */
 function ClaudeSetupCard({ status }: { readonly status?: SourceStatus }) {
   const connected =
     status !== undefined &&
@@ -116,7 +101,6 @@ function ClaudeSetupCard({ status }: { readonly status?: SourceStatus }) {
   );
 }
 
-/** One source: its cadence, last fetch, last error and sample. */
 function SourceRow({ status }: { readonly status: SourceStatus }) {
   return (
     <li className="flex flex-col gap-2 rounded-lg border p-4">
@@ -165,7 +149,6 @@ function SourceRow({ status }: { readonly status: SourceStatus }) {
   );
 }
 
-/** The per-model spend table: one row per model, under OpenRouter. */
 function OpenRouterModelsTable({
   activity,
 }: {
@@ -211,12 +194,10 @@ function OpenRouterModelsTable({
   );
 }
 
-/** `12.3` → `$12.30`. */
 function formatUsd(value: number): string {
   return `$${value.toFixed(2)}`;
 }
 
-/** `push-fed`, or the refresh cadence in words. */
 function formatInterval(status: SourceStatus): string {
   if (status.pushFed || status.intervalMs === null) {
     return 'push-fed';
@@ -229,7 +210,6 @@ function formatInterval(status: SourceStatus): string {
   return hours === 1 ? 'hourly' : `every ${hours} h`;
 }
 
-/** `YYYY-MM-DD HH:MM UTC`, or `never`. */
 function formatInstant(at: Date | null): string {
   if (at === null) {
     return 'never';

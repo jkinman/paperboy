@@ -115,7 +115,7 @@ poll renders a new frame — no separate staleness flag.
 | Screen | What it shows |
 |---|---|
 | `/sources` | Each source's last fetch, last error, sample data and missing credentials |
-| `/settings` | Timezone, units, weather location, weekly budgets and quiet hours with a night layout |
+| `/settings` | Timezone, units, weather location, weekly budgets and quiet hours (one on/off nightly range) |
 
 Settings are stored in one row and read by both sources (through their fetch
 context) and widgets (through the frame's inputs), so a settings save reaches

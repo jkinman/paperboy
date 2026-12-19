@@ -1,19 +1,3 @@
-/**
- * The Devices page (web/SPEC.md → Dashboard screens → Devices).
- *
- * One screen of the dashboard: pair a device by typing the code off its panel,
- * and the list of devices already paired with the status each one last
- * reported (online or offline, last seen, RSSI, firmware, awake time, wakes,
- * reset reason, memory, battery, refresh counts and its recent log lines).
- * Legacy browser displays and emulators are labelled and hide their fake
- * hardware telemetry; emulator rows link to `/emulator/<hwId>`, and every row
- * has an **Open in browser** action that mints a view link and opens
- * `/display/<deviceId>#k=<token>` (ADR 0013) and lists the device's view links
- * with **Revoke**. It reads the database directly through the dashboard's
- * device module; the pair form's work happens in the `pairDeviceAction` server
- * action.
- */
-
 import type { ReactNode } from 'react';
 import type { Status } from 'protocol';
 
@@ -35,7 +19,7 @@ import {
   type DeviceSummary,
   type DeviceViewLinkSummary,
 } from '@/dashboard/devices';
-import { listLayoutOptions, type LayoutOption } from '@/dashboard/layouts';
+import { listLayoutOptions, type LayoutOption } from '@/layouts';
 
 import {
   forceFullRefreshAction,
@@ -93,7 +77,6 @@ export default async function DevicesPage() {
   );
 }
 
-/** One device: its identity, whether it is online, and its last status report. */
 function DeviceRow({
   device,
   layouts,
@@ -153,7 +136,6 @@ function DeviceRow({
   );
 }
 
-/** The frame the device is showing, as a 1:1 thumbnail scaled down by CSS. */
 function Thumbnail({ device }: { readonly device: DeviceSummary }) {
   if (device.thumbnail === null) {
     return (
@@ -175,7 +157,6 @@ function Thumbnail({ device }: { readonly device: DeviceSummary }) {
   );
 }
 
-/** One device's view links, with a Revoke per link (ADR 0013, #128). */
 function DeviceViewLinks({
   links,
 }: {
@@ -214,10 +195,6 @@ function DeviceViewLinks({
   );
 }
 
-/**
- * Rename, open in a browser view, force a full refresh and remove, as the owner
- * does from the list.
- */
 function DeviceActions({ device }: { readonly device: DeviceSummary }) {
   return (
     <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-end sm:justify-between">
@@ -274,7 +251,6 @@ function DeviceActions({ device }: { readonly device: DeviceSummary }) {
   );
 }
 
-/** The small online / offline / never-connected pill. */
 function StateBadge({
   state,
 }: {
@@ -304,7 +280,6 @@ function StateBadge({
   );
 }
 
-/** The fields of a device's last status report, laid out for a phone. */
 function DeviceStatus({
   status,
   showHardwareTelemetry,
@@ -355,7 +330,6 @@ function DeviceStatus({
   );
 }
 
-/** One labelled status field. */
 function Field({
   label,
   children,
@@ -373,27 +347,22 @@ function Field({
   );
 }
 
-/** `YYYY-MM-DD`, from the stored instant (UTC, so it is deterministic). */
 function formatDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
-/** `YYYY-MM-DD HH:MM UTC`, from the stored instant. */
 function formatDateTime(at: Date): string {
   return `${at.toISOString().slice(0, 10)} ${at.toISOString().slice(11, 16)} UTC`;
 }
 
-/** How long a wake took: milliseconds below a second, seconds above. */
 function formatAwake(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-/** Free heap, in kibibytes. */
 function formatBytes(bytes: number): string {
   return `${Math.round(bytes / 1024)} KiB`;
 }
 
-/** Battery voltage, in volts. */
 function formatBattery(mv: number): string {
   return `${(mv / 1000).toFixed(2)} V`;
 }

@@ -1,51 +1,47 @@
-/**
- * The app's settings (web/SPEC.md → Dashboard screens → Settings).
- *
- * Timezone, units, weather location and weekly budgets, held as one row and read
- * by both sources (through their fetch context) and widgets (through the frame's
- * inputs). Values are typed here, and a partial write merges into what is
- * stored, so the Settings form can save one field without disturbing the rest.
- */
-
 import { eq } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { settings } from '../db/schema';
 import { decodeJson } from '../lib/json';
 
-/** The unit system the owner reads temperatures and distances in. */
 export type Units = 'metric' | 'imperial';
 
-/** The coarse location the weather source fetches for. */
 export interface WeatherLocation {
   readonly name: string;
   readonly latitude: number;
   readonly longitude: number;
 }
 
-/** Everything on the Settings page, and everything sources and widgets read. */
-export interface Settings {
-  /** An IANA timezone, e.g. `Europe/London`. */
-  readonly timezone: string;
-  readonly units: Units;
-  /** Null until the owner sets a location; the weather source needs one. */
-  readonly weatherLocation: WeatherLocation | null;
-  /** A weekly budget per provider id (web/SPEC.md → Gauges → Budget). */
-  readonly budgets: Readonly<Record<string, number>>;
+export interface QuietHoursSetting {
+  readonly enabled: boolean;
+  readonly startMinute: number;
+  readonly endMinute: number;
 }
 
-/** What the app uses before the owner saves anything: safe and locale-neutral. */
+export interface Settings {
+  readonly timezone: string;
+  readonly units: Units;
+  readonly weatherLocation: WeatherLocation | null;
+  readonly budgets: Readonly<Record<string, number>>;
+  readonly quietHours: QuietHoursSetting;
+}
+
+export const DEFAULT_QUIET_HOURS: QuietHoursSetting = {
+  enabled: false,
+  startMinute: 22 * 60,
+  endMinute: 7 * 60,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   timezone: 'UTC',
   units: 'metric',
   weatherLocation: null,
   budgets: {},
+  quietHours: DEFAULT_QUIET_HOURS,
 };
 
-/** The single settings row's id. */
 export const SETTINGS_ID = 'app';
 
-/** Reads the settings, or the defaults before anything has been saved. */
 export async function readSettings(db: Db): Promise<Settings> {
   const rows = await db
     .select()
@@ -61,16 +57,25 @@ export async function readSettings(db: Db): Promise<Settings> {
     units: row.units === 'imperial' ? 'imperial' : 'metric',
     weatherLocation: decodeLocation(row.weatherLocation),
     budgets: decodeBudgets(row.budgets),
+    quietHours: {
+      enabled: row.quietHoursEnabled,
+      startMinute: row.quietHoursStartMinute,
+      endMinute: row.quietHoursEndMinute,
+    },
   };
 }
 
-/** Merges `patch` into the stored settings and returns the saved result. */
 export async function writeSettings(
   db: Db,
   patch: Partial<Settings>,
   now: Date,
 ): Promise<Settings> {
-  const next: Settings = { ...(await readSettings(db)), ...patch };
+  const current = await readSettings(db);
+  const next: Settings = {
+    ...current,
+    ...patch,
+    quietHours: { ...current.quietHours, ...patch.quietHours },
+  };
   const values = {
     id: SETTINGS_ID,
     timezone: next.timezone,
@@ -78,6 +83,9 @@ export async function writeSettings(
     weatherLocation:
       next.weatherLocation === null ? null : JSON.stringify(next.weatherLocation),
     budgets: JSON.stringify(next.budgets),
+    quietHoursEnabled: next.quietHours.enabled,
+    quietHoursStartMinute: next.quietHours.startMinute,
+    quietHoursEndMinute: next.quietHours.endMinute,
     updatedAt: now,
   };
   await db

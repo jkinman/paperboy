@@ -1,13 +1,3 @@
-/**
- * Seeding devices (web/SPEC.md → Other decisions).
- *
- * A small, explicit way to put devices in a database: the API test harness
- * seeds one so tests have a device with a known token, and later tickets (the
- * emulator, demo data) can seed more. In production devices arrive through
- * pairing (#5), so the app itself never seeds one. Seeding is idempotent, so
- * restarting doesn't fail on the unique token hash.
- */
-
 import { randomUUID } from 'node:crypto';
 
 import { eq } from 'drizzle-orm';
@@ -16,7 +6,6 @@ import { hashToken } from '../device/tokens';
 import type { Db } from './client';
 import { devices, type DeviceRow } from './schema';
 
-/** The id of the seeded development device. */
 export const DEV_DEVICE_ID = 'dev';
 
 export interface DeviceSeed {
@@ -27,10 +16,6 @@ export interface DeviceSeed {
   readonly hwId?: string | null;
 }
 
-/**
- * Inserts a device holding `token`, or returns the existing device when that
- * token is already seeded. The token itself is only ever hashed.
- */
 export async function seedDevice(db: Db, seed: DeviceSeed): Promise<DeviceRow> {
   const row = {
     id: seed.id ?? `device_${randomUUID()}`,
@@ -54,7 +39,6 @@ export async function seedDevice(db: Db, seed: DeviceSeed): Promise<DeviceRow> {
   return existing[0]!;
 }
 
-/** Seeds the development device this app exposes locally, idempotently. */
 export async function seedDevDevice(
   db: Db,
   token: string,

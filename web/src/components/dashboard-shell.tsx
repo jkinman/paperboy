@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { signOutAction } from '@/auth/actions';
 
-/** The dashboard's top-level pages, in nav order. */
 const NAV = [
   { href: '/', label: 'Overview' },
   { href: '/devices', label: 'Devices' },
@@ -14,13 +13,6 @@ const NAV = [
   { href: '/emulator', label: 'Emulator' },
 ] as const;
 
-/**
- * The dashboard shell every page renders inside (web/SPEC.md → Dashboard
- * screens): a compact header that stacks on a phone and sits in one row from
- * `sm:` up. The owner is always signed in by the time a page renders — the
- * dashboard proxy guarantees it — so the header shows the nav and a sign-out
- * button.
- */
 export function DashboardShell({
   title,
   children,

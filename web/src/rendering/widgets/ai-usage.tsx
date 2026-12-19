@@ -7,7 +7,7 @@ import {
 } from '../../sources/openrouter-spend';
 import { GROK_SOURCE_ID, isGrokUsage, type GrokUsage } from '../../sources/grok';
 import type { Widget, WidgetData } from '../types';
-import { formatInstant, gaugesFrom, percentLeft } from './gauge';
+import { gaugesFrom, percentLeft, resetLine } from './gauge';
 
 const MUTED = '#4a4a4a';
 
@@ -80,12 +80,7 @@ function AllowanceRow({
     );
   }
   const percent = percentLeft(gauge);
-  const reset =
-    gauge.resetsAt === null ? '' : `resets ${formatInstant(gauge.resetsAt, timezone)}`;
-  const empty =
-    gauge.warning && gauge.projection !== null
-      ? `empty ${formatInstant(gauge.projection, timezone)}`
-      : null;
+  const reset = resetLine(gauge, timezone);
   return (
     <div style={{ ...row, gap: 16 }}>
       <div style={{ width: 120, fontSize: 26, fontWeight: 600 }}>{name}</div>
@@ -95,21 +90,6 @@ function AllowanceRow({
       <Bar fraction={percent / 100} />
       <div style={{ display: 'flex', flexDirection: 'column', width: 190 }}>
         <div style={{ fontSize: 20 }}>{reset}</div>
-        {empty === null ? null : (
-          <div
-            style={{
-              display: 'flex',
-              alignSelf: 'flex-start',
-              padding: '1px 8px',
-              backgroundColor: '#000000',
-              color: '#ffffff',
-              fontSize: 18,
-              fontWeight: 600,
-            }}
-          >
-            {empty}
-          </div>
-        )}
       </div>
     </div>
   );

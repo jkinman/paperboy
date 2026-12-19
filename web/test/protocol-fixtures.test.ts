@@ -1,17 +1,3 @@
-/**
- * The protocol fixtures are the firmware's byte-exact contract (spec #1 →
- * Testing Decisions → "Protocol fixtures as the firmware contract").
- *
- * This suite regenerates every fixture from the real server in memory and
- * compares it with the committed file, so a server change that alters the
- * contract fails here until the fixtures are regenerated:
- *
- *   pnpm generate-fixtures
- *
- * Every fixture the server can produce today is covered; none wait on a later
- * ticket since #17 filled the button fixtures in.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -56,7 +42,6 @@ describe('protocol fixtures', () => {
 
   it('gives every frame fixture a body whose length matches its format and window', async () => {
     const fixtures = await readFrameFixtures();
-    // The real frames the server serves today are covered; a stub is skipped.
     expect(fixtures.map((fixture) => fixture.name)).toContain('frame-full.json');
 
     for (const { name, meta } of fixtures) {
@@ -84,7 +69,6 @@ describe('protocol fixtures', () => {
   });
 });
 
-/** The pixels a `bw1` fixture's window covers, or the full panel without one. */
 function decodedPixels(meta: FrameFixtureMeta): number {
   const window = frameFixtureWindow(meta);
   return (window?.w ?? PANEL_WIDTH) * (window?.h ?? PANEL_HEIGHT);

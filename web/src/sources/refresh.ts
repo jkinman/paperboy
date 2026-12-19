@@ -1,17 +1,3 @@
-/**
- * The cron refresh (web/SPEC.md → Pipeline: "Cron, every minute: refresh each
- * source that is due, then mark affected frames stale").
- *
- * A source is **due** when its interval has elapsed since its last good fetch.
- * A due source is fetched, its value (or its failure) recorded; a source that is
- * not due, or push-fed, is left alone. Fetchers are injected and the clock is
- * passed in, so the whole run is deterministic in tests.
- *
- * "Mark dependent frames stale" needs no separate flag: a source's value is part
- * of the frame's inputs, so storing a new value changes the frame's input hash
- * and the device's next poll renders a new frame.
- */
-
 import type { Db } from '../db/client';
 import type { SourceFetcher, SourceFetchers } from '../api/deps';
 import { recordReadings } from '../gauges';
@@ -19,30 +5,21 @@ import { readSettings } from '../settings/settings';
 import { readSourceStates, recordSourceFailure, recordSourceSuccess } from './state';
 import type { SourceRegistry } from './registry';
 
-/** What happened to one source on a tick. */
 export type SourceRunStatus = 'fetched' | 'failed' | 'skipped';
 
-/** The outcome of trying one source, in registry order. */
 export interface SourceRunResult {
   readonly id: string;
   readonly status: SourceRunStatus;
-  /** The error message when the run failed. */
   readonly error?: string;
 }
 
-/** Everything a refresh needs: the database, the instant, the sources and fetchers. */
 export interface RefreshSourcesOptions {
   readonly db: Db;
-  /** The tick's instant, taken from the injected clock. */
   readonly now: Date;
   readonly sources: SourceRegistry;
   readonly fetchers: SourceFetchers;
 }
 
-/**
- * Refreshes every source that is due, in registry order, and reports what each
- * did. One failing source never stops the others.
- */
 export async function refreshDueSources(
   options: RefreshSourcesOptions,
 ): Promise<SourceRunResult[]> {
@@ -57,7 +34,6 @@ export async function refreshDueSources(
   for (const definition of sources.definitions()) {
     const { id, intervalMs } = definition;
     if (intervalMs === undefined) {
-      // Push-fed: it waits for a push rather than being fetched.
       continue;
     }
 
@@ -77,11 +53,9 @@ export async function refreshDueSources(
         continue;
       }
       await recordSourceSuccess(db, id, value, now);
-      // A fetched gauge source's value is also a reading the model stores, so
-      // the cron feeds the gauge as well as the Sources page (#24).
       const readings = definition.readings?.(value, now) ?? [];
       if (readings.length > 0) {
-        await recordReadings(db, readings, now);
+        await recordReadings(db, readings);
       }
       results.push({ id, status: 'fetched' });
     } catch (cause) {
@@ -94,7 +68,6 @@ export async function refreshDueSources(
   return results;
 }
 
-/** Whether a source fetched at `lastFetchedAt` is due again at `now`. */
 function isDue(
   lastFetchedAt: Date | null,
   intervalMs: number,

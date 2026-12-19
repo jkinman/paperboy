@@ -1,21 +1,5 @@
-/**
- * The cycling/pinned badge, drawn by the compositor on every frame
- * (web/SPEC.md → Frame renderer → 1; protocol/SPEC.md → Layouts, cycling and
- * pinned).
- *
- * Every frame carries a small badge: a circular arrow (`↻`) while the device is
- * cycling, a pin (`📌`) while it is pinned. The owner can turn it off per device,
- * so a unit used as a clean display has no clutter (#17).
- *
- * The glyphs are inline SVG rather than emoji or a text character: the bundled
- * font has neither, and SVG keeps the badge identical whatever fonts a host
- * happens to have. `render` draws this over the layout as an overlay.
- */
-
-/** Which badge a frame carries, matching the device's mode. */
 export type BadgeMode = 'cycling' | 'pinned';
 
-/** The badge overlay, in the panel's top-right corner. */
 export function Badge({ mode }: { readonly mode: BadgeMode }) {
   return (
     <div
@@ -38,7 +22,6 @@ export function Badge({ mode }: { readonly mode: BadgeMode }) {
   );
 }
 
-/** A circular arrow: the device is cycling through its layouts. */
 function CyclingGlyph() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24">
@@ -58,7 +41,6 @@ function CyclingGlyph() {
   );
 }
 
-/** A pin: the device is pinned on one layout. */
 function PinnedGlyph() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24">

@@ -1,18 +1,3 @@
-/**
- * The OpenRouter per-model widget (web/SPEC.md → v1 sources and widgets →
- * AI gauges; ticket #85).
- *
- * The top models by this week's spend, one row each: the model's name, its
- * share of the week, its spend and a small daily sparkline, over a total line.
- * It is a pure `(data, size) → JSX` function of the stored
- * {@link import('../../sources/openrouter-activity').OpenRouterActivity}; it
- * never fetches and never reads the clock, so the same value renders the same
- * pixels.
- *
- * With no activity stored — before the first fetch, or with no management key —
- * it shows "Add a management key" and never an error, matching the ticket.
- */
-
 import {
   isOpenRouterActivity,
   OPENROUTER_ACTIVITY_SOURCE_ID,
@@ -22,16 +7,12 @@ import {
 import { clamp } from '../../lib/clamp';
 import type { Widget, WidgetData } from '../types';
 
-/** The muted gray the 4-gray panel resolves to level 1, not level 3. */
 const MUTED = '#4a4a4a';
 
-/** How many models the widget lists; the rest are folded into the total line. */
 export const OPENROUTER_MODEL_ROWS = 6;
 
-/** The row height that fits six rows and the total line on the panel. */
 const ROW_HEIGHT = 54;
 
-/** Reads the stored activity out of the frame's widget data, or null. */
 export function openRouterModelsFrom(data: WidgetData): OpenRouterActivity | null {
   const sources = data.sources;
   if (typeof sources !== 'object' || sources === null) {
@@ -41,7 +22,6 @@ export function openRouterModelsFrom(data: WidgetData): OpenRouterActivity | nul
   return isOpenRouterActivity(value) ? value : null;
 }
 
-/** The table: this week's top models, each with a share, spend and sparkline. */
 export const openRouterModelsWidget: Widget = (data) => {
   const activity = openRouterModelsFrom(data);
   if (activity === null) {
@@ -83,7 +63,6 @@ export const openRouterModelsWidget: Widget = (data) => {
   );
 };
 
-/** One model: name, share, this week's spend and its daily sparkline. */
 function ModelRow({
   model,
   ceiling,
@@ -107,7 +86,6 @@ function ModelRow({
   );
 }
 
-/** The line chart: a model's daily spend over the window, oldest first. */
 function Sparkline({
   daily,
   ceiling,
@@ -153,7 +131,6 @@ function Sparkline({
   );
 }
 
-/** The largest single day across the listed models, so sparks share a scale. */
 function maxDaily(models: readonly OpenRouterModelActivity[]): number {
   let max = 0;
   for (const model of models) {
@@ -166,12 +143,10 @@ function maxDaily(models: readonly OpenRouterModelActivity[]): number {
   return max;
 }
 
-/** `0.1234` → `12%`, a model's share of this week's spend. */
 function percent(share: number): number {
   return Math.round(clamp(share, 0, 1) * 100);
 }
 
-/** `12.3` → `$12.30`. */
 function formatUsd(value: number): string {
   if (!Number.isFinite(value)) {
     return '$0.00';

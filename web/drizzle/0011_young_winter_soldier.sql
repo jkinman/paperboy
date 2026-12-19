@@ -1,1 +1,0 @@
-ALTER TABLE `devices` ADD `badge` integer DEFAULT true NOT NULL;

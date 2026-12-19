@@ -4,7 +4,7 @@ Status: **v1 agreed** in the server kickoff, 2026-12-18 (see [KICKOFF.md](KICKOF
 - [ADR 0002](../docs/adr/0002-server-typescript-node.md): TypeScript on Node
 - [ADR 0006](../docs/adr/0006-host-on-vercel.md): hosted on Vercel with HTTPS
 - [ADR 0007](../docs/adr/0007-satori-rendering.md): widgets rendered with Satori
-- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md): browser displays are paired Devices; emulators are addressable (browser-display part superseded by ADR 0013)
+- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md): browser displays are paired Devices; emulators are addressable (browser-display part superseded by ADR 0013; the emulator part is superseded — see the emulator section)
 - [ADR 0012](../docs/adr/0012-devices-own-layouts-no-rotations-or-schedules.md): devices own their layouts; rotations and schedules are retired
 - [ADR 0013](../docs/adr/0013-browser-display-views-an-existing-device.md): a browser display is a view of an existing Device
 
@@ -33,9 +33,9 @@ One Next.js app does all the server-side work:
 - **Source:** a fetcher with an interval and a zod schema. It stores its last good value, a timestamp and its last error. Reporter-fed sources receive pushes instead of fetching.
 - **Widget:** a TSX component `(data, size) → JSX`. It reads source data and never fetches. It renders within Satori's CSS subset: flexbox, no grid, SVG for charts.
 - **Layout:** a grid of widget instances (position, size, settings). The grid is **4 × 3 cells of 200 × 160 px**, filling the 800 × 480 panel exactly; a widget snaps to whole cells and no two instances overlap.
-- **Device layouts:** each device owns an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout). The next-layout button steps through the list and wraps around at the end.
+- **Device layouts:** each device owns an ordered list of layouts and one dwell time (5 minutes by default, editable on the device card). The next-layout button steps through the list and wraps around at the end.
 - **Cycling / pinned:** per-device state, stored on the server. Cycling moves through the device's ordered layouts on a timer; pinned stays on one layout until the button is pressed. New devices start pinned.
-- **Quiet hours:** a night layout that overlays the device without changing its layouts, current layout or mode, plus a long `X-Paperboy-Next`. No attention requests are shown. Buttons still work, and the previous layout and mode resume afterwards.
+- **Quiet hours:** one nightly range on Settings (on/off, start and end, in the Settings timezone). During it the device keeps its last frame and the server sends a long `X-Paperboy-Next` until the range ends. No attention requests are shown. Buttons still work, and the device's layout and mode are untouched.
 - **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.
 - **Frame:** cached per device and keyed by a hash of its inputs (layout, widget data, badge, attention state). The server picks `full`, `fast` or `partial` by diffing against the device's last frame ([protocol](../protocol/SPEC.md#refresh-policy)).
 
@@ -43,7 +43,7 @@ One Next.js app does all the server-side work:
 - **Cron, every minute** (Vercel Pro allows this): refresh each source that is due, then mark affected frames stale.
 - **Device poll:** if the frame is stale, render it and cache it, otherwise return `304`. Rendering happens on demand, never on a timer.
 - **Reporter push or attention request:** mark affected frames stale. The next poll (≤ 60 s) picks up the change.
-- **Readings history:** gauge readings are stored at most once every 5 minutes per allowance, and pruned after **90 days**.
+- **Latest gauge reading:** each gauge stores only its latest reading, upserted on every reporter push or source fetch.
 
 ## v1 sources and widgets
 
@@ -55,9 +55,9 @@ One Next.js app does all the server-side work:
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 
 ### Gauges
-- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the last top-up.
-- **Gauge** = remaining (never used). Show **burn rate** and a **projection**, for example "empty Thu 14:00 · reset Fri 09:00". Switch to a warning style when the projection lands before the reset.
-- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge. A small sparkline shows this week's drain.
+- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the top-up in its latest reading.
+- **Gauge** = remaining (never used) plus the reset time from the latest reading, for example "resets Mon 00:00".
+- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge.
 - Adding a provider means adding one source module; no widget changes.
 - **Claude plan usage** is fetched by the server, with nothing running on the owner's computers. Anthropic has no public API for plan limits, and a `claude setup-token` token lacks the scope the `/api/oauth/usage` endpoint needs. Instead, every 5 minutes the server sends a 1-token Haiku request with that token (Doppler: `CLAUDE_CODE_OAUTH_TOKEN`, valid a year) and reads the account's usage from the undocumented `anthropic-ratelimit-unified-{5h,7d}-{utilization,reset}` response headers. The usage is account-wide, so it covers every machine, the web and the phone. A `429` still carries the headers and reads as 100%.
 
@@ -98,10 +98,10 @@ Neither endpoint calls `frameFor`, `storeFrame`, `recordFrameSent`, `recordDevic
 
 | Screen | What it does |
 |---|---|
-| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Legacy browser displays (`display-…` rows) and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that pre-authorizes `/emulator/<hwId>` to resume the existing Device without a pairing code. Every row has an **Open in browser** action that mints a view link and opens `/display/<deviceId>#k=<token>` (ADR 0013); each row that has view links lists them with their created and last-used times and a **Revoke** each |
+| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Legacy browser displays (`display-…` rows) and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that opens `/emulator`, pre-authorizing the row's hardware id so a token-less browser can resume without a pairing code. Every row has an **Open in browser** action that mints a view link and opens `/display/<deviceId>#k=<token>` (ADR 0013); each row that has view links lists them with their created and last-used times and a **Revoke** each |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing. A Claude card gives the three setup steps (`claude setup-token`, Doppler, pick Claude as a gauge's source) |
-| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** with a night layout |
+| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** (one on/off nightly range) |
 
 Mobile-friendly, so pairing and tweaks work from a phone.
 
@@ -109,28 +109,19 @@ Mobile-friendly, so pairing and tweaks work from a phone.
 
 A **Browser display** is a full-screen browser **view of one existing Device**, opened from its row on the Devices page ([ADR 0013](../docs/adr/0013-browser-display-views-an-existing-device.md)). It never creates a Device and never pairs: the signed-in owner mints a **view link** and opens `/display/<deviceId>#k=<token>`.
 - **`/display`:** a public list, outside the dashboard session, of the view links this browser holds — one entry per `paperboy.view.token.<deviceId>` in `localStorage`, each linking to `/display/<deviceId>`. With none it says to open a Device from the Devices page. It mints no hardware id and posts to no pairing endpoint.
-- **`/display/<deviceId>`:** the view shell. It resolves the token from the `#k=` fragment (kept in the URL so Add to Home Screen captures it) or, on a reload without it, the per-Device `localStorage` entry, then polls the read-only view API (see **View links**) and renders the Device's current frame at 800×480, fitted 5:3, centered and letterboxed on black. Its manifest (`/view.webmanifest`) deliberately has no `start_url`, so a home-screen launch keeps the token fragment. A second tab on the same Device shows "already open in another tab" with **Use this tab** takeover.
-- **Awake and asleep:** Screen Wake Lock keeps the panel on while active (iPadOS 18.4+). When the server sends a long quiet-hours `X-Paperboy-Next`, the lock is released so the iPad can auto-lock; on return to view it reacquires the lock and polls immediately. Guided Access is the documented fallback for hiding the status bar.
-- **Refresh look:** quiet by default — new frames redraw without the e-ink flashes. An **E-ink flash** toggle in the key strip (persisted locally, off by default) plays the emulator's refresh animation.
-- **Keys:** tapping the panel reveals an auto-hiding strip with **Next** (Key1), **Mode** (Key2), **Full** (Key3 short press) and the E-ink flash toggle. Next and Mode change the real Device, which follows on its next poll; Full re-fetches the current frame locally. There is no factory reset: a view is not a Device.
+- **`/display/<deviceId>`:** the view shell. It resolves the token from the `#k=` fragment (kept in the URL so Add to Home Screen captures it) or, on a reload without it, the per-Device `localStorage` entry, then polls the read-only view API (see **View links**) and renders the Device's current frame at 800×480, always fitted 5:3 to the screen, centered and letterboxed on black. In a normal browser tab it shows an **Add to Home Screen** hint with a dismiss remembered locally. Its manifest (`/view.webmanifest`) deliberately has no `start_url`, so a home-screen launch keeps the token fragment. Two tabs on the same Device both poll; the server answers both.
+- **Awake and asleep:** Screen Wake Lock keeps the panel on while the tab is visible and reacquires when it returns, polling immediately. Guided Access is the documented fallback for hiding the status bar.
+- **Refresh look:** frames just redraw; there is no e-ink flash or flash toggle.
+- **Keys:** tapping the panel reveals a strip with **Next** (Key1), **Mode** (Key2) and **Full** (Key3 short press) that hides again after five seconds. Next and Mode change the real Device, which follows on its next poll; Full re-fetches the current frame locally. There is no factory reset: a view is not a Device.
 - **Server state:** a view is not a Device — it reports no status and never appears online — and the read-only view API leaves the Device's stored frame, last-seen, poll interval, status and force-full untouched. A `401` means the link was revoked or the Device removed, so the view clears its token and shows where to open it again. Offline backoff and the offline badge come from the shared view core.
 
 ## Device emulator (`/emulator`)
-A browser Device for working without hardware, behind the dashboard sign-in. It uses only the public protocol and shares the browser-device core with the browser display.
-- **Addressable:** each emulator lives at `/emulator/<hwId>` (its `emu-…` hardware id) and keeps its token, device id and ETag in `localStorage` keyed by that id, so closing or reopening resumes the same Device and different ids run in parallel tabs. `/emulator` is a chooser of this browser's saved emulators — dashboard Device name, hwId and paired/unpaired state — plus **New emulator**. The Devices page's **Open emulator** action pre-authorizes the same hwId briefly and opens `/emulator/<hwId>?resume=1`, so even a browser with no saved record resumes the existing Device directly (collecting a fresh token with no pairing code; name, layouts and state stay intact). Opening an unstored id directly still offers to pair that same hwId again. Each id has the same single-active-tab guard with **Use this tab** as the browser display.
-- **Behaves like firmware:** pairs with a code, polls on `X-Paperboy-Next`, and sends status reports.
-- **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom (Fit by default, then 1× and 2×).
-- **Simulates refreshes:**
-  - `full`: a ~3 s black/white flash animation
-  - `fast`: about 1.5 s
-  - `partial`: only the window changes
-  - It enforces the "full after 5 non-full refreshes" rule.
-- **Buttons:** Key1, Key2 and Key3 on screen and on keyboard keys 1/2/3. Holding Key3 does a factory reset.
-- **Debugging:**
-  - an offline toggle, to exercise backoff and the offline badge
-  - a request log
-  - refresh counters
-- **Later:** a ghosting overlay after partial refreshes.
+A minimal browser Device for working without hardware, behind the dashboard sign-in. It uses only the public protocol and shares the browser-device core and the frame drawing with the rest of the web app.
+- **One per browser:** `/emulator` mints an `emu-…` hardware id and keeps it with the token, device id and ETag in `localStorage`. It pairs with a code on the Devices page and, on reload, resumes the same Device. **Reset emulator** forgets the stored hardware id and token and starts a fresh pairing.
+- **Polls the real server:** `GET /frame` on `X-Paperboy-Next`, honouring `ETag`/`304`, and decodes `gray2` and `bw1` (full, fast and partial windows) at 800×480 in panel-like grays. Frames just redraw.
+- **Buttons:** Key1 (next), Key2 (mode) and Key3 (full refresh) on screen and on keyboard keys 1/2/3.
+- It keeps the last frame while the server is unreachable and, after five non-full refreshes, asks for a full one; a `401` returns it to pairing.
+- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md)'s addressable-emulator part is superseded: there is no per-id URL, no chooser and no picker, and the emulator no longer reports status or simulates firmware debug features.
 
 ## First deliverable
 The workspace is scaffolded and the app is deployed. One "hello" widget renders through the full pipeline. The emulator pairs with the server and displays the frame. The protocol fixtures are generated from it.
