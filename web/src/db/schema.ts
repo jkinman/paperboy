@@ -3,11 +3,10 @@
  * state machine). Drizzle over libSQL/SQLite, so the same schema runs against a
  * local SQLite file in dev and Turso in production.
  *
- * This ticket needs devices, their hashed tokens and the pending pairing codes
- * the owner claims; #16 adds the layouts a device shows and its position; #114
- * gives each device its own ordered layout list (`device_layouts`), while the
- * legacy rotations and schedules remain until #116 removes them. Later tickets
- * add sources and readings.
+ * Devices own an ordered layout list (`device_layouts`), with their hashed
+ * tokens and pending pairing codes; layouts hold widget instances; quiet hours
+ * show a night layout; sources, gauges, reporters and settings fill out the
+ * server.
  */
 
 import type { Status } from 'protocol';
@@ -54,14 +53,6 @@ export const devices = sqliteTable(
      * frames (#17). On by default; the owner turns it off for a clean display.
      */
     badge: integer('badge', { mode: 'boolean' }).notNull().default(true),
-    /**
-     * Legacy rotation pointer, kept until the Rotations screen and tables are
-     * removed (#116). It was the migration source for the device's own layouts;
-     * playback no longer reads it.
-     */
-    rotationId: text('rotation_id').references(() => rotations.id, {
-      onDelete: 'set null',
-    }),
     /** The layout the device is anchored on; null means the first of its layouts. */
     activeLayoutId: text('active_layout_id').references(() => layouts.id, {
       onDelete: 'set null',
@@ -214,46 +205,6 @@ export const deviceLayouts = sqliteTable(
 /** A device-layout row as read from the database. */
 export type DeviceLayoutRow = typeof deviceLayouts.$inferSelect;
 
-/** A rotation: an ordered list of layouts (web/SPEC.md → Rotation). */
-export const rotations = sqliteTable('rotations', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
-});
-
-/** A rotation row as read from the database. */
-export type RotationRow = typeof rotations.$inferSelect;
-
-/**
- * One layout's place in a rotation, with its dwell (web/SPEC.md → Rotation).
- *
- * A layout can appear in several rotations and a rotation can order the same
- * layouts differently, so the pairing is its own row. `dwellSeconds` null means
- * the rotation-wide default (five minutes).
- */
-export const rotationLayouts = sqliteTable(
-  'rotation_layouts',
-  {
-    rotationId: text('rotation_id')
-      .notNull()
-      .references(() => rotations.id, { onDelete: 'cascade' }),
-    layoutId: text('layout_id')
-      .notNull()
-      .references(() => layouts.id, { onDelete: 'cascade' }),
-    /** 0-based order within the rotation. */
-    position: integer('position').notNull(),
-    /** The layout's dwell override in seconds; null uses the default. */
-    dwellSeconds: integer('dwell_seconds'),
-  },
-  (table) => [
-    primaryKey({ columns: [table.rotationId, table.layoutId] }),
-  ],
-);
-
-/** A rotation-layout row as read from the database. */
-export type RotationLayoutRow = typeof rotationLayouts.$inferSelect;
-
 /**
  * One source's last result (web/SPEC.md → Modules → Source registry).
  *
@@ -327,39 +278,13 @@ export const settings = sqliteTable('settings', {
 export type SettingsRow = typeof settings.$inferSelect;
 
 /**
- * A schedule: a rotation that is active during a weekly window (web/SPEC.md →
- * Schedule). "Weekdays 08–18 → Work" is one row.
- *
- * `days` is a bitmask with bit 0 = Monday … bit 6 = Sunday, and it names the
- * day each window *starts* on: a window that crosses midnight (e.g. 22:00–07:00)
- * also covers the small hours of the following day. Times are minutes from local
- * midnight in the configured timezone, `startMinute` inclusive and `endMinute`
- * exclusive.
- */
-export const schedules = sqliteTable('schedules', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  /** The rotation this rule selects; a schedule with no layouts shows hello. */
-  rotationId: text('rotation_id')
-    .notNull()
-    .references(() => rotations.id, { onDelete: 'cascade' }),
-  /** Bit 0 = Monday … bit 6 = Sunday; the days the window starts on. */
-  days: integer('days').notNull(),
-  /** Minutes from local midnight when the window opens (inclusive). */
-  startMinute: integer('start_minute').notNull(),
-  /** Minutes from local midnight when it closes (exclusive). */
-  endMinute: integer('end_minute').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
-});
-
-/** A schedule row as read from the database. */
-export type ScheduleRow = typeof schedules.$inferSelect;
-
-/**
  * Quiet hours: a night layout shown during a weekly window (web/SPEC.md →
- * Quiet hours). The window has the same shape as a {@link schedules} one; its
- * `layoutId` is the single layout the panel rests on.
+ * Quiet hours). `days` is a bitmask with bit 0 = Monday … bit 6 = Sunday, and it
+ * names the day each window *starts* on: a window that crosses midnight (e.g.
+ * 22:00–07:00) also covers the small hours of the following day. Times are
+ * minutes from local midnight in the configured timezone, `startMinute`
+ * inclusive and `endMinute` exclusive. Its `layoutId` is the single layout the
+ * panel rests on.
  */
 export const quietHours = sqliteTable('quiet_hours', {
   id: text('id').primaryKey(),

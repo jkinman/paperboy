@@ -1,6 +1,6 @@
 /**
  * The cycling/pinned badge, drawn by the compositor on every frame
- * (web/SPEC.md → Frame renderer → 1; protocol/SPEC.md → Rotation, cycling and
+ * (web/SPEC.md → Frame renderer → 1; protocol/SPEC.md → Layouts, cycling and
  * pinned).
  *
  * Every frame carries a small badge: a circular arrow (`↻`) while the device is
@@ -38,7 +38,7 @@ export function Badge({ mode }: { readonly mode: BadgeMode }) {
   );
 }
 
-/** A circular arrow: the device is cycling through its rotation. */
+/** A circular arrow: the device is cycling through its layouts. */
 function CyclingGlyph() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24">

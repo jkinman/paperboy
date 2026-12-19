@@ -1,6 +1,6 @@
 /**
- * Schedules and quiet hours (ticket #22, #114; web/SPEC.md → Schedule, →
- * Quiet hours; protocol/SPEC.md → Rotation, cycling and pinned).
+ * Quiet hours (ticket #22, #114; web/SPEC.md → Quiet hours;
+ * protocol/SPEC.md → Layouts, cycling, pinned and quiet hours).
  *
  * The seam is the device's poll. Quiet hours overlay the night layout without
  * touching the device's own stored layouts; the test acts as the device over
@@ -12,7 +12,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { activeSchedule, EVERY_DAY, WEEKDAYS } from '../src/schedule';
+import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -56,7 +56,7 @@ describe('quiet hours', () => {
       widgets: helloWidgets(0, PANEL_WIDTH),
     });
     await api.dashboard.addLayout('dev', work.id);
-    await api.dashboard.schedules.createQuietHours({
+    await api.settings.createQuietHours({
       name: 'Night',
       layoutId: night.id,
       days: EVERY_DAY,
@@ -103,7 +103,7 @@ describe('quiet hours', () => {
     await api.dashboard.addLayout('dev', work1.id);
     await api.dashboard.addLayout('dev', work2.id);
     await api.dashboard.setMode('dev', 'cycling');
-    await api.dashboard.schedules.createQuietHours({
+    await api.settings.createQuietHours({
       name: 'Night',
       layoutId: night.id,
       days: EVERY_DAY,
@@ -158,83 +158,5 @@ describe('quiet hours', () => {
     expect(
       (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
     ).toEqual([work1.id, work2.id]);
-  });
-});
-
-describe('Schedules screen', () => {
-  it('evaluates rules in the configured timezone', async () => {
-    // 07:30 UTC on Monday is 08:30 in Berlin (inside 08:00–18:00) and 02:30 in
-    // New York (outside it): the same instant and rule, two answers from the
-    // schedule module while the screen still exists (#116 removes it).
-    const api = await harness({ now: '2026-01-05T07:30:00.000Z' });
-    const layout = await api.seedLayout({
-      id: 'work',
-      name: 'Work',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const rotation = await api.dashboard.rotations.create('Work', [layout.id]);
-    const schedule = await api.dashboard.schedules.create({
-      name: 'Work',
-      rotationId: rotation.id,
-      days: WEEKDAYS,
-      startMinute: 8 * 60,
-      endMinute: 18 * 60,
-    });
-
-    const active = await activeSchedule(
-      api.deps.db,
-      api.clock.now(),
-      'Europe/Berlin',
-    );
-    expect(active?.id).toBe(schedule.id);
-    expect(
-      await activeSchedule(api.deps.db, api.clock.now(), 'America/New_York'),
-    ).toBeNull();
-  });
-
-  it('lists and removes schedules and quiet hours', async () => {
-    const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
-    const work = await api.seedLayout({
-      id: 'work1',
-      name: 'Work 1',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const rotation = await api.dashboard.rotations.create('Work', [work.id]);
-
-    const schedule = await api.dashboard.schedules.create({
-      name: 'Weekdays',
-      rotationId: rotation.id,
-      days: WEEKDAYS,
-      startMinute: 8 * 60,
-      endMinute: 18 * 60,
-    });
-    const quiet = await api.dashboard.schedules.createQuietHours({
-      name: 'Night',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-    });
-
-    const schedules = await api.dashboard.schedules.list();
-    expect(schedules).toHaveLength(1);
-    expect(schedules[0]?.rotationName).toBe('Work');
-    expect(schedules[0]?.startMinute).toBe(8 * 60);
-    expect(schedules[0]?.endMinute).toBe(18 * 60);
-
-    const quietList = await api.dashboard.schedules.listQuietHours();
-    expect(quietList).toHaveLength(1);
-    expect(quietList[0]?.layoutName).toBe('Night');
-    expect(quietList[0]?.days).toBe(EVERY_DAY);
-
-    expect(await api.dashboard.schedules.remove(schedule.id)).toBe(true);
-    expect(await api.dashboard.schedules.list()).toHaveLength(0);
-    expect(await api.dashboard.schedules.removeQuietHours(quiet.id)).toBe(true);
-    expect(await api.dashboard.schedules.listQuietHours()).toHaveLength(0);
   });
 });

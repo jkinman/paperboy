@@ -40,7 +40,7 @@ export function SettingsForm({ settings }: { readonly settings: Settings }) {
           required
         />
         <p className="text-sm text-muted-foreground">
-          Schedules and calendar events are read in this timezone.
+          Quiet hours and calendar events are read in this timezone.
         </p>
       </div>
 

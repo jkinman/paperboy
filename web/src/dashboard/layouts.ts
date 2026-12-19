@@ -59,6 +59,18 @@ export type { GridCells, PlacementResult } from './layout-grid';
 /** The layout id a preview renders under; it never reaches the database. */
 export const PREVIEW_LAYOUT_ID = 'preview';
 
+/** A layout the Devices and Settings screens can offer in a picker. */
+export interface LayoutOption {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** Every stored layout as a picker option, in a stable order. */
+export async function listLayoutOptions(db: Db): Promise<LayoutOption[]> {
+  const layouts = await listLayouts(db);
+  return layouts.map((layout) => ({ id: layout.id, name: layout.name }));
+}
+
 /** The result of saving an edited layout. */
 export type SaveLayoutResult =
   | { readonly ok: true; readonly layout: LayoutRecord }

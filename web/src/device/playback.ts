@@ -1,5 +1,5 @@
 /**
- * The device state machine (web/SPEC.md → Modules → Device state machine).
+ * The device playback module (web/SPEC.md → Modules → Device state machine).
  *
  * Per device it holds which layout is on screen, the device's own ordered
  * layout list and the cycling/pinned state. `resolve` answers the one question a
@@ -24,7 +24,7 @@ import type { Db } from '../db/client';
 import { devices, type DeviceMode, type DeviceRow } from '../db/schema';
 import { getLayout, toRenderLayout } from '../layouts';
 import { helloLayout, type Layout } from '../rendering';
-import { activeQuietHours } from '../schedule';
+import { activeQuietHours } from '../quiet-hours';
 import { readSettings } from '../settings/settings';
 import { findDeviceById } from './devices';
 import {
@@ -78,7 +78,7 @@ export async function resolveDeviceLayout(
   if (options.ignoreQuietHours !== true) {
     const quiet = await activeQuietHours(db, now, timeZone);
     if (quiet !== null) {
-      const night = await getLayout(db, quiet.rule.layoutId);
+      const night = await getLayout(db, quiet.window.layoutId);
       if (night !== null) {
         return {
           layout: toRenderLayout(night),

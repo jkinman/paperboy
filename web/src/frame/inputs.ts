@@ -13,7 +13,7 @@
 
 import type { ApiDeps } from '../api/deps';
 import type { Db } from '../db/client';
-import { resolveDeviceLayout } from '../device/rotation';
+import { resolveDeviceLayout } from '../device/playback';
 import type { DeviceRecord } from '../device/devices';
 import { readGauges, readReadings } from '../gauges';
 import type { WidgetData } from '../rendering';

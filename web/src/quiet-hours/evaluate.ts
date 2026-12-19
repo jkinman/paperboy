@@ -1,27 +1,18 @@
 /**
- * Schedule and quiet-hours evaluation (web/SPEC.md → Schedule, → Quiet hours).
+ * Quiet-hours evaluation (web/SPEC.md → Quiet hours).
  *
- * The owner writes rules in their own timezone ("weekdays 08–18", "quiet hours
- * 22:00–07:00"), so evaluation reads the wall clock in the configured IANA zone
- * first and only then compares minutes of the day. Everything here is a pure
- * function of `now` and the stored rules — apart from the rule reads themselves
- * — so a poll is deterministic under the injected clock, and no schedule state
- * is written just to answer "which layout now".
+ * The owner writes windows in their own timezone ("quiet hours 22:00–07:00"),
+ * so evaluation reads the wall clock in the configured IANA zone first and only
+ * then compares minutes of the day. Everything here is a pure function of `now`
+ * and the stored windows — apart from the window reads themselves — so a poll
+ * is deterministic under the injected clock, and no state is written just to
+ * answer "is quiet hours open now".
  */
 
 import type { Db } from '../db/client';
 import { readSettings } from '../settings/settings';
-import {
-  listQuietHours,
-  listSchedules,
-  type QuietHoursRecord,
-  type ScheduleRecord,
-} from './store';
-import {
-  includesDay,
-  type TimeWindow,
-  type Weekday,
-} from './types';
+import { listQuietHours, type QuietHoursRecord } from './store';
+import { includesDay, type TimeWindow, type Weekday } from './types';
 
 /** The local calendar/time view of an instant in one timezone. */
 export interface ZonedTime {
@@ -37,7 +28,7 @@ export interface ZonedTime {
 
 /** A quiet-hours window that is open now, and when it closes. */
 export interface ActiveQuietHours {
-  readonly rule: QuietHoursRecord;
+  readonly window: QuietHoursRecord;
   /** The instant the window closes, in UTC. */
   readonly endsAt: Date;
   /** Whole-ish seconds from now until {@link endsAt}, at least 1. */
@@ -200,43 +191,26 @@ export function windowEndsAt(
   return end;
 }
 
-/** The schedule whose window is open at `now`, or null when none is. */
-export async function activeSchedule(
-  db: Db,
-  now: Date,
-  timeZone: string,
-): Promise<ScheduleRecord | null> {
-  const rules = await listSchedules(db);
-  const zoned = readZonedTime(now, timeZone);
-  const matching = rules.filter((rule) => windowContains(rule, zoned));
-  if (matching.length === 0) {
-    return null;
-  }
-  // When two windows overlap, the one that opened most recently wins.
-  matching.sort((a, b) => b.startMinute - a.startMinute);
-  return matching[0]!;
-}
-
 /** The quiet-hours window open at `now`, with when it closes. */
 export async function activeQuietHours(
   db: Db,
   now: Date,
   timeZone: string,
 ): Promise<ActiveQuietHours | null> {
-  const rules = await listQuietHours(db);
+  const windows = await listQuietHours(db);
   const zoned = readZonedTime(now, timeZone);
-  const matching = rules.filter((rule) => windowContains(rule, zoned));
+  const matching = windows.filter((window) => windowContains(window, zoned));
   if (matching.length === 0) {
     return null;
   }
   matching.sort((a, b) => b.startMinute - a.startMinute);
-  const rule = matching[0]!;
-  const endsAt = windowEndsAt(rule, zoned, now, timeZone);
+  const window = matching[0]!;
+  const endsAt = windowEndsAt(window, zoned, now, timeZone);
   const secondsUntilEnd = Math.max(
     1,
     Math.ceil((endsAt.getTime() - now.getTime()) / 1000),
   );
-  return { rule, endsAt, secondsUntilEnd };
+  return { window, endsAt, secondsUntilEnd };
 }
 
 /**

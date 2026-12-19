@@ -6,7 +6,7 @@ Status: **v1 agreed** in the protocol kickoff, 2026-12-18 (see [KICKOFF.md](KICK
 - **The device knows nothing about content.** It shows the frames the server sends and follows the refresh hint. It draws only its own system screens: Wi‑Fi setup, the pairing code, and the offline badge. No clock.
 - **HTTPS to the hosted server, plus a per-device token** ([ADR 0006](../docs/adr/0006-host-on-vercel.md), superseding the LAN/HTTP plan in ADR 0005).
 - **Polling, not push.** Freshness target: about 1 minute. An unchanged frame costs one `304`.
-- **The server owns state:** rotation, cycling or pinned, schedules and quiet hours all live on the server.
+- **The server owns state:** each device's ordered layouts, cycling or pinned, and quiet hours all live on the server.
 
 ## Lifecycle
 1. **Provision:** on first boot, or after a factory reset, the device starts a SoftAP `paperboy-XXXX` with a captive portal, where the user enters Wi‑Fi details.
@@ -64,7 +64,7 @@ _Changed 2026-12-18 in the firmware kickoff: `uptimeS` → `awakeMs`; added `wak
 
 | Key | Press | Handled by |
 |---|---|---|
-| Key1 | `next`: the next layout in the rotation. When cycling, the timer resets and cycling continues | server, via `POST /button` |
+| Key1 | `next`: the next layout in the device's ordered layouts. When cycling, the timer resets and cycling continues | server, via `POST /button` |
 | Key2 | `mode`: toggle **cycling ↔ pinned** | server, via `POST /button` |
 | Key3, short | Force a **full** refresh of the current frame, to clear ghosting | device only |
 | Key3, held 5 s | Wi‑Fi setup: reopen the captive portal, keeping the server URL and token | device only |
@@ -83,11 +83,10 @@ The device debounces presses and waits for the button response before accepting 
   - After 5 non-full refreshes, it turns the next refresh into a `full` by fetching the full frame with `GET /frame?full=1`.
   - Minimum gaps: 1 s between partial refreshes and 3 s between full ones.
 
-## Rotation, cycling and pinned (server behaviour the device relies on)
-- Each device has one active **rotation**, which the schedule picks. A new device starts **pinned** on the rotation's first layout.
-- **Cycling:** the server moves to the next layout after its dwell time (5 minutes by default; each layout can override it). The device just sees a new frame on its next poll.
-- A schedule switching rotations starts on the new rotation's first layout. Whether the device is cycling or pinned stays the same.
-- **Quiet hours:** the server sends the night layout and an `X-Paperboy-Next` that lasts until the end of quiet hours. Buttons still work. The previous state resumes after quiet hours.
+## Layouts, cycling, pinned and quiet hours (server behaviour the device relies on)
+- Each device owns an ordered list of **layouts**. There are no rotations or schedules: the server does not switch the list by time of day or day of week. A new device starts **pinned** on its first layout (or the built-in hello layout when it has none).
+- **Cycling:** the server moves to the next layout in the device's own list after its dwell time (5 minutes by default; each layout can override it), wrapping at the end. The device just sees a new frame on its next poll.
+- **Quiet hours:** the server sends the night layout and an `X-Paperboy-Next` that lasts until the end of quiet hours. Buttons still work on the device's own layouts. The device's previous layout and mode resume after quiet hours.
 - Every frame carries a small **↻ (cycling) or 📌 (pinned) badge**, drawn by the server. It can be turned off per device.
 
 ## Offline behaviour (device)

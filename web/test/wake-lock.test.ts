@@ -25,7 +25,7 @@ import {
   createMemoryTabTransports,
   type MemoryTabTransports,
 } from '../src/lib/tab-guard';
-import { EVERY_DAY } from '../src/schedule';
+import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -304,7 +304,7 @@ describe('display wake-lock shell wiring', () => {
         },
       ],
     });
-    await api.dashboard.schedules.createQuietHours({
+    await api.settings.createQuietHours({
       name: 'Night',
       layoutId: night.id,
       days: EVERY_DAY,

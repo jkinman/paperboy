@@ -74,7 +74,7 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
         managementKey: config.openRouterManagementKey,
       }),
     },
-    // The frame's inputs: #16's active layout/rotation state composed with
+    // The frame's inputs: the device's active layout and playback state composed with
     // #19's stored source data and settings. The badge and attention layers
     // arrive with later tickets.
     frameInputs: storedFrameInputsProvider(db),

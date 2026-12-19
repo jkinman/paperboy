@@ -33,7 +33,7 @@ One run of the firmware from deep sleep back to deep sleep: connect, poll, draw 
 _Avoid_: boot, cycle, tick
 
 **Interactive window**:
-The ~20 s after a key press during which the device stays on Wi‑Fi waiting for more presses, so clicking through a rotation is quick. Each press restarts it.
+The ~20 s after a key press during which the device stays on Wi‑Fi waiting for more presses, so clicking through a device's layouts is quick. Each press restarts it.
 _Avoid_: awake mode, session
 
 **System screen**:
@@ -59,27 +59,19 @@ _Avoid_: track, ring, branch
 ## Content
 
 **Layout**:
-An arrangement of widgets that fills the 800×480 panel. The device's button moves between layouts.
-_Avoid_: page, screen, template
-
-**Rotation**:
-A device's ordered list of layouts. The next-layout button steps through it and wraps around at the end.
-_Avoid_: playlist, carousel, pages
+An arrangement of widgets that fills the 800×480 panel. A device has an ordered list of layouts; the device's next button steps through them in order and wraps around at the end.
+_Avoid_: page, screen, template, rotation
 
 **Cycling**:
-The state in which a device moves through its rotation on a timer.
+The state in which a device moves through its ordered layouts on a timer.
 _Avoid_: auto mode, slideshow
 
 **Pinned**:
 The state in which a device stays on one layout until the button is pressed.
 _Avoid_: static mode, locked, paused
 
-**Schedule**:
-A rule that picks a device's active rotation by time and day, e.g. weekdays 08–18 → Work. Evaluated in the owner's timezone; a switch starts on the new rotation's first layout.
-_Avoid_: timer, policy, profile
-
 **Quiet hours**:
-A window that shows one night layout and tells the device to sleep until it ends. Buttons still work, and the previous rotation and mode resume afterwards.
+A window that shows one night layout and tells the device to sleep until it ends. Buttons still work, and the device's previous layout and mode resume afterwards.
 _Avoid_: night mode, do not disturb, sleep schedule
 
 **Widget**:

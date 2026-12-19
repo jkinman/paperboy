@@ -17,7 +17,7 @@ import { runtimeDeps } from '@/api/runtime';
 import type { DeviceMode } from '@/db/schema';
 import { setDeviceBadge } from '@/device/devices';
 import { addDeviceLayout, showDeviceLayout } from '@/device/layouts';
-import { setDeviceMode } from '@/device/rotation';
+import { setDeviceMode } from '@/device/playback';
 
 /** Switches a device between cycling and pinned. */
 export async function setModeAction(

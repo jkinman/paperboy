@@ -11,7 +11,7 @@
 import { Button } from '@/components/ui/button';
 import type { DeviceSummary } from '@/dashboard/devices';
 import { DEFAULT_DWELL_SECONDS } from '@/layouts';
-import type { LayoutOption } from '@/dashboard/rotations';
+import type { LayoutOption } from '@/dashboard/layouts';
 
 import {
   addLayoutAction,

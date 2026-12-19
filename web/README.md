@@ -1,6 +1,6 @@
 # web
 
-The paperboy web app: a single Next.js app on Vercel that is the **server** (sources, rendering, the device and ingest APIs, cron), the **dashboard** (devices, layouts, rotations, schedules, settings), and the **device emulator** (`/emulator`).
+The paperboy web app: a single Next.js app on Vercel that is the **server** (sources, rendering, the device and ingest APIs, cron), the **dashboard** (devices, layouts, sources, reporters, settings), and the **device emulator** (`/emulator`).
 
 - Spec: [SPEC.md](SPEC.md)
 - Kickoff and decision log: [KICKOFF.md](KICKOFF.md)
@@ -152,4 +152,4 @@ await api.close();
 
 This is Seam 1 of the spec's [Testing Decisions](SPEC.md#testing-decisions):
 status codes, the `X-Paperboy-*` headers, decoded frame lengths and, later,
-`ETag`/`304`, buttons, schedules and ingest.
+`ETag`/`304`, buttons, quiet hours and ingest.

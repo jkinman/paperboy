@@ -21,7 +21,7 @@ import { buttonRequestSchema } from 'protocol';
 import type { ApiDeps } from './deps';
 import { encodeFrame, nextPollSeconds } from './frame';
 import { findDeviceById, findDeviceByToken, recordDevicePoll } from '../device/devices';
-import { pressNextLayout, toggleDeviceMode } from '../device/rotation';
+import { pressNextLayout, toggleDeviceMode } from '../device/playback';
 import { bearerToken } from '../device/tokens';
 import { frameFor, recordFrameSent } from '../frame/frame-service';
 import { firmwareUpdateFor } from '../firmware/firmware';

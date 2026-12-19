@@ -3,7 +3,7 @@
  *
  * Server-rendering the controls proves what the owner sees: the ordered layout
  * list with Show now, an Add layout picker, the empty-state Hello message, and
- * no leftover "Rotation's first" pseudo-option or rotation picker.
+ * no stale legacy layout-picker options.
  */
 
 import { renderToString } from 'react-dom/server';
@@ -74,7 +74,7 @@ describe('Devices card controls', () => {
     expect(html.match(/>Show now</g)).toHaveLength(2);
     expect(html).toContain('Add layout');
     expect(html.replace(/<!-- -->/g, '')).toContain('5-minute dwell');
-    // No retired rotation pseudo-option, and no rotation picker.
+    // No stale legacy layout-picker copy remains.
     expect(html).not.toContain("Rotation's first");
     expect(html).not.toMatch(/rotation/i);
     // Layouts already on the device are not offered again in the picker; the
