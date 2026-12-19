@@ -299,7 +299,7 @@ describe('browser view core: revoked and offline', () => {
     expect(revoked).toBe(1);
   });
 
-  it('revokes at once when no token can be resolved, without a request', async () => {
+  it('shows the missing-link state when no token can be resolved, without a request or clearing', async () => {
     const api = await harness();
     let revoked = 0;
     const tab = openView(api, 'unused', {
@@ -311,10 +311,20 @@ describe('browser view core: revoked and offline', () => {
 
     await tab.view.start();
 
-    expect(tab.view.getState().status).toBe('revoked');
+    const state = tab.view.getState();
+    expect(state.status).toBe('missing');
+    expect(state.nextPollSeconds).toBeNull();
     expect(tab.requests).toHaveLength(0);
-    expect(revoked).toBe(1);
+    // A missing link is not a revoked one: nothing is cleared.
+    expect(revoked).toBe(0);
     expect(tab.timers.pendingMs).toBeNull();
+
+    // Once stopped for a missing link it makes no further calls, even when
+    // woken or pressed.
+    await tab.view.wake();
+    await tab.view.pressKey('next');
+    expect(tab.requests).toHaveLength(0);
+    expect(revoked).toBe(0);
   });
 
   it('keeps the last frame, backs off and shows the offline badge after three failures', async () => {

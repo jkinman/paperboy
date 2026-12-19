@@ -350,17 +350,21 @@ describe('Devices page: browser Device presentation', () => {
 });
 
 describe('Devices page: Open in browser', () => {
-  it('mints one view link and returns its /display/<id> URL with the token in the fragment', async () => {
+  it('mints one view link and returns its /display/<id> URL with the token and name in the fragment', async () => {
     const api = await harness();
 
     const href = await api.dashboard.openInBrowser(DEV_DEVICE_ID);
 
     expect(href).not.toBeNull();
+    expect(href).toMatch(`/display/${DEV_DEVICE_ID}#`);
     const links = await api.viewLinks.list(DEV_DEVICE_ID);
     expect(links).toHaveLength(1);
 
-    const token = href!.slice(href!.indexOf('#k=') + 3);
+    const params = new URLSearchParams(href!.slice(href!.indexOf('#') + 1));
+    const token = params.get('k')!;
     expect(hashToken(token)).toBe(links[0]!.tokenHash);
+    // The Device's name rides beside the token so the view can name itself.
+    expect(params.get('n')).toBe('Development device');
     expect((await api.view(token).getFrame()).status).toBe(200);
   });
 

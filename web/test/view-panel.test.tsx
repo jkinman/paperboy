@@ -15,7 +15,13 @@ import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { RevokedView, ViewPanel, VIEW_REVOKED_MESSAGE } from '../app/display/view-panel';
+import {
+  MissingLinkView,
+  RevokedView,
+  ViewPanel,
+  VIEW_MISSING_MESSAGE,
+  VIEW_REVOKED_MESSAGE,
+} from '../app/display/view-panel';
 import { createViewSession } from '../src/display/view-session';
 
 describe('view panel server render', () => {
@@ -60,6 +66,15 @@ describe('view panel server render', () => {
 
     expect(html).toContain(VIEW_REVOKED_MESSAGE);
     expect(html).toContain('Devices page');
+  });
+
+  it('shows a distinct screen when this browser has no view link at all', () => {
+    const html = renderToString(<MissingLinkView />);
+
+    expect(html).toContain(VIEW_MISSING_MESSAGE);
+    expect(html).toContain('Devices page');
+    // It is not the revoked message: a missing link was never revoked.
+    expect(html).not.toContain('revoked');
   });
 
   it('ships a view manifest without a start_url, so a home-screen launch keeps the fragment', () => {

@@ -11,11 +11,17 @@ import { describe, expect, it } from 'vitest';
 import type { BrowserStorageLike } from '../src/lib/browser-storage';
 import {
   clearViewToken,
+  parseViewName,
   parseViewToken,
+  readViewName,
   readViewToken,
+  resolveViewName,
   resolveViewToken,
   storedViewDeviceIds,
+  storedViewLinks,
+  viewNameKey,
   viewTokenKey,
+  writeViewName,
   writeViewToken,
 } from '../src/display/view-token';
 
@@ -50,6 +56,21 @@ describe('reading the token from the fragment', () => {
     expect(parseViewToken('#')).toBeNull();
     expect(parseViewToken('#other=1')).toBeNull();
     expect(parseViewToken('#k=')).toBeNull();
+  });
+
+  it('is backward-compatible: a link with only `k` still parses its token', () => {
+    expect(parseViewToken('#k=old-token')).toBe('old-token');
+    expect(parseViewName('#k=old-token')).toBeNull();
+  });
+});
+
+describe('reading the name from the fragment', () => {
+  it('reads `n` and decodes it, null when absent or empty', () => {
+    expect(parseViewName('#k=tok&n=Kitchen')).toBe('Kitchen');
+    expect(parseViewName('#n=Front%20hall')).toBe('Front hall');
+    expect(parseViewName('#k=tok')).toBeNull();
+    expect(parseViewName('#n=')).toBeNull();
+    expect(parseViewName('')).toBeNull();
   });
 });
 
@@ -102,6 +123,66 @@ describe('resolving the token', () => {
   });
 });
 
+describe('resolving the name', () => {
+  it('prefers the fragment and saves it for the Device', () => {
+    const store = storage();
+
+    const name = resolveViewName({
+      storage: store,
+      deviceId: 'dev-1',
+      fragment: '#k=tok&n=Kitchen',
+    });
+
+    expect(name).toBe('Kitchen');
+    expect(readViewName(store, 'dev-1')).toBe('Kitchen');
+  });
+
+  it('falls back to what was saved, so a reload without the fragment works', () => {
+    const store = storage();
+    resolveViewName({ storage: store, deviceId: 'dev-1', fragment: '#k=t&n=Hall' });
+
+    expect(
+      resolveViewName({ storage: store, deviceId: 'dev-1', fragment: '' }),
+    ).toBe('Hall');
+  });
+
+  it('keys the name by Device id and is null when none is known', () => {
+    const store = storage();
+    writeViewName(store, 'dev-1', 'Kitchen');
+    writeViewName(store, 'dev-2', 'Hall');
+
+    expect(readViewName(store, 'dev-1')).toBe('Kitchen');
+    expect(readViewName(store, 'dev-2')).toBe('Hall');
+    expect(viewNameKey('dev-1')).not.toBe(viewTokenKey('dev-1'));
+    expect(readViewName(store, 'dev-3')).toBeNull();
+
+    clearViewToken(store, 'dev-1');
+    expect(readViewName(store, 'dev-1')).toBeNull();
+    expect(readViewName(store, 'dev-2')).toBe('Hall');
+  });
+
+  it('saves a fragment name beside the token when the token resolves', () => {
+    const store = storage();
+
+    resolveViewToken({
+      storage: store,
+      deviceId: 'dev-1',
+      fragment: '#k=tok&n=Kitchen',
+    });
+
+    expect(readViewToken(store, 'dev-1')).toBe('tok');
+    expect(readViewName(store, 'dev-1')).toBe('Kitchen');
+  });
+
+  it('is null and silent when storage is unavailable', () => {
+    expect(readViewName(null, 'dev-1')).toBeNull();
+    expect(() => writeViewName(null, 'dev-1', 'x')).not.toThrow();
+    expect(
+      resolveViewName({ storage: null, deviceId: 'dev-1', fragment: '#n=Hall' }),
+    ).toBe('Hall');
+  });
+});
+
 describe('listing the stored view links', () => {
   it('returns every Device id this browser has a token for, ignoring other keys', () => {
     const store = storage();
@@ -111,6 +192,20 @@ describe('listing the stored view links', () => {
     store.setItem('paperboy.emulators', '{}');
 
     expect(storedViewDeviceIds(store)).toEqual(['dev-1', 'dev-2']);
+  });
+
+  it('lists each Device with its name, null for a link minted before names', () => {
+    const store = storage();
+    writeViewToken(store, 'dev-1', 'token-1');
+    writeViewName(store, 'dev-1', 'Kitchen');
+    writeViewToken(store, 'dev-2', 'token-2');
+    // A stray name with no token beside it is not a view link.
+    writeViewName(store, 'ghost', 'Hall');
+
+    expect(storedViewLinks(store)).toEqual([
+      { deviceId: 'dev-1', name: 'Kitchen' },
+      { deviceId: 'dev-2', name: null },
+    ]);
   });
 
   it('is empty for a fresh browser and after a token is cleared', () => {

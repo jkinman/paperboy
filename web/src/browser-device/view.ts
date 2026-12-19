@@ -11,30 +11,33 @@
  * ETag so an unchanged frame is a cheap `304`; it presses Next and Mode through
  * `POST /api/v1/view/button`. `401` is terminal — the link was revoked or the
  * Device was removed — so it stops and asks the shell to clear the stored token
- * ({@link BrowserViewOptions.onRevoked}) instead of re-pairing. Full re-fetches
- * the current frame locally, ignoring the ETag so it always repaints.
+ * ({@link BrowserViewOptions.onRevoked}) instead of re-pairing. A browser that
+ * has no token for the Device shows the missing-link screen instead. Full
+ * re-fetches the current frame locally, ignoring the ETag so it always repaints.
  */
 
 import {
-  ERROR_RETRY_MS,
-  OFFLINE_BADGE_AFTER_FAILURES,
-  backoffSeconds,
   decodeFrame,
-  describeError,
   nextPollSeconds,
   type BrowserDeviceFetch,
   type BrowserDeviceFrame,
   type BrowserDeviceKey,
   type BrowserDeviceTimers,
 } from './core';
+import {
+  createPollLoop,
+  describeError,
+  OFFLINE_BADGE_AFTER_FAILURES,
+  type PollLoop,
+} from './poll-loop';
 
 /** The view frame poll's path. */
 export const VIEW_FRAME_PATH = '/api/v1/view/frame';
 /** The view button press path (`next`/`mode`). */
 export const VIEW_BUTTON_PATH = '/api/v1/view/button';
 
-/** `loading` before the first frame, `ready` once it has one, `revoked` on `401`. */
-export type BrowserViewStatus = 'loading' | 'ready' | 'revoked';
+/** `loading` before the first frame, `ready` once it has one, `revoked` on `401`, `missing` for no link. */
+export type BrowserViewStatus = 'loading' | 'ready' | 'revoked' | 'missing';
 
 /** Everything a view shell renders. */
 export interface BrowserViewState {
@@ -56,7 +59,8 @@ export interface BrowserViewOptions {
   readonly timers: BrowserDeviceTimers;
   /**
    * Resolves the view token when the view starts: the URL fragment first, then
-   * the shell's storage. A null result is a missing link and revokes at once.
+   * the shell's storage. A null result is a missing link and shows the
+   * missing-link screen at once.
    */
   readonly resolveToken: () => string | null;
   /**
@@ -68,7 +72,7 @@ export interface BrowserViewOptions {
 
 /** The browser view the `/display/<deviceId>` shell drives. */
 export interface BrowserView {
-  /** Starts polling; a missing token revokes at once. */
+  /** Starts polling; a missing token shows the missing-link screen at once. */
   start(): Promise<void>;
   /** Stops the poll loop; `start` begins it again. */
   stop(): void;
@@ -104,8 +108,6 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   };
   let state: BrowserViewState = serverState;
   const listeners = new Set<(next: BrowserViewState) => void>();
-  let running = false;
-  let timer: unknown = null;
   /** The view link token, resolved by the shell at {@link start}. */
   let token: string | null = null;
   /** The ETag of the frame on the panel, offered on the next poll. */
@@ -118,61 +120,15 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     }
   }
 
-  /** Runs `next` after `delayMs` of the view's time, unless stopped. */
-  function schedule(delayMs: number, next: () => Promise<void>): void {
-    if (!running) {
-      return;
-    }
-    clearTimer();
-    timer = timers.setTimeout(() => {
-      timer = null;
-      return run(next);
-    }, Math.max(0, Math.round(delayMs)));
-  }
-
-  function clearTimer(): void {
-    if (timer !== null) {
-      timers.clearTimeout(timer);
-      timer = null;
-    }
-  }
-
-  /** Runs `next`, recording any failure and arranging another try. */
-  async function run(next: () => Promise<void>): Promise<void> {
-    try {
-      await next();
-    } catch (error) {
-      retryWith(describeError(error), ERROR_RETRY_MS, next);
-    }
-  }
-
-  /** Reports a failed call and tries again later. */
-  function retryWith(
-    message: string,
-    delayMs: number,
-    next: () => Promise<void>,
-  ): void {
-    publish({ lastError: message });
-    schedule(delayMs, next);
-  }
-
-  /** Counts a failed attempt and shows the badge once three have passed. */
-  function noteFailure(): number {
-    const failedAttempts = state.failedAttempts + 1;
-    publish({
-      failedAttempts,
-      offlineBadge: failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES,
-    });
-    return failedAttempts;
-  }
-
-  /** A successful call clears the failure streak and the badge. */
-  function noteSuccess(): void {
-    if (state.failedAttempts === 0 && !state.offlineBadge) {
-      return;
-    }
-    publish({ failedAttempts: 0, offlineBadge: false });
-  }
+  /**
+   * The shared poll loop: one timer, the backoff schedule and the failure
+   * streak the view and the device core both use ({@link createPollLoop}).
+   */
+  const loop: PollLoop = createPollLoop({
+    timers,
+    getState: () => state,
+    publish,
+  });
 
   /** Makes one call and returns the response with its bytes. */
   async function call(
@@ -185,22 +141,12 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     return { response, bytes };
   }
 
-  /** Handles a real failed attempt: report it, then back off. */
-  async function pollFailed(
-    message: string,
-    next: () => Promise<void>,
-  ): Promise<void> {
-    const retryInSeconds = backoffSeconds(noteFailure());
-    publish({ lastError: message });
-    schedule(retryInSeconds * 1000, next);
-  }
-
   /** Handles a `200` frame: decodes it, keeps its ETag, schedules the next poll. */
   async function acceptFrame(
     response: Response,
     bytes: Uint8Array,
   ): Promise<void> {
-    noteSuccess();
+    loop.noteSuccess();
     const frame = decodeFrame(response, bytes, state.frame);
     etag = response.headers.get('etag');
     const next = nextPollSeconds(response);
@@ -210,7 +156,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       nextPollSeconds: next,
       lastError: null,
     });
-    schedule(next * 1000, pollFrame);
+    loop.schedule(next * 1000, pollFrame);
   }
 
   /**
@@ -221,9 +167,27 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     if (state.status === 'revoked') {
       return;
     }
-    clearTimer();
+    loop.clearTimer();
     publish({ status: 'revoked', nextPollSeconds: null, lastError: null });
     options.onRevoked?.();
+  }
+
+  /**
+   * The no-token path: this browser holds no view link for the Device. It stops
+   * without a request and shows where to open one from the Devices page, a
+   * different screen from a revoked link.
+   */
+  function missingLink(): void {
+    if (state.status === 'missing') {
+      return;
+    }
+    loop.clearTimer();
+    publish({ status: 'missing', nextPollSeconds: null, lastError: null });
+  }
+
+  /** Whether the view has stopped for good: no link, or a revoked one. */
+  function isStopped(): boolean {
+    return state.status === 'revoked' || state.status === 'missing';
   }
 
   /**
@@ -231,11 +195,11 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
    * `fresh` asks without the ETag, so Full always gets a `200` and repaints.
    */
   async function pollFrame(fresh = false): Promise<void> {
-    if (!running || state.status === 'revoked') {
+    if (!loop.isRunning() || isStopped()) {
       return;
     }
     if (token === null) {
-      revoke();
+      missingLink();
       return;
     }
 
@@ -252,10 +216,10 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
         },
       }));
     } catch (error) {
-      await pollFailed(describeError(error), pollFrame);
+      await loop.pollFailed(describeError(error), pollFrame);
       return;
     }
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
 
@@ -267,10 +231,10 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     // Nothing changed: the panel keeps what it has, and the server still says
     // when to come back.
     if (response.status === 304) {
-      noteSuccess();
+      loop.noteSuccess();
       const next = nextPollSeconds(response);
       publish({ status: 'ready', nextPollSeconds: next, lastError: null });
-      schedule(next * 1000, pollFrame);
+      loop.schedule(next * 1000, pollFrame);
       return;
     }
 
@@ -280,7 +244,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       return;
     }
 
-    await pollFailed(`frame poll failed with ${response.status}`, pollFrame);
+    await loop.pollFailed(`frame poll failed with ${response.status}`, pollFrame);
   }
 
   /**
@@ -303,10 +267,10 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
         body: JSON.stringify({ key }),
       }));
     } catch (error) {
-      await pollFailed(describeError(error), pollFrame);
+      await loop.pollFailed(describeError(error), pollFrame);
       return;
     }
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
 
@@ -319,7 +283,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       return;
     }
 
-    await pollFailed(`key press failed with ${response.status}`, pollFrame);
+    await loop.pollFailed(`key press failed with ${response.status}`, pollFrame);
   }
 
   /**
@@ -327,7 +291,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
    * offline; Full re-fetches and repaints the current frame locally.
    */
   async function pressKey(key: BrowserDeviceKey): Promise<void> {
-    if (!running || state.status === 'revoked') {
+    if (!loop.isRunning() || isStopped()) {
       return;
     }
     if (key === 'full') {
@@ -344,30 +308,29 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   }
 
   async function start(): Promise<void> {
-    if (running) {
+    if (loop.isRunning()) {
       return;
     }
-    running = true;
+    loop.start();
     token = options.resolveToken();
     if (token === null) {
-      revoke();
+      missingLink();
       return;
     }
-    await run(() => pollFrame());
+    await loop.run(() => pollFrame());
   }
 
   function stop(): void {
-    running = false;
-    clearTimer();
+    loop.stop();
   }
 
   /** Resumes immediately, cancelling a quiet-hours wait and polling now. */
   async function wake(): Promise<void> {
-    if (!running || state.status === 'revoked') {
+    if (!loop.isRunning() || isStopped()) {
       return;
     }
-    clearTimer();
-    await run(() => pollFrame());
+    loop.clearTimer();
+    await loop.run(() => pollFrame());
   }
 
   return {

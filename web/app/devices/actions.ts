@@ -61,8 +61,9 @@ export async function openEmulatorAction(formData: FormData): Promise<void> {
 
 /**
  * Opens one Device as a browser view (#128, ADR 0013): mints a view link and
- * lands on `/display/<deviceId>#k=<token>`, with the token in the fragment so it
- * never reaches server logs. Opening a view never creates a Device.
+ * lands on `/display/<deviceId>#k=<token>&n=<name>`, with the token in the
+ * fragment so it never reaches server logs and the Device's name beside it so the
+ * view can title itself. Opening a view never creates a Device.
  */
 export async function openInBrowserAction(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '');
