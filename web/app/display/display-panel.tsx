@@ -31,7 +31,6 @@ import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 import {
   OFFLINE_BADGE_AFTER_FAILURES,
   displayStorage,
-  type BrowserDisplay,
   type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
@@ -57,7 +56,10 @@ import {
   type KeyStripState,
 } from '@/display/key-strip';
 import { repaintRegion } from '@/display/paint';
-import { createDisplaySession } from '@/display/session';
+import {
+  createDisplaySession,
+  type DisplaySession,
+} from '@/display/session';
 
 /** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
 export const DISPLAY_ALREADY_OPEN_MESSAGE =
@@ -104,7 +106,7 @@ export function DisplayPanel() {
       />
     );
   }
-  return <Stage display={state.display} state={state.display} />;
+  return <Stage session={session} state={state.display} />;
 }
 
 /**
@@ -136,10 +138,10 @@ export function InactiveDisplay({
 
 /** The black full-viewport stage with the 5:3 panel centered in it. */
 function Stage({
-  display,
+  session,
   state,
 }: {
-  readonly display: BrowserDisplay;
+  readonly session: DisplaySession;
   readonly state: DisplayState;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -200,8 +202,8 @@ function Stage({
     setStrip(hiddenKeyStrip());
     holdRef.current = idleFullHold();
     setHold(holdRef.current);
-    void display.factoryReset();
-  }, [hold.phase, display]);
+    void session.factoryReset();
+  }, [hold.phase, session]);
 
   useEffect(
     () => () => {
@@ -262,7 +264,7 @@ function Stage({
       current.visible ? touchKeyStrip(current) : current,
     );
     if (released.shortPress) {
-      void display.pressKey('full');
+      void session.pressKey('full');
     }
   };
 
@@ -273,7 +275,7 @@ function Stage({
     if (state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES) {
       return;
     }
-    void display.pressKey(key);
+    void session.pressKey(key);
   };
 
   const keysBlocked =
