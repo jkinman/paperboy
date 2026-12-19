@@ -138,14 +138,15 @@ describe('emulator single-tab guard', () => {
       holderId: 'tab-b',
     });
     // The first tab stopped its poll timer; the second now polls the shared
-    // credential (304 because it already holds the same ETag).
+    // credential and draws the current frame before scheduling the next poll.
     expect(first.timers.pendingMs).toBeNull();
     expect(second.timers.pendingMs).toBe(60_000);
     expect(second.emulator.getState().log[0]).toMatchObject({
       method: 'GET',
       path: '/api/v1/frame',
-      status: 304,
+      status: 200,
     });
+    expect(second.emulator.getState().frame).not.toBeNull();
 
     // Key presses in the paused tab do nothing; the active tab's work.
     const pausedLogLength = first.emulator.getState().log.length;
@@ -196,8 +197,9 @@ describe('emulator single-tab guard', () => {
     expect(second.emulator.getState().log[0]).toMatchObject({
       method: 'GET',
       path: '/api/v1/frame',
-      status: 304,
+      status: 200,
     });
+    expect(second.emulator.getState().frame).not.toBeNull();
   });
 
   it('runs different emulator ids independently and both poll', async () => {
