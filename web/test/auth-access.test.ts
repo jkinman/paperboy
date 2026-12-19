@@ -70,6 +70,12 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/devices/anything')).toBe(true);
     expect(isProtectedPath('/rotations')).toBe(true);
     expect(isProtectedPath('/emulator')).toBe(true);
+    expect(isProtectedPath('/emulator/emu-1234')).toBe(true);
+  });
+
+  it('leaves the public browser display route and its assets open', () => {
+    expect(isProtectedPath('/display')).toBe(false);
+    expect(isProtectedPath('/display.webmanifest')).toBe(false);
   });
 
   it('leaves the device and sign-in APIs public', () => {

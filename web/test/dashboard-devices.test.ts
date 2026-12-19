@@ -76,6 +76,65 @@ describe('Devices page: pair by code', () => {
     expect(frame.status).toBe(200);
   });
 
+  it('names a paired browser display Browser display and lets it be renamed', async () => {
+    const api = await harness();
+    const display = {
+      hwId: 'display-6a6b7c8d',
+      fw: 'display/0.1.0',
+      panel: 'uc8179-800x480',
+    } as const;
+
+    const attempt = await api.pair(display);
+    expect(attempt.status).toBe(202);
+    expect(await api.dashboard.pairByCode(attempt.pairingCode!)).toMatchObject(
+      { ok: true },
+    );
+    const paired = await api.pair(display);
+    expect(paired.status).toBe(200);
+
+    const devices = await api.dashboard.listDevices();
+    const added = devices.find((device) => device.id === paired.deviceId);
+    expect(added!.name).toBe('Browser display');
+
+    expect(await api.dashboard.rename(paired.deviceId!, 'Kitchen')).toBe(true);
+    const renamed = (await api.dashboard.listDevices()).find(
+      (device) => device.id === paired.deviceId,
+    );
+    expect(renamed!.name).toBe('Kitchen');
+  });
+
+  it('names a browser display by its firmware or hardware-id prefix', async () => {
+    const api = await harness();
+    for (const request of [
+      { hwId: 'custom-hw', fw: 'display/0.1.0', panel: 'uc8179-800x480' },
+      { hwId: 'display-by-hwid', fw: '0.1.0', panel: 'uc8179-800x480' },
+    ] as const) {
+      const attempt = await api.pair(request);
+      await api.dashboard.pairByCode(attempt.pairingCode!);
+      const paired = await api.pair(request);
+      const added = (await api.dashboard.listDevices()).find(
+        (device) => device.id === paired.deviceId,
+      );
+      expect(added!.name).toBe('Browser display');
+    }
+  });
+
+  it('keeps the New device default for hardware and emulator pairing', async () => {
+    const api = await harness();
+    for (const request of [
+      A_DEVICE,
+      { hwId: 'emu-6a6b7c8d', fw: 'emulator/0.1.0', panel: 'uc8179-800x480' },
+    ] as const) {
+      const attempt = await api.pair(request);
+      await api.dashboard.pairByCode(attempt.pairingCode!);
+      const paired = await api.pair(request);
+      const added = (await api.dashboard.listDevices()).find(
+        (device) => device.id === paired.deviceId,
+      );
+      expect(added!.name).toBe('New device');
+    }
+  });
+
   it('accepts a code typed in lower case and with stray spaces', async () => {
     const api = await harness();
     const code = await codeOnScreen(api);

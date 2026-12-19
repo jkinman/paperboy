@@ -1,0 +1,190 @@
+'use client';
+
+/**
+ * The browser display's panel (web/SPEC.md → Browser display; ticket #98).
+ *
+ * A public client component: it creates the profile's Device
+ * ({@link createBrowserDisplay}) and renders what that Device sees full-screen
+ * — the pairing code or the current Frame at 800×480, fitted at 5:3, centered
+ * and letterboxed on black. Frames repaint quietly and immediately: a full or
+ * fast Refresh draws the whole panel, a partial Refresh only its window. This
+ * component is the thin view onto the shared core; the device knows nothing
+ * about React.
+ */
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
+
+import {
+  createBrowserDisplay,
+  displayStorage,
+  type DisplayFrame,
+  type DisplayState,
+} from '@/display/device';
+import { repaintRegion } from '@/display/paint';
+
+/** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
+const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
+
+export function DisplayPanel() {
+  const display = useMemo(
+    () =>
+      createBrowserDisplay({
+        fetch: (input, init) => fetch(input, init),
+        storage: displayStorage(),
+      }),
+    [],
+  );
+  const state = useSyncExternalStore(
+    display.subscribe,
+    display.getState,
+    // The server snapshot is storage-free and deterministic: no hardware id is
+    // minted and no credential is read until the effect below starts the device.
+    display.getServerSnapshot,
+  );
+
+  useEffect(() => {
+    void display.start();
+    return () => display.stop();
+  }, [display]);
+
+  return <Stage state={state} />;
+}
+
+/** The black full-viewport stage with the 5:3 panel centered in it. */
+function Stage({ state }: { readonly state: DisplayState }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Read only after mount so the server render and first client render agree.
+  const [origin, setOrigin] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
+
+  // Quiet repaint: draw the Frame immediately, whole panel for full/fast and
+  // only its window for partial. A 304 leaves the frame object untouched, so
+  // nothing is repainted.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) {
+      return;
+    }
+    const frame = state.frame;
+    if (frame === null) {
+      drawFrame(canvas, null);
+      return;
+    }
+    drawFrame(canvas, frame, repaintRegion(frame));
+  }, [state.frame]);
+
+  return (
+    <main
+      className="fixed inset-0 flex touch-none items-center justify-center overflow-hidden overscroll-none bg-black select-none"
+      style={{ overscrollBehavior: 'none' }}
+    >
+      <div
+        className="relative"
+        style={{
+          width: `min(100vw, calc(100dvh * ${PANEL_WIDTH} / ${PANEL_HEIGHT}))`,
+          aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
+          maxWidth: '100vw',
+          maxHeight: '100dvh',
+        }}
+      >
+        <canvas
+          ref={canvasRef}
+          width={PANEL_WIDTH}
+          height={PANEL_HEIGHT}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: '100%',
+            imageRendering: 'pixelated',
+          }}
+        />
+        {state.phase === 'pairing' ? (
+          <Pairing state={state} origin={origin} />
+        ) : null}
+        {state.offlineBadge ? <OfflineBadge /> : null}
+      </div>
+    </main>
+  );
+}
+
+/** What the panel shows while the browser display waits to be paired. */
+function Pairing({
+  state,
+  origin,
+}: {
+  readonly state: DisplayState;
+  readonly origin: string | null;
+}) {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white px-6 text-center text-neutral-900">
+      <span className="text-xs font-medium tracking-[0.2em] text-neutral-500 uppercase">
+        Pairing code
+      </span>
+      <span className="font-mono text-4xl tracking-[0.3em] sm:text-5xl">
+        {state.pairingCode ?? '······'}
+      </span>
+      <span className="text-sm text-neutral-700">
+        Type this code on the Devices page at
+      </span>
+      <span className="font-mono text-base break-all sm:text-lg">
+        {origin === null ? '/devices' : `${origin}/devices`}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The badge the device draws over the Frame it kept when the server is
+ * unreachable (protocol/SPEC.md → Offline behaviour): a local partial refresh,
+ * so no Frame is fetched for it and the retained Frame stays underneath.
+ */
+function OfflineBadge() {
+  return (
+    <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-2 rounded border border-amber-500 bg-white/90 px-2 py-1 text-xs font-medium text-amber-700">
+      <span className="size-2 rounded-full bg-amber-500" aria-hidden />
+      Offline
+    </div>
+  );
+}
+
+/** Paints a decoded Frame onto the canvas, whole or only the Refresh's window. */
+function drawFrame(
+  canvas: HTMLCanvasElement,
+  frame: DisplayFrame | null,
+  window?: FrameWindow,
+): void {
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return;
+  }
+
+  const region = window ?? {
+    x: 0,
+    y: 0,
+    w: PANEL_WIDTH,
+    h: PANEL_HEIGHT,
+  };
+  const image = context.createImageData(region.w, region.h);
+  if (frame === null) {
+    image.data.fill(0xff);
+  } else {
+    for (let row = 0; row < region.h; row += 1) {
+      for (let column = 0; column < region.w; column += 1) {
+        const level =
+          frame.pixels[(region.y + row) * PANEL_WIDTH + region.x + column];
+        const shade = PANEL_SHADES[level] ?? 0xff;
+        const offset = (row * region.w + column) * 4;
+        image.data[offset] = shade;
+        image.data[offset + 1] = shade;
+        image.data[offset + 2] = shade;
+        image.data[offset + 3] = 0xff;
+      }
+    }
+  }
+  context.putImageData(image, region.x, region.y);
+}
