@@ -4,6 +4,7 @@ Status: **v1 agreed** in the server kickoff, 2026-12-18 (see [KICKOFF.md](KICKOF
 - [ADR 0002](../docs/adr/0002-server-typescript-node.md): TypeScript on Node
 - [ADR 0006](../docs/adr/0006-host-on-vercel.md): hosted on Vercel with HTTPS
 - [ADR 0007](../docs/adr/0007-satori-rendering.md): widgets rendered with Satori
+- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md): browser displays are paired Devices; emulators are addressable
 
 One Next.js app does all the server-side work:
 - collects data from sources
@@ -74,7 +75,7 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 
 | Screen | What it does |
 |---|---|
-| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code** |
+| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Browser displays and emulators carry their kind label and hide fake hardware telemetry; emulator rows link to `/emulator/<hwId>`. A compact setup card explains `/display` (open on the iPad, Add to Home Screen, type the pairing code) |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
 | **Rotations** | Ordered lists of layouts with a dwell time each |
@@ -84,9 +85,19 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 
 Mobile-friendly, so pairing and tweaks work from a phone.
 
+## Browser display (`/display`)
+A Device that stands in for the hardware on a desk: a tablet browser showing real frames full-screen until the e-ink unit is ready. It uses only the public device protocol and pairs with a code like firmware ([ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md)).
+- **Identity:** one browser display per browser profile; its token, device id and ETag live in `localStorage`. Pairing names it `Browser display`; it reports `fw: display/0.1.0` and status without `batteryMv`. A second tab shows "already open in another tab" with **Use this tab** takeover.
+- **Shell:** public `/display` route, outside the dashboard session. A standalone web-app manifest (landscape, black background, placeholder home icon) and Apple meta tags make "Add to Home Screen" open chrome-free. The 800×480 panel is fitted at its 5:3 ratio, centered and letterboxed on black, never cropped or stretched. A dismissible hint in a normal Safari tab explains Add to Home Screen.
+- **Awake and asleep:** Screen Wake Lock keeps the panel on while active (iPadOS 18.4+). When the server sends a long quiet-hours `X-Paperboy-Next`, the lock is released so the iPad can auto-lock; on return to view it reacquires the lock and polls immediately. Guided Access is the documented fallback for hiding the status bar.
+- **Refresh look:** quiet by default — new frames repaint without the e-ink flashes. An **E-ink flash** toggle in the key strip (persisted locally, off by default) plays the emulator's refresh animation.
+- **Keys:** tapping the panel reveals an auto-hiding strip with **Next** (Key1), **Mode** (Key2), **Full** (Key3 short press) and the E-ink flash toggle; holding Full for 10 s factory-resets (clears the token and returns to pairing, with visible progress). While pairing, the screen shows the code plus `<origin>/devices` to type it into.
+- **Server state:** a full Device — rotation, cycling/pinned, schedule, quiet hours, badge, online state and dashboard controls all work as on hardware. Offline backoff and the offline badge, 401 re-pairing, status reports and the full-after-5-non-full-refreshes rule come from the shared browser-device core.
+
 ## Device emulator (`/emulator`)
-A browser device for working without the hardware. It acts like a real device and uses only the public protocol. It sits behind the dashboard sign-in.
-- **Behaves like firmware:** pairs with a code, stores its token (per browser tab, so several tabs give several devices), polls on `X-Paperboy-Next`, and sends status reports.
+A browser Device for working without hardware, behind the dashboard sign-in. It uses only the public protocol and shares the browser-device core with the browser display.
+- **Addressable:** each emulator lives at `/emulator/<hwId>` (its `emu-…` hardware id) and keeps its token, device id and ETag in `localStorage` keyed by that id, so closing or reopening resumes the same Device and different ids run in parallel tabs. `/emulator` is a chooser of this browser's saved emulators — dashboard Device name, hwId and paired/unpaired state — plus **New emulator**. Opening an id not stored in this browser offers to pair that same hwId again; the existing Device keeps its name, rotation and state once claimed. Each id has the same single-active-tab guard with **Use this tab** as the browser display.
+- **Behaves like firmware:** pairs with a code, polls on `X-Paperboy-Next`, and sends status reports.
 - **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom (Fit by default, then 1× and 2×).
 - **Simulates refreshes:**
   - `full`: a ~3 s black/white flash animation

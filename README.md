@@ -22,7 +22,7 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 | Folder | What lives there |
 |---|---|
 | [`firmware/`](firmware/) | ESP32-S3 code (C++17, ESP-IDF 6.1): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
-| [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, and a browser **device emulator** |
+| [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, the browser **device emulator** and the full-screen **browser display** |
 | [`reporter/`](reporter/) | A helper on your computers that pushes local Claude Code and Codex plan limits to the server |
 | [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
 | [`hardware/`](hardware/) | Parts list, wiring, datasheet links |
@@ -49,6 +49,13 @@ The [`protocol/`](protocol/) package is the device↔server contract: zod schema
 for every request and response body, the `X-Paperboy-*` header names, and the
 `gray2`/`bw1` frame codecs. Both the server and the emulator import it by name
 (`import { packGray2 } from 'protocol'`), so they can't drift.
+
+## Browser devices
+
+Without the hardware, two kinds of browser Device use the same public protocol as firmware ([ADR 0011](docs/adr/0011-browser-displays-and-addressable-emulators.md)):
+
+- **Browser display** (`/display`): open on an iPad in Safari, Share → Add to Home Screen, then type the pairing code it shows into the dashboard's Devices page on another device. It runs full-screen landscape, fits the 800×480 panel centered on black, stays awake with Screen Wake Lock (iPadOS 18.4+; Guided Access hides the status bar) and repaints quietly by default. Tap the panel for Next / Mode / Full and the opt-in E-ink flash toggle. It pairs once and keeps its token in that browser profile.
+- **Emulator** (`/emulator`): behind the dashboard sign-in. `/emulator` picks a saved emulator in this browser or starts a new one; each lives at `/emulator/<hwId>` and keeps its pairing across reloads. The Devices page links emulator rows to theirs.
 
 ## Hardware to buy
 
