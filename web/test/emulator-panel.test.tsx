@@ -27,6 +27,8 @@ describe('emulator panel server render', () => {
     expect(first).not.toContain('emu-');
     // The emulator has not started, so its device id is still unset.
     expect(first).toContain('—');
+    // No tab guard has been acquired yet, so no tab-specific notice appears.
+    expect(first).not.toContain('already open in another tab');
   });
 
   it('starts from a storage-free snapshot that a first client render can match', () => {
@@ -41,5 +43,9 @@ describe('emulator panel server render', () => {
     expect(emulator.getServerSnapshot().hwId).toBe('');
     expect(emulator.getServerSnapshot().deviceId).toBeNull();
     expect(JSON.stringify(emulator.getServerSnapshot())).not.toContain('emu-');
+    expect(emulator.getServerTabState()).toEqual({
+      status: 'idle',
+      holderId: null,
+    });
   });
 });

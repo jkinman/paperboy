@@ -18,6 +18,7 @@ import {
   PAIR_PATH,
   browserStorage,
   createEmulator,
+  emulatorTabScope,
   memoryStorage,
   type EmulatorStorage,
 } from '../src/emulator/device';
@@ -26,6 +27,10 @@ import {
   emulatorEntryState,
   newEmulatorHwId,
 } from '../src/emulator/registry';
+import {
+  createMemoryTabTransports,
+  type MemoryTabTransports,
+} from '../src/lib/tab-guard';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeTimers } from './fake-timers';
 
@@ -87,6 +92,18 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
+/** Each simulated browser profile has its own tab-guard hub (localStorage). */
+const browserTabHubs = new WeakMap<EmulatorStorage, MemoryTabTransports>();
+
+function tabHubFor(storage: EmulatorStorage): MemoryTabTransports {
+  let hub = browserTabHubs.get(storage);
+  if (hub === undefined) {
+    hub = createMemoryTabTransports();
+    browserTabHubs.set(storage, hub);
+  }
+  return hub;
+}
+
 /**
  * Opens an emulator tab: one addressable emulator (`emu-…`) reading and writing
  * its own record in the browser-profile storage, with its own timers, fetching
@@ -122,6 +139,7 @@ function openTab(
         requests.push({ url: input, init });
         return api.request(input, init);
       },
+      tabTransport: tabHubFor(storage).connect(emulatorTabScope(hwId)),
       ...(options.speed === undefined ? {} : { speed: options.speed }),
     }),
   };
