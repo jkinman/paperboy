@@ -13,9 +13,14 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { DisplayPanel } from '../app/display/display-panel';
+import {
+  DisplayPanel,
+  InactiveDisplay,
+} from '../app/display/display-panel';
 import { memoryStorage } from '../src/browser-device/core';
 import { createBrowserDisplay } from '../src/display/device';
+import { createDisplaySession } from '../src/display/session';
+import { createMemoryTabTransports } from '../src/lib/tab-guard';
 
 describe('browser display panel server render', () => {
   it('is the same on every render and contains no generated hardware id', () => {
@@ -46,5 +51,42 @@ describe('browser display panel server render', () => {
     expect(JSON.stringify(display.getServerSnapshot())).not.toContain(
       'display-',
     );
+  });
+
+  it('starts from an idle, storage-free tab session snapshot', () => {
+    const tabs = createMemoryTabTransports();
+    const session = createDisplaySession({
+      storage: memoryStorage(),
+      fetch: async () => new Response(null),
+      transport: tabs.connect('display'),
+      tabId: 'ssr-tab',
+    });
+
+    expect(session.getServerSnapshot()).toBe(session.getState());
+    expect(session.getState().tabStatus).toBe('idle');
+    expect(session.getState().holderId).toBeNull();
+    expect(session.getState().display.hwId).toBe('');
+    expect(JSON.stringify(session.getServerSnapshot())).not.toContain(
+      'display-',
+    );
+    session.close();
+  });
+
+  it('shows the already-open message with Use this tab while waiting or passive', () => {
+    const waiting = renderToString(
+      <InactiveDisplay passive={false} onUseThisTab={() => {}} />,
+    );
+    expect(waiting).toContain(
+      'This browser display is already open in another tab',
+    );
+    expect(waiting).toContain('Use this tab');
+
+    const passive = renderToString(
+      <InactiveDisplay passive onUseThisTab={() => {}} />,
+    );
+    expect(passive).toContain(
+      'This browser display is paused while another tab is active',
+    );
+    expect(passive).toContain('Use this tab');
   });
 });
