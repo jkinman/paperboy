@@ -81,7 +81,9 @@ export async function saveLayoutAction(
       message:
         result.reason === 'overlap'
           ? `Those widgets overlap (${result.conflicts.join(', ')}).`
-          : 'That layout no longer exists.',
+          : result.reason === 'invalidSettings'
+            ? `Invalid settings for ${result.id}: ${result.message}.`
+            : 'That layout no longer exists.',
     };
   }
   revalidatePath(`/layouts/${layoutId}`);
