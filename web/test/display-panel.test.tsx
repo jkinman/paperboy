@@ -27,6 +27,11 @@ describe('browser display panel server render', () => {
     expect(first).toContain('Pairing code');
     expect(first).toContain('/devices');
     expect(first).toContain('······');
+    // The key strip starts hidden, so the server-rendered panel is clean.
+    expect(first).not.toContain('>Next<');
+    expect(first).not.toContain('>Mode<');
+    expect(first).not.toContain('>Full<');
+    expect(first).not.toContain('Factory reset');
   });
 
   it('starts from a storage-free snapshot that a first client render can match', () => {
