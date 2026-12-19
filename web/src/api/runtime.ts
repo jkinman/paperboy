@@ -8,7 +8,12 @@ import {
   createOpenRouterActivityFetcher,
   OPENROUTER_ACTIVITY_SOURCE_ID,
 } from '../sources/openrouter-activity';
+import { createGrokFetcher, GROK_SOURCE_ID } from '../sources/grok';
 import { createOpenRouterFetcher } from '../sources/openrouter';
+import {
+  createOpenRouterSpendFetcher,
+  OPENROUTER_SPEND_SOURCE_ID,
+} from '../sources/openrouter-spend';
 import {
   CLAUDE_CODE_SOURCE_ID,
   createClaudeCodeFetcher,
@@ -56,6 +61,13 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
       }),
       [OPENROUTER_ACTIVITY_SOURCE_ID]: createOpenRouterActivityFetcher({
         managementKey: config.openRouterManagementKey,
+      }),
+      [OPENROUTER_SPEND_SOURCE_ID]: createOpenRouterSpendFetcher({
+        managementKey: config.openRouterManagementKey,
+      }),
+      [GROK_SOURCE_ID]: createGrokFetcher({
+        managementKey: config.xaiManagementKey,
+        teamId: config.xaiTeamId,
       }),
     },
     frameInputs: storedFrameInputsProvider(db),

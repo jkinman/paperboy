@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const GAUGE_PROVIDERS = ['openrouter', 'anthropic'] as const;
+export const GAUGE_PROVIDERS = ['openrouter', 'anthropic', 'grok'] as const;
 
 export type GaugeProvider = (typeof GAUGE_PROVIDERS)[number];
 
@@ -48,6 +48,7 @@ export const WIDGET_SETTINGS_SCHEMAS: Readonly<
   hello: noSettingsSchema,
   calendar: noSettingsSchema,
   weather: weatherSettingsSchema,
+  'ai-usage': noSettingsSchema,
   gauge: gaugeSettingsSchema,
   'openrouter-models': noSettingsSchema,
 };

@@ -1,4 +1,5 @@
 import type { Widget } from '../types';
+import { aiUsageWidget } from './ai-usage';
 import { calendarWidget } from './calendar';
 import { gaugeWidget } from './gauge';
 import { helloWidget } from './hello';
@@ -9,6 +10,7 @@ export const WIDGETS: Readonly<Record<string, Widget>> = {
   hello: helloWidget,
   calendar: calendarWidget,
   weather: weatherWidget,
+  'ai-usage': aiUsageWidget,
   gauge: gaugeWidget,
   'openrouter-models': openRouterModelsWidget,
 };

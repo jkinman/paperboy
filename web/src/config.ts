@@ -9,6 +9,8 @@ export interface AppConfig {
   readonly cronSecret?: string;
   readonly openRouterApiKey?: string;
   readonly openRouterManagementKey?: string;
+  readonly xaiManagementKey?: string;
+  readonly xaiTeamId?: string;
   readonly claudeCodeOAuthToken?: string;
   readonly icsUrls: readonly string[];
   readonly firmwareRelease: FirmwareRelease | null;
@@ -22,6 +24,8 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cronSecret: env.CRON_SECRET,
     openRouterApiKey: env.OPENROUTER_API_KEY,
     openRouterManagementKey: env.OPENROUTER_MANAGEMENT_KEY,
+    xaiManagementKey: env.XAI_MANAGEMENT_KEY,
+    xaiTeamId: env.XAI_TEAM_ID,
     claudeCodeOAuthToken: env.CLAUDE_CODE_OAUTH_TOKEN,
     icsUrls: parseIcsUrls(env.PAPERBOY_ICS_URLS),
     firmwareRelease: firmwareReleaseFromEnv(env),

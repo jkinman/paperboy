@@ -10,6 +10,7 @@ const TRACK = '#d0d0d0';
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   openrouter: 'OpenRouter',
   anthropic: 'Anthropic',
+  grok: 'Grok',
 };
 
 export function gaugesFrom(data: WidgetData): Gauge[] {
