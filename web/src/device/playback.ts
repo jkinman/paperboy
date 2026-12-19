@@ -4,8 +4,6 @@ import type { Db } from '../db/client';
 import { devices, type DeviceMode, type DeviceRow } from '../db/schema';
 import { getLayout, toRenderLayout } from '../layouts';
 import { helloLayout, type Layout } from '../rendering';
-import { activeQuietHours } from '../quiet-hours';
-import { readSettings } from '../settings/settings';
 import { findDeviceById } from './devices';
 import {
   listDeviceLayouts,
@@ -24,33 +22,11 @@ export interface ResolvedDeviceLayout {
 
 export const DEVICE_MODES: readonly DeviceMode[] = ['cycling', 'pinned'];
 
-export interface ResolveLayoutOptions {
-  readonly ignoreQuietHours?: boolean;
-}
-
 export async function resolveDeviceLayout(
   db: Db,
   device: DeviceRecord,
   now: Date,
-  options: ResolveLayoutOptions = {},
 ): Promise<ResolvedDeviceLayout> {
-  const settings = await readSettings(db);
-  const timeZone = settings.timezone;
-
-  if (options.ignoreQuietHours !== true) {
-    const quiet = await activeQuietHours(db, now, timeZone);
-    if (quiet !== null) {
-      const night = await getLayout(db, quiet.window.layoutId);
-      if (night !== null) {
-        return {
-          layout: toRenderLayout(night),
-          layoutId: night.id,
-          mode: device.mode,
-        };
-      }
-    }
-  }
-
   const entries = await listDeviceLayouts(db, device.id);
   if (entries.length === 0) {
     return fallback(device);
@@ -79,9 +55,7 @@ export async function setDeviceMode(
     if (device === null) {
       return;
     }
-    const shown = await resolveDeviceLayout(db, device, now, {
-      ignoreQuietHours: true,
-    });
+    const shown = await resolveDeviceLayout(db, device, now);
     await db
       .update(devices)
       .set({ mode, activeLayoutId: shown.layoutId, dwellStartedAt: now })
@@ -110,9 +84,7 @@ export async function pressNextLayout(
   device: DeviceRecord,
   now: Date,
 ): Promise<string | null> {
-  const resolved = await resolveDeviceLayout(db, device, now, {
-    ignoreQuietHours: true,
-  });
+  const resolved = await resolveDeviceLayout(db, device, now);
   const entries = await listDeviceLayouts(db, device.id);
   const layoutId = nextLayoutId(entries, resolved.layoutId);
   if (layoutId === null) {

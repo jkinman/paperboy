@@ -1,10 +1,7 @@
-import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApiDeps } from '../src/api/deps';
-import type { StoredWidgetInstance } from '../src/layouts/types';
-import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const runtime = vi.hoisted(() => ({ deps: null as ApiDeps | null }));
@@ -29,10 +26,7 @@ vi.mock('../src/api/runtime', async (importOriginal) => {
   };
 });
 
-import {
-  createQuietHoursAction,
-  removeQuietHoursAction,
-} from '../app/settings/actions';
+import { saveSettingsAction } from '../app/settings/actions';
 import DashboardHome from '../app/page';
 import SettingsPage from '../app/settings/page';
 
@@ -53,8 +47,18 @@ afterEach(async () => {
   }
 });
 
-function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
-  return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
+function settingsForm(overrides: Record<string, string> = {}): FormData {
+  const form = new FormData();
+  form.set('timezone', 'UTC');
+  form.set('units', 'metric');
+  form.set('weatherLocationName', '');
+  form.set('budgets', '');
+  form.set('quietHoursStart', '22:00');
+  form.set('quietHoursEnd', '07:00');
+  for (const [key, value] of Object.entries(overrides)) {
+    form.set(key, value);
+  }
+  return form;
 }
 
 async function renderPage(
@@ -69,113 +73,92 @@ async function renderPage(
   );
 }
 
-async function shownLayout(api: ApiHarness): Promise<string | null> {
-  const frame = await api.lastFrame(api.devToken);
-  return frame?.layoutId ?? null;
-}
-
 function mainContent(html: string): string {
   const match = /<main[^>]*>([\s\S]*)<\/main>/.exec(html);
   return match?.[1] ?? '';
 }
 
 describe('quiet hours on Settings', () => {
-  it('creates, lists and removes quiet hours through the Settings surface', async () => {
+  it('saves one toggle with a start and an end through the Settings action', async () => {
     const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night layout',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-
-    const created = await api.settings.createQuietHours({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-    });
-    expect(created.layoutName).toBe('Night layout');
-
-    const listed = await api.settings.listQuietHours();
-    expect(listed).toHaveLength(1);
-    expect(listed[0]?.id).toBe(created.id);
-    expect(listed[0]?.name).toBe('Bedtime');
-    expect(listed[0]?.layoutName).toBe('Night layout');
-    expect(listed[0]?.days).toBe(EVERY_DAY);
-    expect(listed[0]?.startMinute).toBe(22 * 60);
-    expect(listed[0]?.endMinute).toBe(7 * 60);
-
-    expect(await api.settings.removeQuietHours(created.id)).toBe(true);
-    expect(await api.settings.listQuietHours()).toEqual([]);
-    expect(await api.settings.removeQuietHours(created.id)).toBe(false);
-  });
-
-  it('parses the quiet-hours form and removes windows through the Settings actions', async () => {
-    const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night layout',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
     runtime.deps = api.deps;
 
-    const form = new FormData();
-    form.set('name', 'Bedtime');
-    form.set('layoutId', night.id);
-    form.set('startMinute', '22:00');
-    form.set('endMinute', '07:00');
-    for (let day = 0; day < 7; day += 1) {
-      form.append('days', String(day));
-    }
-    await createQuietHoursAction(form);
+    const form = settingsForm({ quietHoursEnabled: 'on' });
+    const result = await saveSettingsAction({ ok: 'idle' }, form);
 
-    const listed = await api.settings.listQuietHours();
-    expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
+    expect(result.ok).toBe(true);
+    expect((await api.settings.read()).quietHours).toEqual({
+      enabled: true,
       startMinute: 22 * 60,
       endMinute: 7 * 60,
     });
-
-    const invalid = new FormData();
-    invalid.set('layoutId', '');
-    invalid.set('startMinute', '22:00');
-    invalid.set('endMinute', '07:00');
-    await createQuietHoursAction(invalid);
-    expect(await api.settings.listQuietHours()).toHaveLength(1);
-
-    await removeQuietHoursAction(listed[0]!.id);
-    expect(await api.settings.listQuietHours()).toEqual([]);
   });
 
-  it('renders quiet-hours management on the Settings page', async () => {
+  it('stores quiet hours off when the toggle is unchecked', async () => {
     const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night layout',
-      widgets: helloWidgets(0, PANEL_WIDTH),
+    runtime.deps = api.deps;
+    await api.settings.write({
+      quietHours: { enabled: true, startMinute: 23 * 60, endMinute: 6 * 60 },
     });
-    await api.settings.createQuietHours({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
+
+    const result = await saveSettingsAction(
+      { ok: 'idle' },
+      settingsForm({ quietHoursStart: '23:00', quietHoursEnd: '06:00' }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect((await api.settings.read()).quietHours).toEqual({
+      enabled: false,
+      startMinute: 23 * 60,
+      endMinute: 6 * 60,
     });
+  });
+
+  it('refuses a malformed quiet-hours time instead of storing it', async () => {
+    const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
+    runtime.deps = api.deps;
+
+    const result = await saveSettingsAction(
+      { ok: 'idle' },
+      settingsForm({ quietHoursStart: '7pm' }),
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok === 'idle') {
+      throw new Error('the action must report a result');
+    }
+    expect(result.message).toMatch(/quiet hours/i);
+    expect((await api.settings.read()).quietHours.enabled).toBe(false);
+  });
+
+  it('takes effect on the device next poll once saved', async () => {
+    const api = await harness({ now: '2026-01-05T23:00:00.000Z' });
+    runtime.deps = api.deps;
+
+    await saveSettingsAction(
+      { ok: 'idle' },
+      settingsForm({ quietHoursEnabled: 'on' }),
+    );
+
+    const frame = await api.device().getFrame();
+    expect(frame.next).toBe(8 * 60 * 60);
+  });
+
+  it('renders one quiet-hours toggle with start and end times on the Settings page', async () => {
+    const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
 
     const html = await renderPage(api, SettingsPage);
+    const content = mainContent(html);
 
     expect(html).toContain('Display settings');
-    expect(html).toContain('New quiet hours');
-    expect(html).toContain('Night layout');
-    expect(html).toContain('Add quiet hours');
-    expect(html).toContain('Bedtime');
-    expect(html).toContain('Every day 22:00–07:00 → Night layout');
-    expect(html).toContain('Remove');
-    expect(mainContent(html)).not.toMatch(/rotation/i);
+    expect(content).toContain('Quiet hours');
+    expect(content).toContain('name="quietHoursEnabled"');
+    expect(content).toContain('name="quietHoursStart"');
+    expect(content).toContain('name="quietHoursEnd"');
+    expect(content).toContain('value="22:00"');
+    expect(content).toContain('value="07:00"');
+    expect(content).not.toMatch(/night layout/i);
+    expect(content).not.toContain('Add quiet hours');
   });
 
   it('does not link the retired Rotations or Schedules screens from the dashboard', () => {
@@ -188,49 +171,5 @@ describe('quiet hours on Settings', () => {
     expect(html).not.toContain('/rotations');
     expect(html).not.toContain('/schedules');
     expect(html).not.toMatch(/rotations|schedules/i);
-  });
-
-  it('overlays the night layout, sleeps until quiet hours end and resumes the device layout and mode', async () => {
-    const api = await harness({ now: '2026-01-05T22:30:00.000Z' });
-    const work = await api.seedLayout({
-      id: 'work1',
-      name: 'Work 1',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night layout',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    await api.dashboard.addLayout('dev', work.id);
-    await api.dashboard.setMode('dev', 'cycling');
-    await api.settings.createQuietHours({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-    });
-
-    const untilDawn = 8 * 60 * 60 + 30 * 60;
-
-    const quiet = await api.device().getFrame();
-    expect(quiet.status).toBe(200);
-    expect(await shownLayout(api)).toBe('night');
-    expect(quiet.next).toBe(untilDawn);
-    const during = await api.deviceRecord(api.devToken);
-    expect(during?.activeLayoutId).toBe(work.id);
-    expect(during?.mode).toBe('cycling');
-    expect(
-      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
-    ).toEqual([work.id]);
-
-    api.clock.set('2026-01-06T07:00:30.000Z');
-    const after = await api.device().getFrame();
-    expect(after.status).toBe(200);
-    expect(await shownLayout(api)).toBe('work1');
-    const resumed = await api.deviceRecord(api.devToken);
-    expect(resumed?.activeLayoutId).toBe(work.id);
-    expect(resumed?.mode).toBe('cycling');
   });
 });

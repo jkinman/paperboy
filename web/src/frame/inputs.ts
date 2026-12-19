@@ -2,13 +2,11 @@ import type { ApiDeps } from '../api/deps';
 import type { Db } from '../db/client';
 import { resolveDeviceLayout } from '../device/playback';
 import type { DeviceRecord } from '../device/devices';
-import { readGauges, readReadings } from '../gauges';
+import { readGauges } from '../gauges';
 import type { WidgetData } from '../rendering';
 import { readSettings } from '../settings/settings';
 import { readSourceValues } from '../sources/state';
 import type { FrameInputs } from './frame-service';
-
-export const GAUGE_HISTORY_MS = 7 * 24 * 60 * 60_000;
 
 export async function storedFrameInputs(
   db: Db,
@@ -34,11 +32,8 @@ export async function storedWidgetData(db: Db, now: Date): Promise<WidgetData> {
     readSourceValues(db),
     readSettings(db),
   ]);
-  const [gauges, gaugeReadings] = await Promise.all([
-    readGauges(db, settings, now),
-    readReadings(db, { since: new Date(now.getTime() - GAUGE_HISTORY_MS) }),
-  ]);
-  return { sources, settings, gauges, gaugeReadings };
+  const gauges = await readGauges(db, settings, now);
+  return { sources, settings, gauges };
 }
 
 export function storedFrameInputsProvider(db: Db): ApiDeps['frameInputs'] {

@@ -78,13 +78,6 @@ import {
   type WidgetOption,
 } from '../src/dashboard/layouts';
 import {
-  createQuietHours,
-  listQuietHoursViews,
-  removeQuietHours,
-  type NewQuietHoursInput,
-  type QuietHoursView,
-} from '../src/dashboard/quiet-hours';
-import {
   lastFrame as lastFrameOf,
   type Frame,
 } from '../src/frame/frame-service';
@@ -94,7 +87,6 @@ import {
 import type { RenderedFrame } from '../src/rendering';
 import {
   readGauges,
-  readReadings,
   recordReadings,
   type Gauge,
   type Reading,
@@ -179,12 +171,6 @@ export interface SeedLayoutOptions {
   readonly widgets: readonly StoredWidgetInstance[];
 }
 
-export interface QuietHoursActions {
-  createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
-  listQuietHours(): Promise<QuietHoursView[]>;
-  removeQuietHours(id: string): Promise<boolean>;
-}
-
 export interface LayoutActions {
   list(): Promise<LayoutSummary[]>;
   get(layoutId: string): Promise<LayoutRecord | null>;
@@ -261,16 +247,15 @@ export interface DashboardActions {
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
 
-export interface SettingsClient extends QuietHoursActions {
+export interface SettingsClient {
   read(): Promise<Settings>;
   write(patch: Partial<Settings>): Promise<Settings>;
   saveForm(form: FormData, geocode?: Geocoder): Promise<SettingsFormState>;
 }
 
 export interface GaugesClient {
-  record(readings: readonly Reading[], now?: Date): Promise<void>;
+  record(readings: readonly Reading[]): Promise<void>;
   read(): Promise<Gauge[]>;
-  readings(gaugeId?: string): Promise<Reading[]>;
 }
 
 export interface IngestClient {
@@ -442,18 +427,6 @@ export async function createApiHarness(
     };
   }
 
-  const quietHoursActions: QuietHoursActions = {
-    createQuietHours(input) {
-      return createQuietHours(db, input, clock.now());
-    },
-    listQuietHours() {
-      return listQuietHoursViews(db);
-    },
-    removeQuietHours(id) {
-      return removeQuietHours(db, id);
-    },
-  };
-
   return {
     deps,
     clock,
@@ -499,17 +472,13 @@ export async function createApiHarness(
       saveForm(form, geocode) {
         return applySettingsForm(db, form, clock.now(), geocode);
       },
-      ...quietHoursActions,
     },
     gauges: {
-      record(readings, now) {
-        return recordReadings(db, readings, now ?? clock.now());
+      record(readings) {
+        return recordReadings(db, readings);
       },
       async read() {
         return readGauges(db, await readSettings(db), clock.now());
-      },
-      readings(gaugeId) {
-        return readReadings(db, gaugeId === undefined ? {} : { gaugeId });
       },
     },
     ingest: {

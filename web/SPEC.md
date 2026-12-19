@@ -35,7 +35,7 @@ One Next.js app does all the server-side work:
 - **Layout:** a grid of widget instances (position, size, settings). The grid is **4 × 3 cells of 200 × 160 px**, filling the 800 × 480 panel exactly; a widget snaps to whole cells and no two instances overlap.
 - **Device layouts:** each device owns an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout). The next-layout button steps through the list and wraps around at the end.
 - **Cycling / pinned:** per-device state, stored on the server. Cycling moves through the device's ordered layouts on a timer; pinned stays on one layout until the button is pressed. New devices start pinned.
-- **Quiet hours:** a night layout that overlays the device without changing its layouts, current layout or mode, plus a long `X-Paperboy-Next`. No attention requests are shown. Buttons still work, and the previous layout and mode resume afterwards.
+- **Quiet hours:** one nightly range on Settings (on/off, start and end, in the Settings timezone). During it the device keeps its last frame and the server sends a long `X-Paperboy-Next` until the range ends. No attention requests are shown. Buttons still work, and the device's layout and mode are untouched.
 - **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.
 - **Frame:** cached per device and keyed by a hash of its inputs (layout, widget data, badge, attention state). The server picks `full`, `fast` or `partial` by diffing against the device's last frame ([protocol](../protocol/SPEC.md#refresh-policy)).
 
@@ -43,7 +43,7 @@ One Next.js app does all the server-side work:
 - **Cron, every minute** (Vercel Pro allows this): refresh each source that is due, then mark affected frames stale.
 - **Device poll:** if the frame is stale, render it and cache it, otherwise return `304`. Rendering happens on demand, never on a timer.
 - **Reporter push or attention request:** mark affected frames stale. The next poll (≤ 60 s) picks up the change.
-- **Readings history:** gauge readings are stored at most once every 5 minutes per allowance, and pruned after **90 days**.
+- **Latest gauge reading:** each gauge stores only its latest reading, upserted on every reporter push or source fetch.
 
 ## v1 sources and widgets
 
@@ -55,9 +55,9 @@ One Next.js app does all the server-side work:
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 
 ### Gauges
-- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the last top-up.
-- **Gauge** = remaining (never used). Show **burn rate** and a **projection**, for example "empty Thu 14:00 · reset Fri 09:00". Switch to a warning style when the projection lands before the reset.
-- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge. A small sparkline shows this week's drain.
+- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the top-up in its latest reading.
+- **Gauge** = remaining (never used) plus the reset time from the latest reading, for example "resets Mon 00:00".
+- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge.
 - Adding a provider means adding one source module; no widget changes.
 - **Claude plan usage** is fetched by the server, with nothing running on the owner's computers. Anthropic has no public API for plan limits, and a `claude setup-token` token lacks the scope the `/api/oauth/usage` endpoint needs. Instead, every 5 minutes the server sends a 1-token Haiku request with that token (Doppler: `CLAUDE_CODE_OAUTH_TOKEN`, valid a year) and reads the account's usage from the undocumented `anthropic-ratelimit-unified-{5h,7d}-{utilization,reset}` response headers. The usage is account-wide, so it covers every machine, the web and the phone. A `429` still carries the headers and reads as 100%.
 
@@ -101,7 +101,7 @@ Neither endpoint calls `frameFor`, `storeFrame`, `recordFrameSent`, `recordDevic
 | **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Legacy browser displays (`display-…` rows) and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that opens `/emulator`, pre-authorizing the row's hardware id so a token-less browser can resume without a pairing code. Every row has an **Open in browser** action that mints a view link and opens `/display/<deviceId>#k=<token>` (ADR 0013); each row that has view links lists them with their created and last-used times and a **Revoke** each |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing. A Claude card gives the three setup steps (`claude setup-token`, Doppler, pick Claude as a gauge's source) |
-| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** with a night layout |
+| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** (one on/off nightly range) |
 
 Mobile-friendly, so pairing and tweaks work from a phone.
 

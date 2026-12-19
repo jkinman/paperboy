@@ -24,5 +24,5 @@ export async function recordIngestPush(push: IngestPush): Promise<void> {
 
   const combined = ingest.combine(await readReporterPushes(db, definition.id));
   await recordSourceSuccess(db, definition.id, combined, now);
-  await recordReadings(db, ingest.readings(combined, now), now);
+  await recordReadings(db, ingest.readings(combined, now));
 }

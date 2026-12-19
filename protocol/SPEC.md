@@ -86,7 +86,7 @@ The device debounces presses and waits for the button response before accepting 
 ## Layouts, cycling, pinned and quiet hours (server behaviour the device relies on)
 - Each device owns an ordered list of **layouts**. There are no rotations or schedules: the server does not switch the list by time of day or day of week. A new device starts **pinned** on its first layout (or the built-in hello layout when it has none).
 - **Cycling:** the server moves to the next layout in the device's own list after its dwell time (5 minutes by default; each layout can override it), wrapping at the end. The device just sees a new frame on its next poll.
-- **Quiet hours:** the server sends the night layout and an `X-Paperboy-Next` that lasts until the end of quiet hours. Buttons still work on the device's own layouts. The device's previous layout and mode resume after quiet hours.
+- **Quiet hours:** one nightly range on Settings (on/off, start and end, in the Settings timezone). During it the server sends no new frame — a poll answers `304` (or the frame the device already has) with an `X-Paperboy-Next` that lasts until the range ends. Buttons still work, and the device's layout and mode are untouched.
 - Every frame carries a small **↻ (cycling) or 📌 (pinned) badge**, drawn by the server. It can be turned off per device.
 
 ## Offline behaviour (device)
