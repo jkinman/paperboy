@@ -7,7 +7,7 @@
  * so two different Devices can be viewed in two tabs at once while the same
  * Device in two tabs competes for one lease. Only the active tab runs the view:
  * it starts polling when it becomes active and stops when another tab takes
- * over, exactly as the browser display does.
+ * over, exactly as any single-active-tab shell does.
  */
 
 import { realTimers, type BrowserDeviceKey } from '../browser-device/core';

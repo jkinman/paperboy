@@ -1,11 +1,10 @@
 /**
- * The shared browser-device core (ticket #96; web/SPEC.md → Device emulator
- * and Browser display).
+ * The shared browser-device core (ticket #96; web/SPEC.md → Device emulator).
  *
  * One browser Device's protocol behaviour behind a small interface, with
  * everything external — network, storage, timers and device configuration —
- * injected, so the Emulator and the Browser display share one protocol
- * implementation and it runs unchanged in a browser tab and in a test:
+ * injected, so the Emulator's shell stays thin and the protocol runs unchanged
+ * in a browser tab and in a test:
  *
  * - it pairs with the six-character code it shows on its fake panel, re-posting
  *   every 5 s until the owner claims it on the Devices page;
@@ -262,7 +261,7 @@ export interface BrowserDeviceOptions
   readonly speed?: number;
 }
 
-/** The browser device the Emulator and Browser display shells drive. */
+/** The browser device the Emulator shell drives. */
 export interface BrowserDevice {
   /** Begins pairing, or polling when the shell's storage already has a token. */
   start(): Promise<void>;

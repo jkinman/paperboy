@@ -10,6 +10,10 @@
  *
  * The helpers are pure over an injected storage slice so they can be tested
  * without a browser; the page supplies `localStorage` and `location.hash`.
+ *
+ * {@link storedViewDeviceIds} reads the same keys back, so the bare `/display`
+ * page can list the Devices this browser holds a link for without inventing a
+ * second index.
  */
 
 import type { BrowserStorageLike } from '../lib/browser-storage';
@@ -30,6 +34,33 @@ export function parseViewToken(fragment: string): string | null {
   const raw = fragment.startsWith('#') ? fragment.slice(1) : fragment;
   const token = new URLSearchParams(raw).get('k');
   return token === null || token === '' ? null : token;
+}
+
+/**
+ * The Device ids this browser has a view token for, in storage order. The bare
+ * `/display` page lists them and links each to `/display/<deviceId>`; no name is
+ * stored with the token, so the page shows the id. Silent when storage is
+ * unavailable or cannot be enumerated.
+ */
+export function storedViewDeviceIds(
+  storage: BrowserStorageLike | null,
+): readonly string[] {
+  if (storage === null || typeof storage.key !== 'function') {
+    return [];
+  }
+  try {
+    const ids: string[] = [];
+    const count = storage.length ?? 0;
+    for (let index = 0; index < count; index += 1) {
+      const key = storage.key(index);
+      if (key !== null && key.startsWith(VIEW_TOKEN_KEY_PREFIX)) {
+        ids.push(key.slice(VIEW_TOKEN_KEY_PREFIX.length));
+      }
+    }
+    return ids;
+  } catch {
+    return [];
+  }
 }
 
 /** The token remembered for a Device, or null. */

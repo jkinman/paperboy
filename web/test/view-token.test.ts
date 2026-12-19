@@ -14,11 +14,12 @@ import {
   parseViewToken,
   readViewToken,
   resolveViewToken,
+  storedViewDeviceIds,
   viewTokenKey,
   writeViewToken,
 } from '../src/display/view-token';
 
-/** A tiny in-memory `localStorage` slice. */
+/** A tiny in-memory `localStorage` slice, enumerable like the browser's. */
 function storage(): BrowserStorageLike & { readonly size: () => number } {
   const values = new Map<string, string>();
   return {
@@ -29,6 +30,10 @@ function storage(): BrowserStorageLike & { readonly size: () => number } {
     removeItem: (key) => {
       values.delete(key);
     },
+    get length() {
+      return values.size;
+    },
+    key: (index) => [...values.keys()][index] ?? null,
     size: () => values.size,
   };
 }
@@ -94,5 +99,52 @@ describe('resolving the token', () => {
     expect(
       resolveViewToken({ storage: null, deviceId: 'dev-1', fragment: '' }),
     ).toBeNull();
+  });
+});
+
+describe('listing the stored view links', () => {
+  it('returns every Device id this browser has a token for, ignoring other keys', () => {
+    const store = storage();
+    writeViewToken(store, 'dev-1', 'token-1');
+    writeViewToken(store, 'dev-2', 'token-2');
+    store.setItem('paperboy.display.einkFlash', '1');
+    store.setItem('paperboy.emulators', '{}');
+
+    expect(storedViewDeviceIds(store)).toEqual(['dev-1', 'dev-2']);
+  });
+
+  it('is empty for a fresh browser and after a token is cleared', () => {
+    const store = storage();
+    expect(storedViewDeviceIds(store)).toEqual([]);
+
+    writeViewToken(store, 'dev-1', 'token-1');
+    writeViewToken(store, 'dev-2', 'token-2');
+    clearViewToken(store, 'dev-1');
+
+    expect(storedViewDeviceIds(store)).toEqual(['dev-2']);
+  });
+
+  it('is empty and silent when storage is missing or cannot be enumerated', () => {
+    expect(storedViewDeviceIds(null)).toEqual([]);
+
+    const notEnumerable: BrowserStorageLike = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    expect(storedViewDeviceIds(notEnumerable)).toEqual([]);
+
+    const throwing: BrowserStorageLike = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+      get length(): number {
+        throw new Error('storage blocked');
+      },
+      key: () => {
+        throw new Error('storage blocked');
+      },
+    };
+    expect(storedViewDeviceIds(throwing)).toEqual([]);
   });
 });

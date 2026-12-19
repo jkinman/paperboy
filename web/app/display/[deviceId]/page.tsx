@@ -2,10 +2,10 @@
  * The public view of one existing Device (ticket #129, ADR 0013, web/SPEC.md →
  * View links).
  *
- * `/display/<deviceId>` shows one Device full-screen through a view link, like
- * the `/display` browser display but without pairing, a hardware id or status
- * reports: the token travels in the `#k=` fragment and is remembered per Device
- * id. It stays outside the dashboard session, like `/display`.
+ * `/display/<deviceId>` shows one Device full-screen through a view link: no
+ * pairing, no hardware id and no status reports — the token travels in the
+ * `#k=` fragment and is remembered per Device id. It stays outside the
+ * dashboard session, like the bare `/display` list.
  *
  * It carries the `paperboy` name, icons and Apple meta tags and the same black,
  * landscape viewport as `/display`, with its own manifest (`/view.webmanifest`)

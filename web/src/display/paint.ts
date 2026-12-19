@@ -1,5 +1,5 @@
 /**
- * Painting a Frame onto the panel canvas, shared by the browser display and the
+ * Painting a Frame onto the panel canvas, shared by the browser view and the
  * emulator (web/SPEC.md → Browser display → Refresh look, Device emulator).
  *
  * Quiet refresh draws the new Frame immediately, with no e-ink flash delay. A
