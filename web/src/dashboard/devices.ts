@@ -1,25 +1,3 @@
-/**
- * The Devices page's server-side actions (web/SPEC.md → Dashboard screens →
- * Devices, web/SPEC.md → Modules → Pairing service).
- *
- * This is the dashboard's own module behind a small interface. It lists paired
- * devices (each with its last frame's thumbnail, its online state and its view
- * links), claims a pairing code the owner read off a device's panel, and
- * manages a device once it is paired: rename, force a full refresh, open it in a
- * browser and remove.
- *
- * It wraps the pairing service (#5) — the claim authorises the device to
- * collect a token, so the device's row appears here only after it next posts —
- * and turns its terse outcome into the small, stable shape the page renders: a
- * `reason` the UI keys on and a sentence to show. The device-store mutations
- * (rename, force-full, remove) live in {@link ../device/devices} and are
- * re-exposed here in owner-facing terms.
- *
- * It takes the database and the clock as arguments, so the Devices page passes
- * the app's real ones while tests drive it against an in-memory database and a
- * fake clock.
- */
-
 import { desc, eq } from 'drizzle-orm';
 import { isPairingCode, PANEL_ID, type Status } from 'protocol';
 
@@ -49,18 +27,10 @@ import { emulatorPath } from '../emulator/registry';
 
 export { deviceKind, type DeviceKind };
 
-/** The longest name the owner can give a device, so the list stays readable. */
 export const MAX_DEVICE_NAME_LENGTH = 60;
 
-/** A device is marked offline once it has missed three of its own polls. */
 export const OFFLINE_AFTER_MISSED_POLLS = 3;
 
-/**
- * Whether a device is online at `now`: it has polled, and fewer than three of
- * the poll intervals the server last sent it have passed in silence. Counting
- * that stored interval — never a fixed minute — is what keeps a device sleeping
- * through a quiet-hours-long `X-Paperboy-Next` from reading as a dead unit.
- */
 export function isDeviceOnline(
   lastSeenAt: Date | null,
   nextPollSeconds: number,
@@ -73,63 +43,36 @@ export function isDeviceOnline(
   return silenceMs <= OFFLINE_AFTER_MISSED_POLLS * nextPollSeconds * 1000;
 }
 
-/** One Device's view link, as the Devices page lists it (#128, ADR 0013). */
 export interface DeviceViewLinkSummary {
   readonly id: string;
   readonly createdAt: Date;
-  /** When a view last polled through it; null until it does. */
   readonly lastUsedAt: Date | null;
 }
 
-/** One paired device, as the Devices page shows it. */
 export interface DeviceSummary {
   readonly id: string;
   readonly name: string;
   readonly hwId: string | null;
-  /** Derived from the hwId and firmware prefixes, never stored. */
   readonly kind: DeviceKind;
-  /** The row's kind label; null for hardware, which needs none. */
   readonly kindLabel: string | null;
-  /**
-   * Whether this Device reports real hardware telemetry. Browser displays and
-   * emulators send fake signal, awake, wakes, reset reason, heap and battery
-   * values, which the page hides.
-   */
   readonly showsHardwareTelemetry: boolean;
-  /** The addressable emulator page; null for hardware and browser displays. */
   readonly emulatorHref: string | null;
   readonly createdAt: Date;
-  /** The last poll; null until the device has fetched a frame. */
   readonly lastSeenAt: Date | null;
-  /** Seconds the server last told this device to wait between polls. */
   readonly nextPollSeconds: number;
-  /** Cycling or pinned (web/SPEC.md → Cycling / pinned; #16). */
   readonly mode: DeviceMode;
-  /** The layout the device is anchored on; null means its first layout. */
   readonly activeLayoutId: string | null;
-  /** The device's own ordered layouts and their dwells (#114). */
   readonly layouts: readonly DeviceLayoutEntry[];
-  /** Whether its frames carry the cycling/pinned badge (#17). */
   readonly badge: boolean;
-  /** The last status report, or null until the device sends one. */
   readonly status: Status | null;
-  /** When the last status report arrived; null until the first one. */
   readonly lastStatusAt: Date | null;
-  /** Online when it has polled and has not missed three polls. */
   readonly online: boolean;
-  /**
-   * The frame the device last received, as a grayscale PNG for the page's
-   * thumbnail; null until the device has polled a frame (#14).
-   */
   readonly thumbnail: Uint8Array | null;
-  /** The view links the owner minted for this Device, oldest first (#128). */
   readonly viewLinks: readonly DeviceViewLinkSummary[];
 }
 
-/** Why a code could not be claimed. `invalid` is rejected before any lookup. */
 export type PairFailureReason = 'invalid' | 'unknown' | 'expired' | 'claimed';
 
-/** What the pair-by-code form shows after a submit. */
 export type PairByCodeResult =
   | { readonly ok: true; readonly code: string }
   | {
@@ -139,11 +82,6 @@ export type PairByCodeResult =
       readonly message: string;
     };
 
-/**
- * Claims the pairing code a device is showing, so the device's next post is
- * handed its token. The owner may type the code in any case and with spaces,
- * because they are reading it off a panel and typing it on a phone.
- */
 export async function pairDeviceByCode(
   db: Db,
   rawCode: string,
@@ -171,14 +109,6 @@ export async function pairDeviceByCode(
   };
 }
 
-/**
- * Prepares the dashboard's Open emulator action for one Device. The owner is
- * signed in to the dashboard, so an emulator may resume its existing Device
- * without showing a new pairing code: the pairing service is pre-authorized for
- * a short window, and the returned href asks the emulator page to start
- * immediately even when this browser has no saved record. Returns null when the
- * id is not an emulator.
- */
 export async function openEmulator(
   db: Db,
   deviceId: string,
@@ -206,14 +136,6 @@ export async function openEmulator(
   return `${emulatorPath(device.hwId)}?resume=1`;
 }
 
-/**
- * Prepares the dashboard's Open in browser action for one Device (#128, ADR
- * 0013): mints a fresh view link and returns the URL that opens that Device as a
- * full-screen browser view. The token travels in the URL fragment so it never
- * reaches server logs, and the Device's name rides beside it so the view can
- * title itself and the bare `/display` list can name it. Opening a view never
- * creates a Device. Returns null when the id is not a Device.
- */
 export async function openInBrowser(
   db: Db,
   deviceId: string,
@@ -227,17 +149,10 @@ export async function openInBrowser(
   return viewHref(deviceId, token, device.name);
 }
 
-/** The `/display/<deviceId>#k=<token>&n=<name>` URL one view link opens. */
 function viewHref(deviceId: string, token: string, name: string): string {
   return `/display/${encodeURIComponent(deviceId)}#k=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
 }
 
-/**
- * Every paired device, newest first, each marked online or offline at `now`
- * and carrying its last frame's thumbnail. The thumbnail is the PNG the frame
- * service stored for the last frame actually sent to the device, so what the
- * owner sees is what is on the panel right now.
- */
 export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
   const [rows, layoutsByDevice, viewLinksByDevice] = await Promise.all([
     db
@@ -281,7 +196,6 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
   });
 }
 
-/** One view-link row as the page lists it, dropping the stored token hash. */
 function viewLinkSummary(link: DeviceViewLinkRow): DeviceViewLinkSummary {
   return {
     id: link.id,
@@ -301,12 +215,6 @@ function kindLabel(kind: DeviceKind): string | null {
   }
 }
 
-/**
- * Renames a device, normalising the name the owner typed (web/SPEC.md → Device
- * management → Rename). The name is trimmed and length-capped so the list stays
- * readable; a blank name is refused rather than written. Returns whether the
- * device was renamed.
- */
 export async function renameDevice(
   db: Db,
   id: string,
@@ -319,16 +227,10 @@ export async function renameDevice(
   return renameDeviceRow(db, id, name);
 }
 
-/**
- * Asks the server to answer the device's next poll with a full `gray2` refresh,
- * so the owner can clear ghosting remotely (web/SPEC.md → Device management →
- * Force full refresh). Returns whether the device exists.
- */
 export async function forceFullRefresh(db: Db, id: string): Promise<boolean> {
   return requestForceFull(db, id);
 }
 
-/** Upper-cased with whitespace removed, matching how codes are written. */
 export function normalisePairingCode(raw: string): string {
   return raw.replace(/\s+/g, '').toUpperCase();
 }

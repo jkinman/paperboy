@@ -1,13 +1,3 @@
-/**
- * The Settings screen's server-side quiet-hours module (web/SPEC.md →
- * Dashboard screens → Settings, → Quiet hours).
- *
- * This is the dashboard-facing face of the quiet-hours store: it lists the
- * small shapes the page renders and wraps the writes. It takes the database and
- * the clock as arguments, so tests drive it against an in-memory database and a
- * fake clock, then poll as a device to see the effect.
- */
-
 import type { Db } from '../db/client';
 import {
   WEEKDAY_LABELS,
@@ -19,7 +9,6 @@ import {
 } from '../quiet-hours';
 import { listLayoutOptions } from './layouts';
 
-/** A quiet-hours window as the screen shows it. */
 export interface QuietHoursView extends TimeWindow {
   readonly id: string;
   readonly name: string;
@@ -27,13 +16,11 @@ export interface QuietHoursView extends TimeWindow {
   readonly layoutName: string;
 }
 
-/** What the new-quiet-hours form submits. */
 export interface NewQuietHoursInput extends TimeWindow {
   readonly name: string;
   readonly layoutId: string;
 }
 
-/** Every quiet-hours window, oldest first, with its night layout's name. */
 export async function listQuietHoursViews(db: Db): Promise<QuietHoursView[]> {
   const [windows, layouts] = await Promise.all([
     listQuietHoursInStore(db),
@@ -45,7 +32,6 @@ export async function listQuietHoursViews(db: Db): Promise<QuietHoursView[]> {
   );
 }
 
-/** Creates a quiet-hours window that shows `layoutId`. */
 export async function createQuietHours(
   db: Db,
   input: NewQuietHoursInput,
@@ -83,15 +69,10 @@ function toQuietHoursView(
   };
 }
 
-/** Deletes a quiet-hours window. Returns whether one was removed. */
 export async function removeQuietHours(db: Db, id: string): Promise<boolean> {
   return removeQuietHoursInStore(db, id);
 }
 
-/**
- * A `<input type="time">` value (`HH:MM`) as minutes from midnight, or null
- * when it does not parse.
- */
 export function parseTimeOfDay(raw: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
   if (match === null) {
@@ -105,14 +86,12 @@ export function parseTimeOfDay(raw: string): number | null {
   return hour * 60 + minute;
 }
 
-/** A minutes-from-midnight value as a `HH:MM` field value. */
 export function formatTimeOfDay(minutes: number): string {
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
-/** "Mon–Fri 08:00–18:00", or every day when all seven are ticked. */
 export function describeTimeWindow(window: TimeWindow): string {
   const days = WEEKDAY_LABELS.filter(
     (_label, day) => (window.days & (1 << day)) !== 0,
@@ -124,7 +103,6 @@ export function describeTimeWindow(window: TimeWindow): string {
   )}`;
 }
 
-/** Ticked weekday checkboxes (values `0`…`6`) as a day mask. */
 export function parseDays(values: readonly string[]): DayMask {
   let days = 0;
   for (const value of values) {

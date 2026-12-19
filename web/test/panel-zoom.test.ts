@@ -1,14 +1,3 @@
-/**
- * The panel's fit and zoom maths (the dashboard width fix).
- *
- * The panel is always 800×480. The dashboard shows it either fitted to its
- * box's width (so an 800 px frame never overflows a phone) or at an exact pixel
- * zoom of 1× and 2×. Everything here is pure — no browser, no clock — so the
- * rendered size, the panel-pixels-per-CSS-pixel scale and the pointer → panel
- * mapping can be pinned with plain numbers. The seam is the module's public
- * functions; how a canvas or an <img> then uses them is a rendering detail.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { describe, expect, it } from 'vitest';
 
@@ -25,7 +14,6 @@ import {
   zoomLabel,
 } from '../src/lib/panel-zoom';
 
-/** An in-memory stand-in for `window.localStorage`. */
 function fakeStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
   return {
@@ -56,7 +44,6 @@ describe('the rendered panel size', () => {
   it('fits the box width and keeps the panel’s 5:3 aspect ratio', () => {
     expect(panelSize('fit', 640)).toEqual({ width: 640, height: 384 });
     expect(panelSize('fit', 1152)).toEqual({ width: 1152, height: 691.2 });
-    // The ratio really is the panel's, whatever the width.
     const fit = panelSize('fit', 480);
     expect(fit.width / fit.height).toBeCloseTo(PANEL_WIDTH / PANEL_HEIGHT);
   });
@@ -78,8 +65,6 @@ describe('the rendered panel size', () => {
 
 describe('the panel scale', () => {
   it('is panel pixels per CSS pixel, from the rendered rectangle', () => {
-    // Fitted to a 480 px box (scale 0.6 CSS px per panel px, or 1.667 the
-    // other way): both axes agree because the aspect ratio is preserved.
     const scale = panelScale({ width: 480, height: 288 });
     expect(scale.x).toBeCloseTo(800 / 480);
     expect(scale.y).toBeCloseTo(480 / 288);
@@ -94,7 +79,6 @@ describe('the panel scale', () => {
 
 describe('mapping a pointer onto the panel', () => {
   it('converts client coordinates to panel pixels at a fitted scale', () => {
-    // The panel fitted to a 480×288 box: one panel pixel is 0.6 CSS pixels.
     const rect = { left: 0, top: 0, width: 480, height: 288 };
     expect(pointerToPanel(240, 144, rect)).toEqual({ x: 400, y: 240 });
   });
@@ -111,7 +95,6 @@ describe('mapping a pointer onto the panel', () => {
   });
 
   it('finds the grid cell the pointer is over at a fitted scale', () => {
-    // Fitted to 480×288 (scale 0.6): cells are 120×96 CSS pixels there.
     const rect = { left: 0, top: 0, width: 480, height: 288 };
     expect(pointerToCell(30, 24, rect)).toEqual({ col: 0, row: 0 });
     expect(pointerToCell(180, 96, rect)).toEqual({ col: 1, row: 1 });

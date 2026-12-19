@@ -1,18 +1,3 @@
-/**
- * The browser display's E-ink flash preference and animation policy (ticket
- * #102, web/SPEC.md → Browser display → Refresh look).
- *
- * Quiet redraw is the default: a new Frame paints immediately with no flash,
- * whole panel for full/fast and window-only for partial. When the owner turns
- * E-ink flash on, each new Refresh instead plays the emulator's existing
- * refresh animation at normal speed (1×): full flashes black then white before
- * the Frame, fast flashes once, and partial only draws its window. The
- * preference is remembered in the browser profile's localStorage, off by
- * default, and every animation timer is cancelled when the Frame changes or the
- * panel unmounts. The policy is pure and driven by injected storage and timers,
- * so no browser or wall clock is needed to pin it.
- */
-
 import type { FrameWindow } from 'protocol';
 import { describe, expect, it } from 'vitest';
 
@@ -30,7 +15,6 @@ import {
 import { stepRegion } from '../src/display/paint';
 import { refreshAnimation } from '../src/emulator/refresh';
 
-/** An in-memory stand-in for `window.localStorage`. */
 function memoryFlashStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
   return {
@@ -46,7 +30,6 @@ function memoryFlashStorage(initial: Record<string, string> = {}) {
   };
 }
 
-/** Fake timers that run animation step callbacks in time order. */
 function fakePaintTimers() {
   let now = 0;
   let nextHandle = 1;
@@ -100,7 +83,6 @@ describe('the E-ink flash preference', () => {
     expect(values.get(EINK_FLASH_KEY)).toBe('1');
     expect(readEinkFlash(storage)).toBe(true);
 
-    // A reload uses the same profile storage: the choice is still on.
     const reloaded = memoryFlashStorage(Object.fromEntries(values));
     expect(readEinkFlash(reloaded.storage)).toBe(true);
 
@@ -242,7 +224,6 @@ describe('refresh animation timers', () => {
     clock.advanceTo(1_000);
     expect(painted).toEqual(['flash-black@0', 'flash-white@1000']);
 
-    // Frame replacement or unmount clears the timers that have not fired.
     cancel();
     expect(clock.pendingCount).toBe(0);
     clock.advanceTo(2_000);

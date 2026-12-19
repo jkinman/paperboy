@@ -1,13 +1,3 @@
-/**
- * Retiring rotations and schedules migration (ticket #116).
- *
- * The migration is tested against a database built from the committed post-#114
- * migrations, with existing devices, layouts, device layout lists, quiet hours
- * and legacy rotation/schedule rows. The migration must drop the legacy tables
- * and the `devices.rotation_id` column while preserving the device-owned data
- * and quiet hours. A fresh database must migrate cleanly too.
- */
-
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,7 +14,6 @@ import {
   quietHours,
 } from '../src/db/schema';
 
-/** The migration index of the post-#114 schema (device_layouts exists). */
 const POST_114_INDEX = 12;
 
 const openDbs: Db[] = [];
@@ -119,7 +108,6 @@ describe('retiring rotations and schedules migration', () => {
       updatedAt: T0,
     });
 
-    // Legacy rows still exist before the migration and must not block the drop.
     await db.run(sql`INSERT INTO rotations (id, name, created_at, updated_at)
       VALUES ('legacy', 'Legacy', ${T0.getTime()}, ${T0.getTime()})`);
     await db.run(sql`UPDATE devices SET rotation_id = 'legacy' WHERE id = 'desk'`);

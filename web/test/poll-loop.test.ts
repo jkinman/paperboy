@@ -1,13 +1,3 @@
-/**
- * The shared browser-device poll loop (ticket #96; web/SPEC.md → Device
- * emulator).
- *
- * The Emulator's device core and a view both drive this loop, so its own
- * behaviour is checked directly: the scaled timer, the retry-on-throw wrapper,
- * the failure streak and offline badge, and the backoff a failed poll waits.
- * It is injected with fake timers and plain state, with no browser at all.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -19,7 +9,6 @@ import {
 } from '../src/browser-device/poll-loop';
 import { createFakeTimers } from './fake-timers';
 
-/** A tiny shell state with the fields the loop reads and writes. */
 function shell(): {
   readonly state: PollLoopState;
   readonly patch: (next: Partial<PollLoopState>) => void;
@@ -149,7 +138,6 @@ describe('the poll loop failures', () => {
     expect(store.state.lastError).toBe('poll failed');
     expect(retries).toEqual([backoffSeconds(1)]);
     expect(reported).toBe('poll failed');
-    // The backoff is in the loop's time; the speed scales the real delay.
     expect(timers.pendingMs).toBe((backoffSeconds(1) * 1000) / 60);
   });
 

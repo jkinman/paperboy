@@ -37,7 +37,6 @@ export const metadata: Metadata = {
   },
 };
 
-// The dashboard is used from a phone as much as a desk (user story 65).
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,

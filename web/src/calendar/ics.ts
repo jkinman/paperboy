@@ -1,31 +1,16 @@
-/**
- * A small ICS (RFC 5545) reader (web/SPEC.md → Widgets → calendar).
- *
- * It reads what a personal calendar export contains: `VEVENT`s with a summary,
- * a `DTSTART` that is a date (all-day), a local date-time with a `TZID`, or a
- * UTC date-time, an optional `DTEND`/`DURATION`, and an optional `RRULE`. Lines
- * are unfolded, escaped text is unescaped, and nested components (`VALARM`) are
- * skipped. It does not touch the network and never validates the calendar as a
- * whole; the agenda decides which occurrences matter.
- */
-
 import { parseRrule, type ParsedRrule } from './recurrence';
 import type { WallTime } from './timezone';
 
-/** A `DTSTART`/`DTEND`: either a calendar date or a wall clock in a zone. */
 export type IcsStart =
   | { readonly kind: 'date'; readonly date: string }
   | { readonly kind: 'date-time'; readonly wall: WallTime; readonly tz: string };
 
-/** One `VEVENT`, as far as the agenda needs it. */
 export interface IcsEvent {
   readonly uid: string;
   readonly summary: string;
-  /** The calendar the event came from, for display beside it. */
   readonly calendar: string;
   readonly start: IcsStart;
   readonly end: IcsStart | null;
-  /** From a `DURATION`, when the event has no `DTEND`. */
   readonly durationMs: number | null;
   readonly durationDays: number | null;
   readonly rrule: ParsedRrule | null;
@@ -43,10 +28,6 @@ interface IcsComponent {
   readonly components: IcsComponent[];
 }
 
-/**
- * Reads every `VEVENT` in an ICS document. `defaultTimezone` interprets a
- * floating date-time (one with neither `TZID` nor a trailing `Z`).
- */
 export function parseIcsEvents(
   ics: string,
   defaultTimezone: string,
@@ -130,7 +111,6 @@ function readStart(property: IcsProperty, defaultTimezone: string): IcsStart | n
   return { kind: 'date-time', wall, tz };
 }
 
-/** A `DURATION` value (`P1D`, `PT1H30M`), as whole days and/or milliseconds. */
 function readDuration(value: string | undefined): { days: number; ms: number } {
   if (value === undefined) {
     return { days: 0, ms: 0 };
@@ -150,7 +130,6 @@ function readDuration(value: string | undefined): { days: number; ms: number } {
   };
 }
 
-/** Splits folded lines and rejoins them (RFC 5545 §3.1). */
 function unfold(ics: string): string[] {
   const raw = ics.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const lines: string[] = [];

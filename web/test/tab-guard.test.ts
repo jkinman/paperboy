@@ -1,13 +1,3 @@
-/**
- * The shared single-active-tab guard (ticket #97, web/SPEC.md → Browser
- * display and Device emulator → one tab at a time).
- *
- * The seam is the guard's small public interface: tabs acquire, wait, take
- * over and release a named scope's lease. Tests drive several in-memory tabs
- * through that interface and observe only their state and notifications —
- * never the transport's messages or storage keys.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -171,7 +161,6 @@ describe('the single-active-tab guard', () => {
 
 type StorageListener = (event: StorageEvent) => void;
 
-/** A browser's localStorage shared by several fake tabs, plus storage events. */
 function fakeBrowserStorage() {
   const values = new Map<string, string>();
   const windows = new Map<string, Set<StorageListener>>();
@@ -217,7 +206,6 @@ function fakeBrowserStorage() {
   return { storageFor, listenersFor };
 }
 
-/** A BroadcastChannel stand-in: channel names isolate their own messages. */
 function fakeBroadcastChannels() {
   const open = new Set<FakeBroadcastChannel>();
 

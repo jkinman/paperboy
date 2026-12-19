@@ -1,16 +1,5 @@
 'use server';
 
-/**
- * The Settings page's server actions (web/SPEC.md → Dashboard screens →
- * Settings).
- *
- * A thin wrapper: it runs the Settings module's real form handler against the
- * app's database and clock and hands a sentence back to the form. A successful
- * save changes what the page shows, so it revalidates `/settings`; sources and
- * widgets pick the new values up through their own reads. Quiet-hours actions
- * parse the weekly window and call the dashboard's quiet-hours module.
- */
-
 import { revalidatePath } from 'next/cache';
 
 import { runtimeDeps } from '@/api/runtime';
@@ -22,7 +11,6 @@ import {
 } from '@/dashboard/quiet-hours';
 import { applySettingsForm } from '@/dashboard/settings';
 
-/** The form's state: untouched, or the outcome of the last save. */
 export type SettingsActionState =
   | { readonly ok: 'idle' }
   | { readonly ok: boolean; readonly message: string };
@@ -39,7 +27,6 @@ export async function saveSettingsAction(
   return { ok: result.ok, message: result.message };
 }
 
-/** Creates a quiet-hours window from the new-quiet-hours form. */
 export async function createQuietHoursAction(formData: FormData): Promise<void> {
   const layoutId = String(formData.get('layoutId') ?? '').trim();
   const name = String(formData.get('name') ?? '').trim() || 'Night';
@@ -63,7 +50,6 @@ export async function createQuietHoursAction(formData: FormData): Promise<void> 
   revalidatePath('/settings');
 }
 
-/** Deletes a quiet-hours window. */
 export async function removeQuietHoursAction(id: string): Promise<void> {
   const { db } = await runtimeDeps();
   await removeQuietHours(db, id);

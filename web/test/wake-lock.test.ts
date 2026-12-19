@@ -1,13 +1,3 @@
-/**
- * The browser view's Screen Wake Lock policy (ticket #106, #129; web/SPEC.md →
- * Browser display → Awake and asleep).
- *
- * The policy is pure: given the tab's guard state, whether it is visible, and
- * the server's last `X-Paperboy-Next`, it says whether the view should hold a
- * wake lock. The shell is the thin glue that applies it to the browser API
- * around a view's session.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -108,12 +98,10 @@ afterEach(async () => {
   }
 });
 
-/** Lets async requests and promise callbacks settle. */
 function settle(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-/** A controllable Screen Wake Lock API and document visibility for tests. */
 function fakeWakeLockEnvironment(supported = true) {
   let visibility: DisplayVisibility = 'visible';
   const visibilityListeners = new Set<() => void>();
@@ -185,11 +173,6 @@ function fakeWakeLockEnvironment(supported = true) {
   };
 }
 
-/**
- * Opens one `/display/<deviceId>` view tab on a fresh view link, with fake
- * timers and a wake lock. `token` reuses an existing link (a second tab of the
- * same Device).
- */
 async function openViewTab(
   api: ApiHarness,
   tabs: MemoryTabTransports,
@@ -248,7 +231,6 @@ describe('view wake-lock shell wiring', () => {
     await settle();
     expect(tab.wake.state.active).toBe(1);
     expect(tab.wake.state.requests).toBe(2);
-    // Returning to view resumes immediately instead of waiting for the timer.
     expect(tab.requests.length).toBeGreaterThan(requestsBefore);
     const lastPoll = tab.requests.at(-1)!;
     expect(new URL(lastPoll.input, 'http://paperboy.test').pathname).toBe(
@@ -317,7 +299,6 @@ describe('view wake-lock shell wiring', () => {
     await tab.session.start();
     await settle();
 
-    // Quiet hours are open: the view sleeps and the lock is released.
     expect(tab.session.getState().display.nextPollSeconds).toBe(8 * 60 * 60);
     expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
     expect(tab.wake.state.active).toBe(0);
@@ -333,8 +314,6 @@ describe('view wake-lock shell wiring', () => {
     tab.wake.setVisibility('visible');
     await settle();
 
-    // Back in view: the poll ran immediately with its ETag (cheap 304), the
-    // normal 60 s cadence resumed and the lock was reacquired.
     const framePolls = tab.requests.filter((request) =>
       request.input.startsWith('/api/v1/view/frame'),
     );
@@ -351,7 +330,6 @@ describe('view wake-lock shell wiring', () => {
     const api = await harness();
     const tabs = createMemoryTabTransports();
 
-    // Missing Wake Lock API: polling works normally.
     const unsupported = await openViewTab(api, tabs, {
       tabId: 'unsupported',
       supportedWakeLock: false,
@@ -363,8 +341,6 @@ describe('view wake-lock shell wiring', () => {
     expect(unsupported.session.getState().display.frame).not.toBeNull();
     expect(unsupported.timers.pendingMs).toBe(60_000);
 
-    // Rejected Wake Lock request: silent, and retried on the next pointer
-    // gesture once the browser allows it.
     const rejectedTabs = createMemoryTabTransports();
     const rejected = await openViewTab(api, rejectedTabs, { tabId: 'rejected' });
     rejected.wake.state.rejectNext = true;

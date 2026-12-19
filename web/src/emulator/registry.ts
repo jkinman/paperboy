@@ -1,14 +1,3 @@
-/**
- * Addressable emulator identity (ticket #99; web/SPEC.md → Device emulator).
- *
- * Each emulator lives at `/emulator/<hwId>` and keeps an enumerable credential
- * record in `localStorage` keyed by that hardware id, so closing/reopening or
- * reloading the URL resumes the same Device and two ids can run as two Devices.
- * The storage value is a JSON map of records under {@link EMULATOR_RECORDS_KEY};
- * a record keeps `{ hwId, createdAt, token, deviceId, etag }`. Factory reset
- * clears the credential fields but leaves the record (and its `hwId`) in place.
- */
-
 import type {
   BrowserDeviceStorage,
   BrowserDeviceStorageKeys,
@@ -19,35 +8,24 @@ import { randomId } from '../lib/random-id';
 export { EMULATOR_HW_ID_PREFIX, isEmulatorHwId };
 export { browserStorage } from '../lib/browser-storage';
 
-/** The localStorage key holding the map of saved emulator records. */
 export const EMULATOR_RECORDS_KEY = 'paperboy.emulators';
 
-/** The credential field names the shared browser-device core reads and writes. */
 export const EMULATOR_CREDENTIAL_KEYS: BrowserDeviceStorageKeys = {
   token: 'token',
   deviceId: 'deviceId',
   etag: 'etag',
 };
 
-/** Mints a fresh emulator hardware id for a new emulator. */
 export function newEmulatorHwId(): string {
   return `${EMULATOR_HW_ID_PREFIX}${randomId()}`;
 }
 
-/** The dashboard emulator URL for a hardware id. */
 export function emulatorPath(hwId: string): string {
   return `/emulator/${encodeURIComponent(hwId)}`;
 }
 
-/**
- * Whether `/emulator/<hwId>` opened in this browser has a saved record for the
- * id. A saved record (paired or tokenless after factory reset) starts polling or
- * pairing at once; an unstored id shows the recovery explainer and waits for
- * Pair again before making any request.
- */
 export type EmulatorEntryState = 'stored' | 'unstored';
 
-/** Resolves how the emulator page should enter for `hwId` in this browser. */
 export function emulatorEntryState(
   storage: BrowserDeviceStorage,
   hwId: string,
@@ -57,7 +35,6 @@ export function emulatorEntryState(
     : 'stored';
 }
 
-/** One saved emulator's record, as localStorage keeps it. */
 export interface EmulatorRecord {
   readonly hwId: string;
   readonly createdAt: number;
@@ -66,15 +43,10 @@ export interface EmulatorRecord {
   readonly etag: string | null;
 }
 
-/** The saved emulator records in one browser profile. */
 export interface EmulatorRegistry {
-  /** Every saved record, oldest first. */
   list(): EmulatorRecord[];
-  /** The record for `hwId`, or null when this browser has not saved it. */
   get(hwId: string): EmulatorRecord | null;
-  /** Creates the record for `hwId` if missing, and returns it unchanged otherwise. */
   ensure(hwId: string): EmulatorRecord;
-  /** The shared core's credential storage scoped to one record. */
   storageFor(hwId: string): BrowserDeviceStorage;
 }
 
@@ -152,7 +124,6 @@ function assertHwId(hwId: string): void {
   }
 }
 
-/** Opens the saved emulator record registry over `storage` (localStorage in the browser). */
 export function createEmulatorRegistry(
   storage: BrowserDeviceStorage,
   now: () => number = () => Date.now(),

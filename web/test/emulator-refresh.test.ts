@@ -1,14 +1,3 @@
-/**
- * The emulator's refresh simulation (issue #12; web/SPEC.md → Device emulator).
- *
- * Two seams. The emulator's refresh module describes how each kind animates —
- * its timing and where it paints — and is checked directly, because the browser
- * canvas it drives cannot be a test seam. The emulator's device is checked over
- * the public device protocol (Seam 1): acting as a device through the in-process
- * route handlers, a test observes the "full after 5 non-full refreshes" rule in
- * the request log and the refresh counters a manual tester sees.
- */
-
 import {
   PANEL_HEIGHT,
   PANEL_WIDTH,
@@ -48,7 +37,6 @@ afterEach(async () => {
   }
 });
 
-/** One addressable emulator: its own record storage and timers, real handlers. */
 function openTab(api: ApiHarness): { emulator: Emulator; timers: FakeTimers } {
   const storage = memoryStorage();
   const timers = createFakeTimers();
@@ -63,7 +51,6 @@ function openTab(api: ApiHarness): { emulator: Emulator; timers: FakeTimers } {
   };
 }
 
-/** Pairs a tab and lets it draw its first frame. */
 async function pair(
   api: ApiHarness,
   tab: { emulator: Emulator; timers: FakeTimers },
@@ -73,7 +60,6 @@ async function pair(
   await tab.timers.fire();
 }
 
-/** Whether `(x, y)` is inside a refresh window. */
 function inside(window: FrameWindow, x: number, y: number): boolean {
   return (
     x >= window.x &&
@@ -89,29 +75,24 @@ describe('refresh simulation: panel timing', () => {
     const fast = refreshAnimation('fast');
     const partial = refreshAnimation('partial');
 
-    // The panel's facts: full ~3 s, fast ~1.5 s, partial ~0.3 s.
     expect(full.durationMs).toBe(3_000);
     expect(fast.durationMs).toBe(1_500);
     expect(partial.durationMs).toBe(300);
     expect(full.durationMs).toBeGreaterThan(fast.durationMs);
     expect(fast.durationMs).toBeGreaterThan(partial.durationMs);
 
-    // A full flashes black then white before it draws the frame...
     expect(full.steps.map((step) => step.look)).toEqual([
       'flash-black',
       'flash-white',
       'frame',
     ]);
-    // ...a fast flashes once, so it is visibly quicker.
     expect(fast.steps.map((step) => step.look)).toEqual([
       'flash-black',
       'frame',
     ]);
-    // ...and every step paints the whole panel.
     expect(full.steps.every((step) => step.region === 'panel')).toBe(true);
     expect(fast.steps.every((step) => step.region === 'panel')).toBe(true);
 
-    // A partial never flashes: it only redraws its window.
     expect(partial.steps.map((step) => step.look)).toEqual(['frame']);
     expect(partial.steps.every((step) => step.region === 'window')).toBe(true);
   });
@@ -140,7 +121,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
     await pair(api, tab);
     const before = Uint8Array.from(tab.emulator.getState().frame!.pixels);
 
-    // One widget's number changes: the server sends a partial window.
     api.frameInputs.set({ data: { value: '2' } });
     api.clock.advance(60_000);
     await tab.timers.fire();
@@ -151,7 +131,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
     const window = state.frame!.window;
     expect(window).toBeDefined();
 
-    // The panel changes inside the window and nowhere else.
     let insideChanges = 0;
     let outsideChanges = 0;
     for (let y = 0; y < PANEL_HEIGHT; y += 1) {
@@ -178,7 +157,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
     const tab = openTab(api);
     await pair(api, tab);
 
-    // The first frame is full, and nothing is forcing yet.
     expect(tab.emulator.getState().refreshCounts).toEqual({
       full: 1,
       fast: 0,
@@ -186,7 +164,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
     });
     expect(tab.emulator.getState().nonFullRefreshes).toBe(0);
 
-    // Five small changes in a row: five partial refreshes, no full among them.
     for (let value = 2; value <= NON_FULL_REFRESH_LIMIT + 1; value += 1) {
       api.frameInputs.set({ data: { value: String(value) } });
       api.clock.advance(60_000);
@@ -195,7 +172,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
     }
     expect(tab.emulator.getState().nonFullRefreshes).toBe(NON_FULL_REFRESH_LIMIT);
 
-    // The next poll asks for a full frame, which the request log shows.
     api.frameInputs.set({ data: { value: 'full-now' } });
     api.clock.advance(60_000);
     await tab.timers.fire();
@@ -208,7 +184,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
       path: '/api/v1/frame?full=1',
       status: 200,
     });
-    // Counters per kind, and the rule resets after the full.
     expect(state.refreshCounts).toEqual({ full: 2, fast: 0, partial: 5 });
     expect(state.nonFullRefreshes).toBe(0);
   });
@@ -224,7 +199,6 @@ describe('emulator refresh simulation: the device over the protocol', () => {
     await pair(api, tab);
     expect(tab.emulator.getState().refreshCounts.full).toBe(1);
 
-    // Half the panel changes: too large for a window, so a fast refresh.
     api.frameInputs.set({ data: { block: true } });
     api.clock.advance(60_000);
     await tab.timers.fire();

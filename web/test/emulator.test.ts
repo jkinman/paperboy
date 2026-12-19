@@ -1,12 +1,3 @@
-/**
- * The emulator's device behaviour (ticket #7, web/SPEC.md → Device emulator).
- *
- * The seam is the public device protocol: a tab is an emulator driven by a real
- * `fetch` pointed at the in-process route handlers, so pairing, polling and the
- * token are exercised exactly as the firmware would, and the test observes what
- * the owner sees — the pairing code, the decoded frame, the request log.
- */
-
 import { readFile } from 'node:fs/promises';
 
 import { HEADERS, statusSchema, unpackGray2 } from 'protocol';
@@ -37,7 +28,6 @@ import { createFakeTimers } from './fake-timers';
 
 const open: ApiHarness[] = [];
 
-/** The committed hello frame with the default pinned badge: a new device's frame. */
 const PINNED_FRAME_GOLDEN = new URL(
   './golden-frames/badge-pinned.gray2',
   import.meta.url,
@@ -47,7 +37,6 @@ async function pinnedFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)));
 }
 
-/** The committed hello frame with the cycling badge: the frame after Key2. */
 const CYCLING_FRAME_GOLDEN = new URL(
   './golden-frames/badge-cycling.gray2',
   import.meta.url,
@@ -57,7 +46,6 @@ async function cyclingFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(CYCLING_FRAME_GOLDEN)));
 }
 
-/** A scripted server: answers each request with the next response in turn. */
 function scriptedServer(responses: Response[]) {
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   let index = 0;
@@ -72,7 +60,6 @@ function scriptedServer(responses: Response[]) {
   };
 }
 
-/** A `200` frame response holding the hello golden bytes. */
 async function frameResponse(next: number, etag = '"hello"'): Promise<Response> {
   return new Response(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)), {
     status: 200,
@@ -85,7 +72,6 @@ async function frameResponse(next: number, etag = '"hello"'): Promise<Response> 
   });
 }
 
-/** A JSON response, as the pairing API sends its two answers. */
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -93,7 +79,6 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-/** Each simulated browser profile has its own tab-guard hub (localStorage). */
 const browserTabHubs = new WeakMap<EmulatorStorage, MemoryTabTransports>();
 
 function tabHubFor(storage: EmulatorStorage): MemoryTabTransports {
@@ -105,13 +90,6 @@ function tabHubFor(storage: EmulatorStorage): MemoryTabTransports {
   return hub;
 }
 
-/**
- * Opens an emulator tab: one addressable emulator (`emu-…`) reading and writing
- * its own record in the browser-profile storage, with its own timers, fetching
- * through the real route handlers in process. Tabs of one browser share the
- * storage (as they share localStorage), so passing the same storage to two tabs
- * with different ids models two emulators side by side.
- */
 function openTab(
   api: ApiHarness,
   options: {
@@ -181,9 +159,7 @@ describe('emulator tab', () => {
         bytes: expect.any(Number),
       },
     ]);
-    // The device re-posts every 5 s while it waits, as the firmware does.
     expect(tab.timers.pendingMs).toBe(5_000);
-    // Opening the emulator id saves its record in this browser's registry.
     expect(createEmulatorRegistry(tab.storage).get(tab.hwId)).toMatchObject({
       hwId: tab.hwId,
       token: null,
@@ -200,7 +176,6 @@ describe('emulator tab', () => {
 
     expect(await api.dashboard.pairByCode(code)).toMatchObject({ ok: true });
 
-    // The 5 s re-post is the post that collects the token, and it then polls.
     await tab.timers.fire();
 
     const state = tab.emulator.getState();
@@ -209,15 +184,12 @@ describe('emulator tab', () => {
     expect(state.pairingCode).toBeNull();
     expect(state.frame?.format).toBe('gray2');
     expect(state.frame?.refresh).toBe('full');
-    // The decoded pixels are the committed default device frame, 800x480 levels.
     expect(state.frame?.pixels).toHaveLength(800 * 480);
     expect(state.frame?.pixels).toEqual(await pinnedFramePixels());
 
-    // Polling follows X-Paperboy-Next: 60 s from the frame, then again.
     expect(state.nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
 
-    // The request log: every call, newest first, with method, path, status, size.
     expect(
       state.log.map((entry) => `${entry.method} ${entry.path} ${entry.status}`),
     ).toEqual([
@@ -233,14 +205,12 @@ describe('emulator tab', () => {
 
   it('pairs two emulator ids in one browser as two separate devices', async () => {
     const api = await harness();
-    // One localStorage shared by both tabs, keyed by each emulator's hwId.
     const storage = memoryStorage();
     const alpha = openTab(api, { storage, hwId: 'emu-alpha' });
     const beta = openTab(api, { storage, hwId: 'emu-beta' });
     await alpha.emulator.start();
     await beta.emulator.start();
 
-    // Two ids are two units with two codes and their own credentials.
     expect(alpha.emulator.getState().hwId).toBe('emu-alpha');
     expect(beta.emulator.getState().hwId).toBe('emu-beta');
     const codeAlpha = alpha.emulator.getState().pairingCode!;
@@ -286,8 +256,6 @@ describe('emulator tab', () => {
     const deviceId = first.emulator.getState().deviceId!;
     first.emulator.stop();
 
-    // Reopening the same URL is a fresh page over the same browser storage and
-    // the same hwId: it resumes this record instead of pairing a new Device.
     const reloaded = openTab(api, { storage, hwId });
     await reloaded.emulator.start();
 
@@ -295,7 +263,6 @@ describe('emulator tab', () => {
     expect(state.phase).toBe('ready');
     expect(state.hwId).toBe(hwId);
     expect(state.deviceId).toBe(deviceId);
-    // It went straight to polling; a paired emulator never pairs again.
     expect(state.log.map((entry) => entry.path)).toEqual(['/api/v1/frame']);
     expect(createEmulatorRegistry(storage).list()).toHaveLength(1);
   });
@@ -380,7 +347,6 @@ describe('emulator tab', () => {
       status: 304,
       bytes: 0,
     });
-    // The poll offered the ETag it was given, so the server could say 304.
     const secondPoll = server.requests[2];
     expect(new Headers(secondPoll.init?.headers).get('if-none-match')).toBe(
       '"first"',
@@ -395,8 +361,6 @@ describe('emulator tab', () => {
     await tab.timers.fire();
     const pixels = Uint8Array.from(tab.emulator.getState().frame!.pixels);
 
-    // The next poll offers the ETag of the frame it holds, so the server can
-    // answer 304 with no body at all.
     await tab.timers.fire();
 
     const state = tab.emulator.getState();
@@ -420,7 +384,6 @@ describe('emulator tab', () => {
     await tab.timers.fire();
     const deviceId = tab.emulator.getState().deviceId!;
 
-    // The owner removes the device in the dashboard; its next poll is a 401.
     expect(await api.dashboard.remove(deviceId)).toBe(true);
     await tab.timers.fire();
 
@@ -430,7 +393,6 @@ describe('emulator tab', () => {
     expect(state.frame).toBeNull();
     expect(state.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
     expect(state.pairingCode).not.toBe(code);
-    // Newest first: the re-pair the 401 triggered, then the 401 itself.
     expect(state.log[0]).toMatchObject({
       method: 'POST',
       path: '/api/v1/devices/pair',
@@ -455,7 +417,6 @@ describe('emulator tab', () => {
   });
 });
 
-/** Runs `count` scheduled wakes in turn, as the browser would over time. */
 async function fireTimes(
   timers: ReturnType<typeof createFakeTimers>,
   count: number,
@@ -473,23 +434,20 @@ describe('emulator status and offline behaviour', () => {
     await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
     await tab.timers.fire();
 
-    // Status goes out every 15 device-minutes; the server's poll is 60 s.
     await fireTimes(tab.timers, 16);
 
     const device = (await api.dashboard.listDevices()).find(
       (candidate) => candidate.id === tab.emulator.getState().deviceId,
     );
-    // It validates against the shared protocol schema, so the row is well-formed.
     const status = statusSchema.parse(device!.status);
     expect(status.fw).toBe(EMULATOR_FW);
     expect(status.awakeMs).toBeGreaterThan(0);
     expect(status.wakes).toBeGreaterThan(0);
     expect(status.resetReason).toBeTruthy();
-    expect(status.refreshCounts.full).toBe(1); // the one device frame it drew
+    expect(status.refreshCounts.full).toBe(1);
     expect(status.batteryMv).toBeGreaterThan(0);
     expect(device!.lastStatusAt).not.toBeNull();
 
-    // The report is a real protocol call, in the log.
     expect(
       tab.emulator
         .getState()
@@ -561,7 +519,6 @@ describe('emulator status and offline behaviour', () => {
     await emulator.start();
 
     expect(emulator.getState().speed).toBe(60);
-    // 60 s of the device's time, at 60×: a real second before the next poll.
     expect(timers.pendingMs).toBe(1_000);
   });
 
@@ -575,7 +532,6 @@ describe('emulator status and offline behaviour', () => {
 
     await tab.emulator.setOffline(true);
 
-    // The first attempt fails at once and schedules a retry 60 s out.
     expect(tab.emulator.getState().log[0]).toMatchObject({
       method: 'GET',
       path: '/api/v1/frame',
@@ -588,7 +544,6 @@ describe('emulator status and offline behaviour', () => {
     expect(tab.emulator.getState().log[0].retryInSeconds).toBe(120);
     expect(tab.timers.pendingMs).toBe(120_000);
 
-    // Then 5 m, and 5 m again: the backoff never exceeds five minutes.
     await tab.timers.fire();
     expect(tab.emulator.getState().log[0].retryInSeconds).toBe(300);
     expect(tab.timers.pendingMs).toBe(300_000);
@@ -597,7 +552,6 @@ describe('emulator status and offline behaviour', () => {
     expect(tab.emulator.getState().log[0].retryInSeconds).toBe(300);
     expect(tab.timers.pendingMs).toBe(300_000);
 
-    // It never drew anything new: the last frame is still on the panel.
     expect(tab.emulator.getState().frame!.pixels).toEqual(pixels);
     expect(tab.emulator.getState().failedAttempts).toBe(4);
   });
@@ -621,7 +575,6 @@ describe('emulator status and offline behaviour', () => {
     const state = tab.emulator.getState();
     expect(state.offlineBadge).toBe(false);
     expect(state.failedAttempts).toBe(0);
-    // Back online it polls again: the newest call is a real frame poll.
     expect(state.log[0]).toMatchObject({
       method: 'GET',
       path: '/api/v1/frame',
@@ -636,15 +589,12 @@ describe('recovering an emulator URL not stored in this browser', () => {
     const storage = memoryStorage();
     const hwId = 'emu-elsewhere';
 
-    // No saved record for this id in this browser: the page offers Pair again
-    // instead of starting a device on its own.
     expect(emulatorEntryState(storage, hwId)).toBe('unstored');
     const tab = openTab(api, { storage, hwId });
     expect(tab.requests).toEqual([]);
     expect(tab.emulator.getState().log).toEqual([]);
     expect(createEmulatorRegistry(storage).list()).toEqual([]);
 
-    // Clicking Pair again starts pairing with that same hwId and saves its record.
     await tab.emulator.start();
     const state = tab.emulator.getState();
     expect(state.phase).toBe('pairing');
@@ -669,7 +619,6 @@ describe('recovering an emulator URL not stored in this browser', () => {
     const deviceId = original.emulator.getState().deviceId!;
     const oldToken = createEmulatorRegistry(originalStorage).get(hwId)!.token!;
 
-    // The owner customises the Device in the dashboard before recovery.
     const layout = await api.seedLayout({ name: 'Health', widgets: [] });
     expect(await api.dashboard.rename(deviceId, 'Kitchen')).toBe(true);
     await api.dashboard.addLayout(deviceId, layout.id);
@@ -680,13 +629,11 @@ describe('recovering an emulator URL not stored in this browser', () => {
       { layoutId: layout.id },
     ]);
 
-    // Another browser opens the same URL: no stored record and no request yet.
     const newStorage = memoryStorage();
     expect(emulatorEntryState(newStorage, hwId)).toBe('unstored');
     const recovered = openTab(api, { storage: newStorage, hwId });
     expect(recovered.requests).toEqual([]);
 
-    // Pair again uses the same hwId; claiming it collects a fresh token.
     await recovered.emulator.start();
     const pairAgainRequest = JSON.parse(
       String(recovered.requests[0]?.init?.body),
@@ -706,7 +653,6 @@ describe('recovering an emulator URL not stored in this browser', () => {
     expect(newToken).toBeTruthy();
     expect(newToken).not.toBe(oldToken);
 
-    // The existing Device row kept its identity, name, layouts and state.
     const after = (await api.deviceRecord(newToken))!;
     expect(after.id).toBe(before.id);
     expect(after.name).toBe('Kitchen');
@@ -722,7 +668,6 @@ describe('recovering an emulator URL not stored in this browser', () => {
     expect(rowsForHwId).toHaveLength(1);
     expect(rowsForHwId[0]?.id).toBe(deviceId);
 
-    // The old browser's token is dead: its next poll gets 401 and re-pairs.
     expect(await api.deviceRecord(oldToken)).toBeNull();
     const oldPoll = await api.request('/api/v1/frame', {
       headers: { authorization: `Bearer ${oldToken}` },
@@ -736,7 +681,6 @@ describe('recovering an emulator URL not stored in this browser', () => {
     });
     expect(original.emulator.getState().phase).toBe('pairing');
 
-    // Reopening the recovered URL in the new browser resumes the same Device.
     recovered.emulator.stop();
     expect(emulatorEntryState(newStorage, hwId)).toBe('stored');
     const reloaded = openTab(api, { storage: newStorage, hwId });
@@ -773,7 +717,6 @@ describe('recovering an emulator URL not stored in this browser', () => {
 });
 
 describe('opening an emulator from the Devices page', () => {
-  /** Opens, pairs and polls one emulator, returning its Device id. */
   async function pairedDevice(
     api: ApiHarness,
     storage: EmulatorStorage,
@@ -797,9 +740,6 @@ describe('opening an emulator from the Devices page', () => {
     expect(await api.dashboard.rename(deviceId, 'Kitchen')).toBe(true);
     original.emulator.stop();
 
-    // A browser that has never saved this emulator (another origin/profile):
-    // the dashboard action pre-authorizes the same hwId and asks the page to
-    // resume at once, so the first pairing post already returns the token.
     const freshStorage = memoryStorage();
     expect(emulatorEntryState(freshStorage, hwId)).toBe('unstored');
     expect(await api.dashboard.openEmulator(deviceId)).toBe(
@@ -854,8 +794,6 @@ describe('opening an emulator from the Devices page', () => {
       originalToken,
     );
 
-    // Once the short open window has lapsed, factory reset still requires a
-    // real claim and shows a fresh pairing code.
     api.clock.advance(EMULATOR_OPEN_TTL_MS + 1_000);
     await reopened.emulator.factoryReset();
     const reset = reopened.emulator.getState();
@@ -886,7 +824,6 @@ describe('opening an emulator from the Devices page', () => {
 });
 
 describe('emulator buttons', () => {
-  /** Opens a paired tab: the pairing code claimed and the first frame drawn. */
   async function pairedTab(
     api: ApiHarness,
     options?: Parameters<typeof openTab>[1],
@@ -903,7 +840,6 @@ describe('emulator buttons', () => {
     const tab = await pairedTab(api);
     const pinned = Uint8Array.from(tab.emulator.getState().frame!.pixels);
 
-    // Key1 (`next`) is a server call whose answer is the same pinned frame.
     await tab.emulator.pressKey('next');
     expect(tab.emulator.getState().log[0]).toMatchObject({
       method: 'POST',
@@ -912,8 +848,6 @@ describe('emulator buttons', () => {
     });
     expect(tab.emulator.getState().frame!.pixels).toEqual(pinned);
 
-    // Key2 (`mode`) flips to cycling, and the frame it draws carries the
-    // cycling badge.
     await tab.emulator.pressKey('mode');
     const state = tab.emulator.getState();
     expect(state.log[0]).toMatchObject({
@@ -925,7 +859,7 @@ describe('emulator buttons', () => {
     expect(state.frame!.refresh).toBe('full');
     expect(state.frame!.pixels).not.toEqual(pinned);
     expect(state.frame!.pixels).toEqual(await cyclingFramePixels());
-    expect(state.refreshCounts.full).toBe(3); // hello, next and mode
+    expect(state.refreshCounts.full).toBe(3);
   });
 
   it('asks for a full gray frame when Key3 is pressed briefly', async () => {
@@ -959,11 +893,9 @@ describe('emulator buttons', () => {
     await tab.emulator.pressKey('next');
     await tab.emulator.pressKey('mode');
 
-    // Nothing happened: no call, no new frame.
     expect(tab.emulator.getState().log.length).toBe(callsBefore);
     expect(tab.emulator.getState().frame!.pixels).toEqual(pixels);
 
-    // Key3 still works: it asks for a full frame (which fails offline).
     await tab.emulator.pressKey('full');
     expect(tab.emulator.getState().log[0]).toMatchObject({
       method: 'GET',
@@ -992,8 +924,6 @@ describe('emulator buttons', () => {
     expect(state.deviceId).toBeNull();
     expect(state.frame).toBeNull();
     expect(state.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
-    // The old token is gone, so the emulator is posting a fresh pairing request
-    // at the same URL with the same hwId.
     expect(state.log[0]).toMatchObject({
       method: 'POST',
       path: PAIR_PATH,
@@ -1008,7 +938,6 @@ describe('emulator buttons', () => {
       etag: null,
     });
 
-    // Claiming the new code re-pairs the same Device row (same hwId).
     await api.dashboard.pairByCode(state.pairingCode!);
     await tab.timers.fire();
     expect(tab.emulator.getState().phase).toBe('ready');

@@ -1,20 +1,3 @@
-/**
- * Protocol fixture generator (protocol/SPEC.md → Fixtures; spec #1 → Testing
- * Decisions → "Protocol fixtures as the firmware contract").
- *
- * The files under `protocol/fixtures/` are the firmware's byte-exact contract:
- * the frame bodies the server renders and the JSON payloads it exchanges. They
- * are generated from the real server through the seams the tests use — the
- * in-process API harness for the endpoints, including the refresh planner's
- * `fast` and `partial` frames — so the two cannot drift. A test regenerates them
- * in memory and compares byte for byte; regenerate the committed files with:
- *
- *   pnpm generate-fixtures
- *
- * Fixtures that wait on a later ticket are committed as `{ stub: true, todo }`
- * markers and skipped until the feature that produces them exists.
- */
-
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,46 +25,32 @@ import { createFakeFrameInputs } from './fake-frame-inputs';
 import { blockLayout } from './fixtures';
 import { decodeFrameResponse } from './frame-decoder';
 
-/** Where the committed fixtures live: `protocol/fixtures/`. */
 export const FIXTURE_DIR = fileURLToPath(
   new URL('../../protocol/fixtures/', import.meta.url),
 );
 
-/** True when the fixtures should be (re)written instead of compared. */
 export const updateFixtures = ['1', 'true', 'yes'].includes(
   (process.env.UPDATE_FIXTURES ?? '').toLowerCase(),
 );
 
-/** One file the generator produces or a stub it marks. */
 export interface GeneratedFixture {
   readonly name: string;
   readonly bytes: Uint8Array;
 }
 
-/** A fixture that waits on a later ticket: a committed TODO stub, not a body. */
 export interface PendingFixture {
   readonly name: string;
   readonly todo: string;
 }
 
-/**
- * Fixtures that depend on later tickets. Each is committed as a `stub` marker
- * with a TODO; the drift test skips it until the feature exists. None remain
- * after #17 filled the button fixtures in.
- */
 export const PENDING_FIXTURES: readonly PendingFixture[] = [];
 
-/**
- * The example device request paired throughout. Fixed so the fixtures are
- * stable; the server validates it with `pairRequestSchema`.
- */
 export const PAIR_REQUEST: PairRequest = pairRequestSchema.parse({
   hwId: 'hw-00aa11bb',
   fw: '0.1.0',
   panel: 'uc8179-800x480',
 });
 
-/** An example `POST /status` report from a wake-run-sleep device, valid per `statusSchema`. */
 export const STATUS_REPORT: Status = statusSchema.parse({
   fw: '0.1.0',
   awakeMs: 4200,
@@ -95,22 +64,14 @@ export const STATUS_REPORT: Status = statusSchema.parse({
   log: ['wake: timer 60s', 'frame: 304 untouched'],
 });
 
-/** An example `POST /button` request, validated against the shared schema. */
 export const BUTTON_REQUEST: ButtonRequest = buttonRequestSchema.parse({
   key: 'next',
 });
 
-/**
- * The server mints these fresh on every pairing request, so the fixture masks
- * them to stable placeholders. Their shapes are still asserted against the
- * shared schemas, so a contract change still fails the drift test.
- */
 const PLACEHOLDER_PAIRING_CODE = 'K7PM2Q';
 const PLACEHOLDER_DEVICE_ID = 'device_00000000-0000-4000-8000-000000000000';
-/** A base64url 32-byte token, as `randomBytes(32).toString('base64url')` gives. */
 const PLACEHOLDER_TOKEN = 'A'.repeat(43);
 
-/** Builds every fixture the server can produce today, in memory. */
 export async function buildProtocolFixtures(
   api: ApiHarness,
 ): Promise<GeneratedFixture[]> {
@@ -124,24 +85,18 @@ export async function buildProtocolFixtures(
   ];
 }
 
-/** Every fixture file the generation command writes: produced bodies and stubs. */
 export async function protocolFixtures(
   api: ApiHarness,
 ): Promise<GeneratedFixture[]> {
   return [...(await buildProtocolFixtures(api)), ...stubFixtureFiles()];
 }
 
-/** The committed TODO markers for fixtures that wait on a later ticket. */
 export function stubFixtureFiles(): GeneratedFixture[] {
   return PENDING_FIXTURES.map((pending) =>
     jsonFile(pending.name, { stub: true, todo: pending.todo }),
   );
 }
 
-/**
- * Compares every generated fixture with its committed file, or writes it when
- * `UPDATE_FIXTURES` is set. Throws a readable, byte-level diff otherwise.
- */
 export async function expectCommittedFixtures(api: ApiHarness): Promise<void> {
   const generated = await protocolFixtures(api);
 
@@ -170,7 +125,6 @@ export async function expectCommittedFixtures(api: ApiHarness): Promise<void> {
   }
 }
 
-/** Reads a committed fixture by name, with a pointer when it is missing. */
 export async function readCommittedFixture(name: string): Promise<Uint8Array> {
   try {
     return new Uint8Array(await readFile(join(FIXTURE_DIR, name)));
@@ -182,20 +136,17 @@ export async function readCommittedFixture(name: string): Promise<Uint8Array> {
   }
 }
 
-/** The `{status, headers, body}` metadata of a committed frame fixture. */
 export interface FrameFixtureMeta {
   readonly status: number;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
 }
 
-/** A committed frame fixture: its name and parsed metadata (stubs excluded). */
 export interface FrameFixture {
   readonly name: string;
   readonly meta: FrameFixtureMeta;
 }
 
-/** Every non-stub `frame-*.json` and `button-response.json`, in name order. */
 export async function readFrameFixtures(): Promise<FrameFixture[]> {
   const names = (await readdir(FIXTURE_DIR))
     .filter(
@@ -218,12 +169,10 @@ export async function readFrameFixtures(): Promise<FrameFixture[]> {
   return fixtures;
 }
 
-/** The format a frame fixture's `X-Paperboy-Format` header declares. */
 export function frameFixtureFormat(meta: FrameFixtureMeta): FrameFormat {
   return frameFormatSchema.parse(meta.headers[HEADERS.format]);
 }
 
-/** The refresh window a frame fixture declares, if it is a partial frame. */
 export function frameFixtureWindow(
   meta: FrameFixtureMeta,
 ): FrameWindow | undefined {
@@ -239,10 +188,6 @@ export function frameFixtureWindow(
   return { x, y, w, h };
 }
 
-/**
- * The body length a frame fixture's format and window imply: 96,000 bytes for a
- * full `gray2` panel, `w * h / 8` for a `bw1` window (48,000 when there is none).
- */
 export function expectedFrameBodyLength(meta: FrameFixtureMeta): number {
   return frameFixtureFormat(meta) === 'gray2'
     ? GRAY2_BYTES
@@ -271,11 +216,6 @@ async function fullFrameFixture(api: ApiHarness): Promise<GeneratedFixture[]> {
   ];
 }
 
-/**
- * The `fast` frame `GET /api/v1/frame` serves after a large change: a whole
- * screen of `bw1`. Generated through the endpoint, so it is the real refresh
- * planner's output rather than the renderer's (#11).
- */
 async function fastFrameFixture(): Promise<GeneratedFixture[]> {
   const api = await createApiHarness({
     frameInputs: createFakeFrameInputs({
@@ -284,7 +224,7 @@ async function fastFrameFixture(): Promise<GeneratedFixture[]> {
     }),
   });
   try {
-    await api.device().getFrame(); // the first frame is always full
+    await api.device().getFrame();
     api.frameInputs.set({ data: { block: true } });
     const frame = await api.device().getFrame();
     if (
@@ -312,10 +252,6 @@ async function fastFrameFixture(): Promise<GeneratedFixture[]> {
   }
 }
 
-/**
- * The `partial` 64x32 window frame `GET /api/v1/frame` serves after a small
- * change, generated through the endpoint (#11). The window carries its header.
- */
 async function partialFrameFixture(): Promise<GeneratedFixture[]> {
   const window = { x: 16, y: 8, w: 64, h: 32 };
   const api = await createApiHarness({
@@ -325,7 +261,7 @@ async function partialFrameFixture(): Promise<GeneratedFixture[]> {
     }),
   });
   try {
-    await api.device().getFrame(); // the first frame is always full
+    await api.device().getFrame();
     api.frameInputs.set({ data: { block: true } });
     const frame = await api.device().getFrame();
     if (frame.status !== 200 || frame.refresh !== 'partial') {
@@ -416,12 +352,6 @@ async function pairFixtures(api: ApiHarness): Promise<GeneratedFixture[]> {
   return files;
 }
 
-/**
- * The button fixtures: the `POST /api/v1/button` request body and the frame the
- * server answers with. Generated through the real endpoint (#17), so the
- * response is the refresh planner's and compositor's real output — a `full`
- * `gray2` frame carrying the device's badge.
- */
 async function buttonFixtures(api: ApiHarness): Promise<GeneratedFixture[]> {
   const files: GeneratedFixture[] = [
     jsonFile('button-request.json', BUTTON_REQUEST),
@@ -446,7 +376,6 @@ async function buttonFixtures(api: ApiHarness): Promise<GeneratedFixture[]> {
   ];
 }
 
-/** The `X-Paperboy-*` headers of a frame response, in their canonical order. */
 function frameHeaders(headers: Headers): Record<string, string> {
   const picked: Record<string, string> = {};
   for (const name of [
@@ -479,7 +408,6 @@ function isStub(value: unknown): boolean {
   );
 }
 
-/** Validates the shape of a committed frame fixture's metadata. */
 function parseFrameFixtureMeta(
   name: string,
   value: unknown,
@@ -512,7 +440,6 @@ function parseFrameFixtureMeta(
   };
 }
 
-/** A one-line, human-readable description of how two byte arrays differ. */
 function describeDifference(
   expected: Uint8Array,
   actual: Uint8Array,

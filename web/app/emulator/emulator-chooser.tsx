@@ -1,17 +1,5 @@
 'use client';
 
-/**
- * The `/emulator` chooser (ticket #103; web/SPEC.md → Device emulator).
- *
- * Lists the emulators saved in this browser — their dashboard Device name,
- * hardware id and paired/unpaired state — each linking to `/emulator/<hwId>`,
- * plus a **New emulator** button that mints and saves a fresh tokenless `emu-…`
- * record and navigates to its URL so it starts pairing. The dashboard Device
- * names arrive from the protected server page;
- * the saved records are read from localStorage after mount, never during the
- * server render, so server and client markup agree.
- */
-
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
@@ -51,7 +39,6 @@ export function EmulatorChooser({
   return <EmulatorChooserCard choices={choices} onNew={startNew} />;
 }
 
-/** The chooser's markup for a given set of choices (null until loaded). */
 export function EmulatorChooserCard({
   choices,
   onNew,
@@ -107,7 +94,6 @@ export function EmulatorChooserCard({
   );
 }
 
-/** The paired / unpaired pill for one saved emulator. */
 function StateBadge({ paired }: { readonly paired: boolean }) {
   if (paired) {
     return (

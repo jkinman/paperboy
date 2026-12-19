@@ -1,11 +1,3 @@
-/**
- * The Layouts index (web/SPEC.md → Dashboard screens → Layout editor).
- *
- * The list of layouts the owner can edit, and a form to start a new one. Each
- * row opens the editor at `/layouts/[id]`, which holds the 800x480 canvas, the
- * grid placement and the live server-rendered preview.
- */
-
 import Link from 'next/link';
 
 import { runtimeDeps } from '@/api/runtime';
@@ -97,7 +89,6 @@ export default async function LayoutsPage() {
   );
 }
 
-/** `YYYY-MM-DD`, from the stored instant (UTC, so it is deterministic). */
 function formatDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }

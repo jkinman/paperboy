@@ -1,11 +1,3 @@
-/**
- * The Devices card's device-owned layout controls (#114).
- *
- * Server-rendering the controls proves what the owner sees: the ordered layout
- * list with Show now, an Add layout picker, the empty-state Hello message, and
- * no stale legacy layout-picker options.
- */
-
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -69,17 +61,13 @@ describe('Devices card controls', () => {
       />,
     );
 
-    // The device's own ordered list: Work before Home, with the current one marked.
     expect(html.indexOf('Work')).toBeLessThan(html.indexOf('Home'));
     expect(html).toContain('Current');
     expect(html.match(/>Show now</g)).toHaveLength(2);
     expect(html).toContain('Add layout');
     expect(html.replace(/<!-- -->/g, '')).toContain('5-minute dwell');
-    // No stale legacy layout-picker copy remains.
     expect(html).not.toContain("Rotation's first");
     expect(html).not.toMatch(/rotation/i);
-    // Layouts already on the device are not offered again in the picker; the
-    // remaining one is.
     expect(html).toMatch(/<option value="extra"[^>]*>Extra<\/option>/);
     expect(html).not.toContain('<option value="work"');
     expect(html).not.toContain('<option value="home"');

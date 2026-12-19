@@ -1,13 +1,7 @@
-/**
- * Weekly time-window form fields shared by the Settings screen:
- * weekday checkboxes and a start/end pair of `<input type="time">` fields.
- */
-
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WEEKDAY_LABELS } from '@/quiet-hours';
 
-/** Weekday checkboxes; all seven start unticked. */
 export function DaysField({ idPrefix }: { readonly idPrefix: string }) {
   return (
     <fieldset className="flex flex-col gap-2">
@@ -30,7 +24,6 @@ export function DaysField({ idPrefix }: { readonly idPrefix: string }) {
   );
 }
 
-/** Start and end `<input type="time">` fields. */
 export function WindowFields({ idPrefix }: { readonly idPrefix: string }) {
   return (
     <div className="flex flex-wrap items-end gap-3">

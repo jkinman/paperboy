@@ -1,22 +1,5 @@
 'use client';
 
-/**
- * The layout canvas (web/SPEC.md → Dashboard screens → Layout editor).
- *
- * The browser half of the editor: an 800×480 canvas that scales to the phone,
- * with the 4×3 grid drawn over it. A widget is dragged to move, or its
- * bottom-right corner dragged to resize; both snap through the same pure grid
- * module the server saves with, so the canvas shows exactly the placement that
- * will be stored, and an overlap is refused before it is sent. Every committed
- * change saves through the editor's server action and asks it for a fresh
- * preview, which is the real frame renderer's PNG — never a browser mock-up.
- *
- * The canvas holds the draft in React state between edits; the server is the
- * only thing that writes. Per-instance settings are structured controls driven
- * by each widget type's option metadata, not raw JSON; the server validates and
- * stores the resulting typed values.
- */
-
 import * as React from 'react';
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
@@ -65,14 +48,11 @@ import { cn } from '@/lib/utils';
 
 import { previewLayoutAction, saveLayoutAction } from '../actions';
 
-/** What a pointer drag is doing, captured when it starts. */
 interface Drag {
   readonly id: string;
   readonly kind: 'move' | 'resize';
-  /** Where the pointer went down, in panel pixels. */
   readonly start: PanelPoint;
   readonly origin: WidgetBox;
-  /** The canvas rectangle the drag is measured through, captured at start. */
   readonly rect: PanelRect;
 }
 
@@ -101,7 +81,6 @@ export function LayoutEditor({
 
   const canvasRef = React.useRef<HTMLDivElement>(null);
   const drag = React.useRef<Drag | null>(null);
-  /** The latest commit's sequence, so a slow preview cannot overwrite a newer one. */
   const commitSeq = React.useRef(0);
 
   const labels = React.useMemo(() => {
@@ -123,7 +102,6 @@ export function LayoutEditor({
   const selected = widgets.find((widget) => widget.id === selectedId) ?? null;
   const selectedOption = selected === null ? null : optionByType.get(selected.type);
 
-  /** Saves the draft and re-renders the preview from the server. */
   async function commit(next: readonly StoredWidgetInstance[]) {
     const seq = (commitSeq.current += 1);
     setWidgets([...next]);
@@ -162,7 +140,6 @@ export function LayoutEditor({
     }
   }
 
-  /** The box a pointer event puts the dragged widget in, before snapping. */
   function rawBox(event: React.PointerEvent, moving: Drag): WidgetBox {
     const point = pointerToPanel(event.clientX, event.clientY, moving.rect);
     const dx = point.x - moving.start.x;
@@ -444,10 +421,6 @@ export function LayoutEditor({
   );
 }
 
-/**
- * The live preview: the server's PNG, fitted to the card by default so a full
- * 800 px frame never overflows, and at an exact 1× or 2× when pixels are wanted.
- */
 function Preview({ preview, busy }: { readonly preview: string; readonly busy: boolean }) {
   const src = `data:image/png;base64,${preview}`;
   const [zoom, chooseZoom] = usePanelZoom();
@@ -521,7 +494,6 @@ function Preview({ preview, busy }: { readonly preview: string; readonly busy: b
   );
 }
 
-/** One selected widget's structured settings, and its remove button. */
 function WidgetSettings({
   widget,
   label,
@@ -663,12 +635,10 @@ function WidgetSettings({
   );
 }
 
-/** A grid coordinate as a CSS percentage. */
 function percent(value: number, total: number): string {
   return `${(value / total) * 100}%`;
 }
 
-/** A fresh, unique widget id, namespaced by the widget type. */
 function newId(type: string): string {
   const uuid =
     globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);

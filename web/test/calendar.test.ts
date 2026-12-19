@@ -1,16 +1,3 @@
-/**
- * The calendar source and its agenda (web/SPEC.md → Modules → Widgets "calendar
- * (merged ICS agenda)"; ticket #21).
- *
- * The module has one seam: `buildAgenda`, which turns recorded ICS fixtures and
- * the Settings timezone into a render-ready agenda. Everything the ticket asks
- * for — all-day, timed, multi-day and recurring events; merging several
- * calendars; ordering; the settings timezone across a DST change — is observed
- * through it. The widget itself is pinned by golden frames (Seam 2, in
- * `golden-frame.test.ts`); the source's registration and fetch are checked
- * through the existing cron and Sources-page seam.
- */
-
 import { readFileSync } from 'node:fs';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,7 +31,6 @@ const LONDON = 'Europe/London';
 const WORK: CalendarFeed = { name: 'Work', ics: workIcs };
 const HOME: CalendarFeed = { name: 'Home', ics: homeIcs };
 
-/** Builds an agenda from feeds at a fixed instant, as a source fetch would. */
 function agendaAt(
   feeds: readonly CalendarFeed[],
   now: string,
@@ -58,13 +44,11 @@ function agendaAt(
   });
 }
 
-/** The events listed on one local date, in order. */
 function eventsOn(agenda: CalendarAgenda, date: string): readonly AgendaEvent[] {
   const day = agenda.days.find((candidate) => candidate.date === date);
   return day?.events ?? [];
 }
 
-/** The compact shape a test compares: time, title and calendar. */
 function rows(agenda: CalendarAgenda, date: string) {
   return eventsOn(agenda, date).map((event) => [
     event.time,
@@ -106,7 +90,6 @@ describe('parsing recorded ICS', () => {
     ].join('\n');
     const agenda = agendaAt([{ name: 'Work', ics }], '2026-01-15T07:00:00Z');
 
-    // 17:00Z in Europe/London (GMT in January) is 17:00.
     expect(rows(agenda, '2026-01-15')).toEqual([['17:00', 'Sync', 'Work']]);
     expect(eventsOn(agenda, '2026-01-15')[0]?.start).toBe(
       Date.UTC(2026, 0, 15, 17, 0),
@@ -138,7 +121,6 @@ describe('parsing recorded ICS', () => {
     expect(first).toMatchObject({ allDay: true, continues: false });
     expect(second).toMatchObject({ allDay: true, continues: true });
     expect(third).toMatchObject({ allDay: true, continues: true });
-    // DTEND is exclusive: 16–19 January covers three days, not four.
     expect(
       eventsOn(agenda, '2026-01-19').some((event) => event.title === 'Team offsite'),
     ).toBe(false);
@@ -147,7 +129,6 @@ describe('parsing recorded ICS', () => {
   it('expands a weekly recurring event into its occurrences', () => {
     const agenda = agendaAt([WORK], '2026-01-15T07:00:00Z');
 
-    // Weekdays only: Thursday 15 and Friday 16, but not the weekend.
     expect(rows(agenda, '2026-01-15')).toContainEqual(['09:30', 'Standup', 'Work']);
     expect(rows(agenda, '2026-01-16')).toContainEqual(['09:30', 'Standup', 'Work']);
     expect(rows(agenda, '2026-01-17')).not.toContainEqual([
@@ -215,14 +196,12 @@ describe('merging and ordering across calendars', () => {
   it('merges several calendars and sorts all-day before timed', () => {
     const agenda = agendaAt([WORK, HOME], '2026-01-15T07:00:00Z');
 
-    // Thursday: two work events and a home event, in start order.
     expect(rows(agenda, '2026-01-15')).toEqual([
       ['09:30', 'Standup', 'Work'],
       ['14:00', 'Design review', 'Work'],
       ['21:00', 'Dentist', 'Home'],
     ]);
 
-    // Friday: all-day events first (by title), then the timed event.
     expect(rows(agenda, '2026-01-16')).toEqual([
       ['All day', 'Bin day', 'Home'],
       ['All day', 'Team offsite', 'Work'],
@@ -235,7 +214,6 @@ describe('the settings timezone', () => {
   it('converts an event in another timezone into the settings timezone', () => {
     const agenda = agendaAt([HOME], '2026-01-15T07:00:00Z');
 
-    // 16:00 in New York is 21:00 in London in January.
     expect(rows(agenda, '2026-01-15')).toEqual([['21:00', 'Dentist', 'Home']]);
   });
 
@@ -249,8 +227,6 @@ describe('the settings timezone', () => {
       (event) => event.title === 'Morning',
     );
 
-    // Clocks go forward in London on 29 March 2026 (GMT → BST): 09:00 stays
-    // 09:00 on the panel, but the instant behind it moves an hour earlier.
     expect(before?.time).toBe('09:00');
     expect(before?.start).toBe(Date.UTC(2026, 2, 27, 9, 0));
     expect(after?.time).toBe('09:00');
@@ -279,7 +255,6 @@ describe('the agenda window', () => {
       '2026-01-14',
       '2026-01-15',
     ]);
-    // 14 January is empty; the offsite (16–18) falls outside the window.
     expect(eventsOn(agenda, '2026-01-14')).toEqual([]);
     expect(agenda.days.every((day) => day.events.every((event) => event.allDay || event.title !== 'Team offsite'))).toBe(true);
   });

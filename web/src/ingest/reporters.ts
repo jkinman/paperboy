@@ -1,20 +1,3 @@
-/**
- * Reporter tokens and per-machine pushes (web/SPEC.md → Modules → Ingest
- * service, → Dashboard screens → Reporters).
- *
- * The owner's Reporters screen creates one token per machine and can revoke it;
- * the reporter on that machine pushes with `Authorization: Bearer <token>`.
- * Like device tokens, a reporter token is random and stored **only as a hash**,
- * and every lookup hashes the presented token and matches on the hash — so a
- * database leak can't be replayed. Revoking is deleting the row, which also
- * takes that machine's stored pushes with it.
- *
- * A push replaces this machine's last value for one source; other machines'
- * values are untouched, so the source can add them together. The store keeps
- * the raw JSON body, so combining and mapping live with the source definition
- * rather than here.
- */
-
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { asc, desc, eq } from 'drizzle-orm';
@@ -29,29 +12,19 @@ import { hashToken } from '../device/tokens';
 import { decodeJson } from '../lib/json';
 import type { IngestPushSample } from '../sources/registry';
 
-/** The longest name the owner can give a machine, so the list stays readable. */
 export const MAX_REPORTER_NAME_LENGTH = 60;
 
-/** A reporter as the Reporters screen lists it (never its token). */
 export interface ReporterSummary {
   readonly id: string;
   readonly name: string;
   readonly createdAt: Date;
-  /** When this machine last pushed; null until it does. */
   readonly lastPushAt: Date | null;
 }
 
-/** A freshly created reporter: the only time the plaintext token is available. */
 export interface CreatedReporter extends ReporterSummary {
-  /** The bearer token; shown once and stored only as a hash after this. */
   readonly token: string;
 }
 
-/**
- * Creates a token for one machine and returns the plaintext, which is never
- * stored. A blank name becomes a plain `Reporter`, so creating a token is never
- * blocked on the label.
- */
 export async function createReporter(
   db: Db,
   name: string,
@@ -78,7 +51,6 @@ export async function createReporter(
   };
 }
 
-/** Every reporter, newest first, as the Reporters screen shows them. */
 export async function listReporters(db: Db): Promise<ReporterSummary[]> {
   const rows = await db
     .select({
@@ -92,7 +64,6 @@ export async function listReporters(db: Db): Promise<ReporterSummary[]> {
   return rows;
 }
 
-/** Revokes a reporter, so its next push is a `401`. Returns whether it existed. */
 export async function revokeReporter(db: Db, id: string): Promise<boolean> {
   const removed = await db
     .delete(reporters)
@@ -101,7 +72,6 @@ export async function revokeReporter(db: Db, id: string): Promise<boolean> {
   return removed.length > 0;
 }
 
-/** The reporter holding this token, or null when no reporter matches. */
 export async function findReporterByToken(
   db: Db,
   token: string,
@@ -114,10 +84,6 @@ export async function findReporterByToken(
   return rows[0] ?? null;
 }
 
-/**
- * Stores one machine's last value for one source at `at`, replacing whatever it
- * pushed before, and records that it pushed. Other machines are untouched.
- */
 export async function storeReporterPush(
   db: Db,
   reporterId: string,
@@ -139,7 +105,6 @@ export async function storeReporterPush(
     .where(eq(reporters.id, reporterId));
 }
 
-/** Every machine's last push for one source, oldest first, for combining. */
 export async function readReporterPushes(
   db: Db,
   sourceId: string,
@@ -152,7 +117,6 @@ export async function readReporterPushes(
   return rows.map((row) => ({ value: decodeJson(row.value), at: row.at }));
 }
 
-/** Trimmed and length-capped; a blank name becomes a plain `Reporter`. */
 function normaliseReporterName(raw: string): string {
   const name = raw.trim().slice(0, MAX_REPORTER_NAME_LENGTH);
   return name.length === 0 ? 'Reporter' : name;

@@ -1,20 +1,3 @@
-/**
- * The public view of one existing Device (ticket #129, ADR 0013, web/SPEC.md →
- * View links).
- *
- * `/display/<deviceId>` shows one Device full-screen through a view link: no
- * pairing, no hardware id and no status reports — the token travels in the
- * `#k=` fragment, with the Device's name in `n`, and both are remembered per
- * Device id. It stays outside the dashboard session, like the bare `/display`
- * list.
- *
- * It carries the `paperboy` name, icons and Apple meta tags and the same black,
- * landscape viewport as `/display`, with its own manifest (`/view.webmanifest`)
- * that deliberately has no `start_url`: the display's manifest `start_url` would
- * drop the token fragment on an Add to Home Screen launch, while a manifest
- * without one defaults to the current URL and keeps it.
- */
-
 import type { Metadata, Viewport } from 'next';
 
 import { ViewPanel } from '../view-panel';

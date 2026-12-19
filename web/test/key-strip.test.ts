@@ -1,13 +1,3 @@
-/**
- * The browser view's key-strip visibility policy (ticket #101, #129;
- * web/SPEC.md → Browser display → Keys).
- *
- * Tapping the panel reveals a strip of keys that hides itself after five
- * seconds without interaction; tapping the panel again hides it at once. The
- * policy is pure, so its timing is pinned with plain numbers and no clock, DOM
- * or timers.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -49,7 +39,6 @@ describe('the key strip visibility policy', () => {
     expect(afterFive.visible).toBe(false);
     expect(afterFive.remainingMs).toBe(0);
 
-    // Hidden stays hidden as more idle time passes.
     expect(ageKeyStrip(afterFive, 60_000).visible).toBe(false);
   });
 

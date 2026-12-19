@@ -1,26 +1,12 @@
-/**
- * The recurrence subset the calendar understands (RFC 5545 `RRULE`).
- *
- * Enumerating occurrences is spread over time: the agenda expands a rule from
- * its `DTSTART` until it passes the window, so the same wall clock recurs even
- * across a DST change. Only the parts a personal calendar actually uses are
- * supported — `FREQ` (daily, weekly, monthly, yearly), `INTERVAL`, `COUNT`,
- * `UNTIL` and `BYDAY` for weekly rules — and ordinal `BYDAY` (`1MO`) is read as
- * a plain weekday.
- */
-
 import type { WallTime } from './timezone';
 
 export type RecurrenceFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 
-/** A parsed `RRULE`, with `UNTIL` left raw until the event's zone is known. */
 export interface ParsedRrule {
   readonly freq: RecurrenceFrequency;
   readonly interval: number;
   readonly count: number | null;
-  /** The raw `UNTIL` value, or null; resolved against the event's zone later. */
   readonly until: string | null;
-  /** Weekdays, 0 = Sunday .. 6 = Saturday, ascending; null when unrestricted. */
   readonly byDay: readonly number[] | null;
 }
 
@@ -33,7 +19,6 @@ const FREQUENCIES: readonly RecurrenceFrequency[] = [
 
 const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const;
 
-/** Parses an `RRULE` value, or returns null when it is unsupported. */
 export function parseRrule(value: string): ParsedRrule | null {
   const parts = new Map<string, string>();
   for (const segment of value.split(';')) {
@@ -77,7 +62,6 @@ function parseByDay(value: string | undefined): number[] | null {
   return days.size === 0 ? null : [...days].sort((a, b) => a - b);
 }
 
-/** `wall` shifted by whole days. */
 export function addDaysWall(wall: WallTime, days: number): WallTime {
   const shifted = new Date(
     Date.UTC(wall.year, wall.month - 1, wall.day) + days * 86_400_000,
@@ -90,7 +74,6 @@ export function addDaysWall(wall: WallTime, days: number): WallTime {
   };
 }
 
-/** `wall` shifted by whole months, clamping the day to the month's length. */
 export function addMonthsWall(wall: WallTime, months: number): WallTime {
   const total = wall.year * 12 + (wall.month - 1) + months;
   const year = Math.floor(total / 12);
@@ -99,17 +82,14 @@ export function addMonthsWall(wall: WallTime, months: number): WallTime {
   return { ...wall, year, month, day };
 }
 
-/** The Sunday-based weekday of `wall` (0 = Sunday). */
 export function weekdayOf(wall: WallTime): number {
   return new Date(Date.UTC(wall.year, wall.month - 1, wall.day)).getUTCDay();
 }
 
-/** The Monday of `wall`'s week, at the same time of day. */
 export function startOfWeekWall(wall: WallTime): WallTime {
   return addDaysWall(wall, -((weekdayOf(wall) + 6) % 7));
 }
 
-/** How many days `month` has in `year`. */
 export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }

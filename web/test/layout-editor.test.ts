@@ -1,15 +1,3 @@
-/**
- * The layout editor (ticket #18, web/SPEC.md → Dashboard screens → Layout
- * editor, → Layout, web/SPEC.md → Testing Decisions).
- *
- * The seam is the editor module plus the device's poll. The grid and placement
- * functions are pure, so the editor can snap a drag and refuse an overlap before
- * anything is saved; the test then saves a layout the way the editor's form
- * does and acts as the device — polling a frame — to see the change land on the
- * next poll. The preview is checked against the real frame renderer's own output
- * for the same draft, so a browser approximation could not pass.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -50,7 +38,6 @@ afterEach(async () => {
   }
 });
 
-/** A stored widget instance of the registered `hello` widget, in `box`. */
 function widget(
   id: string,
   box: WidgetBox,
@@ -59,12 +46,6 @@ function widget(
   return { id, type: 'hello', box, ...extra };
 }
 
-/**
- * Seeds a layout and puts the seeded device on it the way the owner does: by
- * adding it to the device's own layout list. A device with no layouts falls
- * back to the hello layout, so the device layout is what makes an edit to this
- * layout observable.
- */
 async function deviceOn(
   api: ApiHarness,
   widgets: readonly StoredWidgetInstance[],
@@ -100,7 +81,6 @@ describe('the layout grid', () => {
   });
 
   it('keeps a snapped box on the panel and at least one cell big', () => {
-    // Nudged off the top-left, and one that would run off the right edge.
     expect(snapBox({ x: -40, y: -30, w: 200, h: 160 })).toEqual({
       x: 0,
       y: 0,
@@ -113,7 +93,6 @@ describe('the layout grid', () => {
       w: 200,
       h: 160,
     });
-    // A zero-size drag still lands on a whole cell.
     expect(snapBox({ x: 0, y: 0, w: 0, h: 0 })).toEqual({
       x: 0,
       y: 0,
@@ -246,7 +225,6 @@ describe('saving a layout updates devices on their next poll', () => {
     expect(before.status).toBe(200);
     expect(before.refresh).toBe('full');
 
-    // The editor saves the same widget, resized to the right half of the panel.
     const saved = await api.dashboard.layouts.save(layoutId, [
       widget('hello', { x: PANEL_WIDTH / 2, y: 0, w: PANEL_WIDTH / 2, h: PANEL_HEIGHT }),
     ]);
@@ -275,7 +253,6 @@ describe('saving a layout updates devices on their next poll', () => {
       conflicts: ['a', 'b'],
     });
 
-    // Nothing was written, so the device still has nothing new to draw.
     const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
     expect(after.status).toBe(304);
   });
@@ -291,15 +268,12 @@ describe('the editor preview is the real server-rendered frame', () => {
 
     const preview = await api.dashboard.layouts.preview(widgets);
 
-    // The renderer, called directly with the same draft and stored widget data,
-    // produces the same bytes: the preview is the panel image, not a mock-up.
     const data = await storedWidgetData(api.deps.db, api.clock.now());
     const direct = await render(toRenderLayout({ id: 'preview', widgets }), data);
     expect(preview.png).toEqual(direct.png);
     expect(preview.gray2).toEqual(direct.gray2);
     expect(preview.bw1).toEqual(direct.bw1);
 
-    // And it is a real PNG (magic bytes), not a browser approximation.
     expect(Array.from(preview.png.subarray(0, 8))).toEqual([
       137, 80, 78, 71, 13, 10, 26, 10,
     ]);

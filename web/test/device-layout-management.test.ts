@@ -1,12 +1,3 @@
-/**
- * Managing a device's own layout list (#115): reorder, dwell overrides and
- * removal.
- *
- * The seam is the device harness: the owner changes the device's list, then the
- * test acts as the device — polling frames, pressing next and advancing fake
- * time — and observes which layout is shown and how the stored state changed.
- */
-
 import { PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -122,7 +113,6 @@ describe('removing a layout from a device', () => {
 
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(35_000);
-    // Cycling has moved on to Beta; the stored anchor is still Alpha.
     expect(await shownLayout(api)).toBe(b.id);
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(a.id);
 
@@ -133,8 +123,6 @@ describe('removing a layout from a device', () => {
     expect(device?.mode).toBe('cycling');
     expect(await shownLayout(api)).toBe(a.id);
 
-    // Alpha's 30 s dwell restarted at removal: it stays up nearly a full dwell,
-    // then advances to Gamma.
     api.clock.advance(29_000);
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(2_000);
@@ -160,7 +148,6 @@ describe('removing a layout from a device', () => {
       (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
     ).toEqual([a.id, c.id]);
 
-    // The original dwell was not restarted: 21 s later Alpha's 30 s is over.
     api.clock.advance(21_000);
     expect(await shownLayout(api)).toBe(c.id);
   });
@@ -173,8 +160,6 @@ describe('removing a layout from a device', () => {
 
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(305_000);
-    // Alpha (300 s) has elapsed and Beta is 5 s into its 30 s dwell; the stored
-    // anchor is still Alpha.
     expect(await shownLayout(api)).toBe(b.id);
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(a.id);
 
@@ -187,7 +172,6 @@ describe('removing a layout from a device', () => {
     expect(device?.mode).toBe('cycling');
     expect(await shownLayout(api)).toBe(b.id);
 
-    // The remaining 25 s of Beta's dwell are preserved, then Gamma follows.
     api.clock.advance(24_000);
     expect(await shownLayout(api)).toBe(b.id);
     api.clock.advance(2_000);
@@ -268,7 +252,6 @@ describe('reordering a device layout list', () => {
       (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.position),
     ).toEqual([0, 1, 2]);
 
-    // The device is still anchored on Alpha, now last. Next wraps to Beta.
     expect(await shownLayout(api)).toBe(a.id);
     await api.device().pressButton('next');
     expect((await api.lastFrame(api.devToken))?.layoutId).toBe(b.id);

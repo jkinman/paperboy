@@ -1,14 +1,3 @@
-/**
- * Browser view Add to Home Screen hint (ticket #100, #129; web/SPEC.md →
- * Browser display).
- *
- * A view opened in a normal tab shows a dismissible Add to Home Screen hint; an
- * installed standalone launch never sees it. Standalone detection, the decision
- * and the local dismissal preference are pure or injectable functions, tested
- * here without a browser; the view panel supplies the browser globals after
- * mount.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -20,7 +9,6 @@ import {
   type InstallHintStorage,
 } from '../src/display/install';
 
-/** A localStorage stand-in for the install-hint preference. */
 function memoryHintStorage(): {
   readonly storage: InstallHintStorage;
   readonly values: Map<string, string>;

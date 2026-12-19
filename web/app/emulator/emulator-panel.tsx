@@ -1,15 +1,5 @@
 'use client';
 
-/**
- * The emulator's panel (web/SPEC.md → Device emulator).
- *
- * A client component: it creates the device for the addressable id
- * ({@link createEmulator}) and renders what that device sees — its fake panel
- * (the pairing code it shows, or the frame it last decoded at 800×480), its
- * state, and the request log of every call it made. The device itself knows
- * nothing about React; this component is only the view onto it.
- */
-
 import {
   useEffect,
   useMemo,
@@ -46,7 +36,6 @@ import {
 import { refreshAnimation } from '@/emulator/refresh';
 import { PANEL_ZOOMS, panelSize, zoomLabel } from '@/lib/panel-zoom';
 
-/** How much faster than real time the debug controls can run the tab. */
 const SPEEDS = [1, 60, 600] as const;
 
 export function EmulatorPanel({
@@ -54,11 +43,6 @@ export function EmulatorPanel({
   resumeOnOpen = false,
 }: {
   readonly hwId: string;
-  /**
-   * Set when the dashboard's Open emulator action comes here: the server has
-   * already authorized this hwId to collect a token, so the page starts even
-   * without a saved record in this browser and skips the Pair again explainer.
-   */
   readonly resumeOnOpen?: boolean;
 }) {
   const emulator = useMemo(
@@ -73,13 +57,8 @@ export function EmulatorPanel({
   const state = useSyncExternalStore(
     emulator.subscribe,
     emulator.getState,
-    // The store's server snapshot is the storage-free state before the tab
-    // starts, so the server render and the first client render agree; the
-    // effect below then checks this browser's record and starts the device.
     emulator.getServerSnapshot,
   );
-  // Read storage only after mount: the server cannot know whether this browser
-  // has a record for the addressable id, so its first render stays neutral.
   const [entry, setEntry] = useState<'checking' | 'stored' | 'unstored'>(
     'checking',
   );
@@ -200,11 +179,6 @@ export function EmulatorPanel({
   );
 }
 
-/**
- * Shown when another tab holds this emulator id's single active lease. The
- * waiting (and, after a takeover, the paused) tab can claim the lease here;
- * the other tab then pauses in turn.
- */
 function AlreadyOpen({ onTakeover }: { readonly onTakeover: () => void }) {
   return (
     <Card>
@@ -224,13 +198,6 @@ function AlreadyOpen({ onTakeover }: { readonly onTakeover: () => void }) {
   );
 }
 
-/**
- * The panel's three keys (web/SPEC.md → Device emulator → buttons;
- * protocol/SPEC.md → Buttons). Key1 (`next`) and Key2 (`mode`) post to the
- * server and draw the frame it returns; Key3's short press asks for a full gray
- * frame, and holding it for ten seconds factory-resets the tab. The keyboard's
- * 1, 2 and 3 do exactly the same.
- */
 function Keys({ emulator }: { readonly emulator: Emulator }) {
   const holdTimer = useRef<number | null>(null);
 
@@ -282,7 +249,6 @@ function Keys({ emulator }: { readonly emulator: Emulator }) {
       window.removeEventListener('keyup', onKeyUp);
       clearHold();
     };
-    // startKey3/endKey3 only touch refs and `emulator`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [emulator]);
 
@@ -329,7 +295,6 @@ function Keys({ emulator }: { readonly emulator: Emulator }) {
   );
 }
 
-/** The debugging controls: offline, speed and the fake battery voltage. */
 function Controls({
   emulator,
   state,
@@ -395,7 +360,6 @@ function Controls({
   );
 }
 
-/** The fake panel: the pairing code, or the last frame, fitted by default, with pixel zoom. */
 function Panel({ state }: { readonly state: EmulatorState }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const speedRef = useRef(state.speed);
@@ -404,11 +368,6 @@ function Panel({ state }: { readonly state: EmulatorState }) {
   }, [state.speed]);
   const [zoom, chooseZoom] = usePanelZoom();
 
-  // Play each refresh as the real panel would: a full flashes black then white
-  // before the frame appears, a fast flashes once, and a partial redraws only
-  // its window. The steps scale with the debug speed, so a 60× tab does not
-  // wait in real time. A 304 leaves the frame object untouched, so nothing is
-  // replayed.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) {
@@ -489,11 +448,6 @@ function Panel({ state }: { readonly state: EmulatorState }) {
   );
 }
 
-/**
- * The badge the device draws over the frame it kept when the server is
- * unreachable (protocol/SPEC.md → Offline behaviour). It is drawn locally, as a
- * partial refresh: no frame is fetched for it.
- */
 function OfflineBadge() {
   return (
     <div className="absolute right-2 bottom-2 flex items-center gap-1.5 rounded border border-amber-500 bg-white/90 px-2 py-1 text-xs font-medium text-amber-700">
@@ -503,7 +457,6 @@ function OfflineBadge() {
   );
 }
 
-/** What the panel shows while the device waits to be paired. */
 function PairingCode({ state }: { readonly state: EmulatorState }) {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white text-neutral-900">
@@ -520,7 +473,6 @@ function PairingCode({ state }: { readonly state: EmulatorState }) {
   );
 }
 
-/** Every call the tab made: method, path, status and size. */
 function RequestLog({ state }: { readonly state: EmulatorState }) {
   return (
     <Card>
@@ -578,7 +530,6 @@ function RequestLog({ state }: { readonly state: EmulatorState }) {
   );
 }
 
-/** One labelled value in the device's state list. */
 function Fact({
   label,
   value,
@@ -598,7 +549,6 @@ function Fact({
   );
 }
 
-/** A colour for the log's status, so a failure stands out. */
 function statusTone(status: number): string {
   if (status >= 200 && status < 300) {
     return 'text-foreground';
@@ -609,7 +559,6 @@ function statusTone(status: number): string {
   return 'text-destructive';
 }
 
-/** A response size as the log shows it: bytes, kB or MB. */
 function formatBytes(bytes: number): string {
   if (bytes < 1000) {
     return `${bytes} B`;

@@ -2,6 +2,10 @@
 
 A from-scratch e-ink desk display: ESP32-S3 firmware (C++), a TypeScript/Node server, a web dashboard, and a reporter. See README.md for the layout, and docs/specs.md for the per-part specs.
 
+## Rules
+
+No code comments: names and tests explain the code; rules go in specs and ADRs.
+
 ## Agent skills
 
 ### Issue tracker

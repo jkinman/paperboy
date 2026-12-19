@@ -1,8 +1,3 @@
-/**
- * The hello layout: one hello widget filling the 800x480 panel. It's the fixed
- * input the golden-frame test renders.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import type { Layout } from '../types';

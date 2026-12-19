@@ -1,12 +1,3 @@
-/**
- * The quiet-hours store (web/SPEC.md → Quiet hours).
- *
- * A deep module behind a small interface: quiet hours are weekly windows, each
- * with the night layout the panel rests on while it is open. The device playback
- * module reads them; the Settings screen writes them. All writes take the clock
- * as an argument, so tests stay off the wall clock.
- */
-
 import { randomUUID } from 'node:crypto';
 
 import { asc, eq } from 'drizzle-orm';
@@ -15,24 +6,20 @@ import type { Db } from '../db/client';
 import { quietHours, type QuietHoursRow } from '../db/schema';
 import type { TimeWindow } from './types';
 
-/** Quiet hours as the store reads and writes them. */
 export interface QuietHoursRecord extends TimeWindow {
   readonly id: string;
   readonly name: string;
-  /** The night layout the panel rests on while the window is open. */
   readonly layoutId: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
 
-/** Quiet hours to create; the id defaults to a random one. */
 export interface NewQuietHours extends TimeWindow {
   readonly id?: string;
   readonly name: string;
   readonly layoutId: string;
 }
 
-/** Inserts a quiet-hours window and returns it. */
 export async function createQuietHours(
   db: Db,
   quiet: NewQuietHours,
@@ -52,7 +39,6 @@ export async function createQuietHours(
   return values;
 }
 
-/** Every quiet-hours window, oldest first. */
 export async function listQuietHours(db: Db): Promise<QuietHoursRecord[]> {
   const rows = await db
     .select()
@@ -61,7 +47,6 @@ export async function listQuietHours(db: Db): Promise<QuietHoursRecord[]> {
   return rows.map(toQuietHoursRecord);
 }
 
-/** Deletes a quiet-hours window. Returns whether one was removed. */
 export async function removeQuietHours(db: Db, id: string): Promise<boolean> {
   const removed = await db
     .delete(quietHours)

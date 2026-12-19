@@ -1,65 +1,32 @@
-/**
- * The shared single-active-tab guard (ticket #97, web/SPEC.md → Browser
- * display and Device emulator → one tab at a time).
- *
- * A browser Device must only be polled by one tab. Each tab joins the guard
- * for a scope — one per browser profile for `/display`, or one per emulator
- * hardware id for `/emulator/<hwId>` — and exactly one acquires the active
- * lease; the others wait and may take over. Releasing or closing the active
- * lease lets a waiting tab acquire it automatically.
- *
- * The browser transport keeps the lease in localStorage, readable
- * synchronously by a newly opened tab, and announces changes over a
- * BroadcastChannel, falling back to `storage` events where a channel is not
- * available. Tests inject an in-memory hub through the same transport seam.
- */
-
 import { safeBrowserStorage } from './browser-storage';
 import { randomId } from './random-id';
 
-/** What this tab is doing in the scope. */
 export type TabGuardStatus = 'idle' | 'active' | 'waiting' | 'passive';
 
-/** The observable state of one tab's guard. */
 export interface TabGuardState {
   readonly status: TabGuardStatus;
-  /** The tab that holds the scope's lease, or null when it is free. */
   readonly holderId: string | null;
 }
 
-/**
- * How a tab reads and changes a scope's lease, and hears about other tabs'
- * changes. The browser implementation wires this to localStorage and a
- * BroadcastChannel; {@link createMemoryTabTransports} supplies it in tests.
- */
 export interface TabLeaseTransport {
-  /** The current lease holder, or null when no tab holds the lease. */
   read(): string | null;
-  /** Claims the lease for `holderId`, or clears it with null. */
   write(holderId: string | null): void;
-  /** Calls `listener` when another tab changes the lease; returns unsubscribe. */
   subscribe(listener: () => void): () => void;
-  /** Releases this handle's resources. */
   close(): void;
 }
 
 export interface TabGuardOptions {
-  /** Tabs with the same scope compete for one lease. */
   readonly scope: string;
-  /** This tab's identity; generated when omitted. */
   readonly tabId?: string;
-  /** The coordination transport; the browser's when omitted. */
   readonly transport?: TabLeaseTransport;
 }
 
-/** The slice of localStorage the browser lease uses. */
 export interface TabLeaseStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
 
-/** The slice of BroadcastChannel the browser lease uses. */
 export interface TabBroadcastChannel {
   postMessage(message: unknown): void;
   close(): void;
@@ -73,12 +40,10 @@ export interface TabBroadcastChannel {
   ): void;
 }
 
-/** Constructs a BroadcastChannel; the browser's, or a test's stand-in. */
 export type BroadcastChannelFactory = new (
   name: string,
 ) => TabBroadcastChannel;
 
-/** The browser APIs the tab transport reads; injectable for tests. */
 export interface BrowserTabEnvironment {
   readonly storage?: TabLeaseStorage | null;
   readonly BroadcastChannel?: BroadcastChannelFactory | null;
@@ -92,24 +57,17 @@ export interface BrowserTabEnvironment {
   ) => void;
 }
 
-/** One tab's participation in a scope's single-active-tab guard. */
 export interface TabGuard {
   readonly scope: string;
   readonly tabId: string;
-  /** Joins the scope, becoming active when the lease is free, else waiting. */
   acquire(): void;
-  /** Takes the lease from its current holder, who becomes passive. */
   takeover(): void;
-  /** Gives up the lease or stops waiting; a waiting tab then activates. */
   release(): void;
-  /** Releases the lease if held and frees transport resources. */
   close(): void;
   getState(): TabGuardState;
-  /** Calls `listener` on every state change; returns an unsubscribe. */
   subscribe(listener: (state: TabGuardState) => void): () => void;
 }
 
-/** One tab's connection to an in-memory, per-scope lease hub. */
 export interface MemoryTabTransports {
   connect(scope: string): TabLeaseTransport;
 }
@@ -119,11 +77,6 @@ interface ScopeLease {
   readonly listeners: Set<() => void>;
 }
 
-/**
- * An in-memory stand-in for browser tab coordination. All transports
- * connected to the same scope share one lease; independent scopes are
- * independent.
- */
 export function createMemoryTabTransports(): MemoryTabTransports {
   const scopes = new Map<string, ScopeLease>();
   return {
@@ -184,9 +137,7 @@ export function createMemoryTabTransports(): MemoryTabTransports {
   };
 }
 
-/** The storage key a scope's lease lives under in localStorage. */
 const LEASE_KEY_PREFIX = 'paperboy.tab.lease.';
-/** The BroadcastChannel name a scope's changes are announced on. */
 const CHANNEL_NAME_PREFIX = 'paperboy.tab.';
 
 let fallbackTransports: MemoryTabTransports | null = null;
@@ -196,7 +147,6 @@ function fallbackTransport(scope: string): TabLeaseTransport {
   return fallbackTransports.connect(scope);
 }
 
-/** The browser's real storage, channel and window events, when available. */
 function browserEnvironment(): BrowserTabEnvironment {
   if (typeof window === 'undefined') {
     return { storage: null, BroadcastChannel: null };
@@ -218,12 +168,6 @@ function browserEnvironment(): BrowserTabEnvironment {
   };
 }
 
-/**
- * The browser transport for one scope. The lease lives in localStorage, so a
- * newly opened tab reads the current holder synchronously. Changes are
- * announced over a BroadcastChannel; where that is unavailable, the tab
- * listens for `storage` events instead.
- */
 export function createBrowserTabTransport(
   scope: string,
   environment?: BrowserTabEnvironment,
@@ -258,7 +202,6 @@ export function createBrowserTabTransport(
         cached = value === null || value === '' ? null : value;
         return cached;
       } catch {
-        // Storage refused; keep the last known holder.
       }
     }
     return cached;
@@ -311,7 +254,6 @@ export function createBrowserTabTransport(
     }
   }
 
-  // Without a channel, the storage event announces another tab's write.
   if (channel === null && typeof env.addEventListener === 'function') {
     storageListener = (event) => {
       if (closed) {
@@ -340,14 +282,12 @@ export function createBrowserTabTransport(
             storage.setItem(key, holderId);
           }
         } catch {
-          // The channel still announces the change.
         }
       }
       if (channel !== null) {
         try {
           channel.postMessage({ type: 'lease', holderId });
         } catch {
-          // A closed or broken channel must not break the guard.
         }
       }
     },
@@ -370,7 +310,6 @@ export function createBrowserTabTransport(
         try {
           channel.close();
         } catch {
-          // Already closed.
         }
         channel = null;
       }
@@ -403,7 +342,6 @@ function defaultTransport(scope: string): TabLeaseTransport {
     : createBrowserTabTransport(scope);
 }
 
-/** Creates one tab's guard for a scope. */
 export function createTabGuard(options: TabGuardOptions): TabGuard {
   const scope = options.scope;
   const tabId = options.tabId ?? `tab-${randomId()}`;
@@ -446,8 +384,6 @@ export function createTabGuard(options: TabGuardOptions): TabGuard {
     }
     const holder = transport.read();
     if (!joined) {
-      // Not participating yet (or released): keep the snapshot fresh without
-      // waking a listener that is not waiting on this scope.
       holderId = holder;
       return;
     }
@@ -459,13 +395,11 @@ export function createTabGuard(options: TabGuardOptions): TabGuard {
       publish(status === 'active' ? 'passive' : status, holder);
       return;
     }
-    // The lease just became free and this tab is waiting: take it.
     claim();
   }
 
   transport.subscribe(reconcile);
 
-  // Closing a browser tab should release the lease for a waiting tab too.
   const windowObject = typeof window === 'undefined' ? null : window;
   const listenForPageHide =
     windowObject !== null &&

@@ -1,14 +1,3 @@
-/**
- * The browser view core (ticket #129, ADR 0013, web/SPEC.md → View links).
- *
- * A view is a thin sibling of the browser-device core: it polls
- * `GET /api/v1/view/frame` with a view link and presses Next/Mode through
- * `POST /api/v1/view/button`, without pairing, reporting status or being a
- * Device. The seam is the browser's HTTP call: the test mints a view link and
- * drives the core with injected fetch, timers and a resolved token, against the
- * real route handlers in process.
- */
-
 import { readFile } from 'node:fs/promises';
 
 import { unpackGray2 } from 'protocol';
@@ -41,7 +30,6 @@ afterEach(async () => {
   }
 });
 
-/** The committed hello frame with the default pinned badge: a fresh Device. */
 const PINNED_FRAME_GOLDEN = new URL(
   './golden-frames/badge-pinned.gray2',
   import.meta.url,
@@ -51,7 +39,6 @@ async function pinnedFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)));
 }
 
-/** The committed hello frame with the cycling badge: the frame after Mode. */
 const CYCLING_FRAME_GOLDEN = new URL(
   './golden-frames/badge-cycling.gray2',
   import.meta.url,
@@ -61,12 +48,10 @@ async function cyclingFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(CYCLING_FRAME_GOLDEN)));
 }
 
-/** Two visibly different layouts: a full-width one and a right-half one. */
 function helloWidgets(x: number, w: number) {
   return [{ id: 'hello', type: 'hello' as const, box: { x, y: 0, w, h: 480 } }];
 }
 
-/** Seeds the same two layouts (`full` then `half`) into the given Device. */
 async function twoLayouts(
   api: ApiHarness,
   deviceIds: readonly string[],
@@ -88,7 +73,6 @@ async function twoLayouts(
   return { full: full.id, half: half.id };
 }
 
-/** Opens one view core, routing its calls through the real handlers. */
 function openView(
   api: ApiHarness,
   token: string,
@@ -120,7 +104,6 @@ function openView(
   };
 }
 
-/** Requests to one path, in call order. */
 function callsTo(
   tab: { readonly requests: readonly { input: string }[] },
   path: string,
@@ -149,9 +132,7 @@ describe('browser view core: polling and 304', () => {
     expect(tab.requests[0]!.input).toBe(VIEW_FRAME_PATH);
     const headers = new Headers(tab.requests[0]!.init?.headers);
     expect(headers.get('authorization')).toBe(`Bearer ${token}`);
-    // The first poll has no pixels yet, so it must not offer an ETag.
     expect(headers.get('if-none-match')).toBeNull();
-    // A view is not a Device: opening it creates no Device row.
     expect(await api.dashboard.listDevices()).toHaveLength(1);
   });
 
@@ -161,7 +142,6 @@ describe('browser view core: polling and 304', () => {
     const tab = openView(api, token);
     await tab.view.start();
     const pixels = Uint8Array.from(tab.view.getState().frame!.pixels);
-    // The Device's own frame carries the same ETag the view was given.
     const etag = (await api.view(token).getFrame()).etag;
     expect(etag).toBeTruthy();
 
@@ -201,12 +181,9 @@ describe('browser view core: polling and 304', () => {
 
     await tab.view.start();
 
-    // Quiet hours are open: the server told the view to sleep until 07:00.
     expect(tab.view.getState().nextPollSeconds).toBe(8 * 60 * 60);
     expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
 
-    // Quiet hours end while the view sleeps. Waking it cancels the long wait,
-    // polls now, and schedules the next poll from that answer.
     api.clock.set('2026-01-06T07:00:30.000Z');
     await tab.view.wake();
 
@@ -219,7 +196,6 @@ describe('browser view core: keys', () => {
   it('posts Next through the view button and changes the real Device’s layout', async () => {
     const api = await harness();
     const { full, half } = await twoLayouts(api, ['dev']);
-    // The seeded Device's own frame is the default layout until Next.
     const { token } = await api.viewLinks.mint('dev');
     const tab = openView(api, token);
     await tab.view.start();
@@ -257,7 +233,6 @@ describe('browser view core: keys', () => {
 
     await tab.view.pressKey('full');
 
-    // A fresh 200 poll, not a `?full=1` and not a 304.
     const fresh = tab.requests[tab.requests.length - 1]!;
     expect(fresh.input).toBe(VIEW_FRAME_PATH);
     expect(new Headers(fresh.init?.headers).get('if-none-match')).toBeNull();
@@ -290,7 +265,6 @@ describe('browser view core: revoked and offline', () => {
     expect(revoked).toBe(1);
     expect(tab.timers.pendingMs).toBeNull();
 
-    // Once revoked it makes no further calls, even when woken or pressed.
     const settled = tab.requests.length;
     await tab.view.wake();
     await tab.view.pressKey('next');
@@ -315,12 +289,9 @@ describe('browser view core: revoked and offline', () => {
     expect(state.status).toBe('missing');
     expect(state.nextPollSeconds).toBeNull();
     expect(tab.requests).toHaveLength(0);
-    // A missing link is not a revoked one: nothing is cleared.
     expect(revoked).toBe(0);
     expect(tab.timers.pendingMs).toBeNull();
 
-    // Once stopped for a missing link it makes no further calls, even when
-    // woken or pressed.
     await tab.view.wake();
     await tab.view.pressKey('next');
     expect(tab.requests).toHaveLength(0);
@@ -350,7 +321,6 @@ describe('browser view core: revoked and offline', () => {
     expect(tab.view.getState().frame!.pixels).toEqual(pixels);
     expect(tab.timers.pendingMs).toBe(300_000);
 
-    // Next and Mode are ignored while offline; Full still re-fetches.
     const callsBefore = callsTo(tab, VIEW_BUTTON_PATH).length;
     await tab.view.pressKey('next');
     await tab.view.pressKey('mode');

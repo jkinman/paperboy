@@ -1,14 +1,8 @@
-/**
- * Widget bounds: every widget is clipped to its grid box, so content that is
- * taller or wider than the box can never paint over a neighbouring widget.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { describe, expect, it } from 'vitest';
 
 import { render, type Layout, type Widget } from '../src/rendering';
 
-/** A widget that deliberately paints past its box. */
 const overflowing: Widget = () => (
   <div
     style={{
@@ -37,15 +31,12 @@ describe('widget bounds', () => {
     const frame = await render(layout);
     const gray2 = unpackGray2(frame.gray2);
 
-    // Inside the box the widget paints black...
     expect(gray2[100 * PANEL_WIDTH + 400]).toBe(0);
-    // ...and below it the panel stays white, clipped at the box edge.
     expect(gray2[200 * PANEL_WIDTH + 400]).toBe(3);
     expect(gray2[(PANEL_HEIGHT - 1) * PANEL_WIDTH + 400]).toBe(3);
   });
 });
 
-/** Minimal reader for the packed 4-gray body (two bits per pixel). */
 function unpackGray2(packed: Uint8Array): Uint8Array {
   const pixels = new Uint8Array(packed.length * 4);
   for (let index = 0; index < packed.length; index += 1) {

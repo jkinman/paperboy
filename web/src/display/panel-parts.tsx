@@ -1,17 +1,5 @@
 'use client';
 
-/**
- * Shared pieces of the full-screen browser view (ticket #129; web/SPEC.md →
- * Browser display and View links).
- *
- * `/display/<deviceId>` is an 800×480 panel fitted at 5:3, centered and
- * letterboxed on black, with a tapping-to-reveal key strip, an E-ink flash
- * preference, the offline badge and the Add to Home Screen hint. These pieces
- * are extracted so the panel stays thin; the pure policies live in
- * `@/display/flash`, `@/display/key-strip`, `@/display/paint` and
- * `@/display/install`.
- */
-
 import {
   useCallback,
   useEffect,
@@ -48,7 +36,6 @@ import {
 } from './key-strip';
 import { drawFrame, paintStep } from './paint';
 
-/** The black, full-viewport letterbox the 5:3 panel sits centered in. */
 export function PanelStage({
   onTap,
   children,
@@ -85,7 +72,6 @@ export function PanelStage({
   );
 }
 
-/** The letterbox message a non-active tab shows, with **Use this tab**. */
 export function InactiveTab({
   message,
   onUseThisTab,
@@ -107,7 +93,6 @@ export function InactiveTab({
   );
 }
 
-/** Reads the E-ink flash preference after mount and remembers toggles. */
 export function useEinkFlash(): {
   readonly enabled: boolean;
   readonly enabledRef: RefObject<boolean>;
@@ -116,8 +101,6 @@ export function useEinkFlash(): {
   const [enabled, setEnabled] = useState(DEFAULT_EINK_FLASH);
   const enabledRef = useRef(DEFAULT_EINK_FLASH);
 
-  // Read the persisted preference only after mount so the server render and
-  // first client render agree (off, quiet redraw).
   useEffect(() => {
     const stored = readEinkFlash(browserEinkFlashStorage());
     enabledRef.current = stored;
@@ -134,14 +117,6 @@ export function useEinkFlash(): {
   return { enabled, enabledRef, toggle };
 }
 
-/**
- * Paints a new frame onto the canvas when one arrives. Quiet redraw (the
- * default) draws it immediately, whole panel for full/fast and only its window
- * for partial; with E-ink flash on, the existing refresh animation plays at 1×.
- * A `304` leaves the frame object untouched, so nothing is replayed, and the
- * cleanup cancels pending animation steps when the frame is replaced or the
- * panel unmounts, so no stale step paints.
- */
 export function useFramePaint(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   frame: DisplayFrame | null,
@@ -172,7 +147,6 @@ export function useFramePaint(
   }, [frame, canvasRef, einkFlashRef]);
 }
 
-/** The key strip's visibility and auto-hide, shared by both panels. */
 export function useKeyStrip(paused = false): {
   readonly strip: KeyStripState;
   toggle(): void;
@@ -181,8 +155,6 @@ export function useKeyStrip(paused = false): {
 } {
   const [strip, setStrip] = useState<KeyStripState>(hiddenKeyStrip);
 
-  // Auto-hide after five seconds without interaction. `paused` holds the
-  // countdown, so the display's held Full keeps its progress visible.
   useEffect(() => {
     if (!strip.visible || paused) {
       return;
@@ -211,7 +183,6 @@ export function useKeyStrip(paused = false): {
   };
 }
 
-/** The strip container: stops its own events reaching the panel behind it. */
 export function KeyStripShell({ children }: { readonly children: ReactNode }) {
   const stopBubble = (event: { stopPropagation(): void }) => {
     event.stopPropagation();
@@ -229,7 +200,6 @@ export function KeyStripShell({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** A strip button (Next, Mode). */
 export function StripButton({
   disabled,
   onClick,
@@ -251,7 +221,6 @@ export function StripButton({
   );
 }
 
-/** The strip's E-ink flash toggle. */
 export function EinkFlashButton({
   enabled,
   onToggle,
@@ -274,10 +243,6 @@ export function EinkFlashButton({
   );
 }
 
-/**
- * The badge drawn over the frame the panel kept when the server is
- * unreachable: a local partial refresh, so no frame is fetched for it.
- */
 export function OfflineBadge() {
   return (
     <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-2 rounded border border-amber-500 bg-white/90 px-2 py-1 text-xs font-medium text-amber-700">
@@ -287,12 +252,6 @@ export function OfflineBadge() {
   );
 }
 
-/**
- * The dismissible Add to Home Screen hint for normal browser tabs. Detection
- * and the local dismissal preference are read only after mount, so the server
- * render and first client render agree and installed standalone launches never
- * see the hint.
- */
 export function InstallHint() {
   const [visible, setVisible] = useState(false);
 

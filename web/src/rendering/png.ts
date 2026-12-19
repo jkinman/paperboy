@@ -1,21 +1,7 @@
-/**
- * A minimal, deterministic grayscale PNG encoder.
- *
- * The frame renderer returns the *quantised* frame as a PNG (what the panel
- * actually shows), so the committed golden PNG is a faithful, reviewable
- * picture of the 4-gray output — including the difference between thresholded
- * text and dithered charts. Encoding it here avoids a rasteriser dependency and
- * keeps the bytes reproducible (fixed deflate, no timestamps).
- */
-
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 const SIGNATURE = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-/**
- * Encodes 8-bit grayscale pixels (values 0..255, row-major) as a PNG.
- * The caller scales its levels to 0..255.
- */
 export function encodeGrayPng(
   pixels: Uint8Array,
   width: number,
@@ -27,7 +13,6 @@ export function encodeGrayPng(
     );
   }
 
-  // Each scanline is prefixed with its filter byte (0 = none).
   const raw = Buffer.alloc(height * (width + 1));
   for (let y = 0; y < height; y += 1) {
     const row = y * (width + 1);
@@ -38,9 +23,8 @@ export function encodeGrayPng(
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header[8] = 8; // bit depth
-  header[9] = 0; // color type: grayscale
-  // bytes 10..12 stay 0: deflate compression, adaptive filtering, no interlace
+  header[8] = 8;
+  header[9] = 0;
 
   return concat([
     SIGNATURE,
@@ -63,12 +47,6 @@ function concat(parts: Uint8Array[]): Uint8Array {
   return Buffer.concat(parts.map((part) => Buffer.from(part)));
 }
 
-/**
- * Decodes a PNG written by {@link encodeGrayPng} back to its grayscale pixels.
- * Only the files this encoder writes are supported (8-bit grayscale, no
- * filtering, no interlace); anything else raises. Comparing decoded pixels
- * rather than compressed bytes keeps goldens stable across zlib versions.
- */
 export function decodeGrayPng(png: Uint8Array): {
   width: number;
   height: number;

@@ -1,14 +1,3 @@
-/**
- * The device side of a frame response, for tests (web/SPEC.md, Testing
- * Decisions → Seam 1: the HTTP API).
- *
- * A test acts as a device: it sends a request through the real route handler and
- * gets back what the firmware would see, already made easy to assert on — the
- * status, the `X-Paperboy-*` headers, the body decoded (gzip removed) and, for a
- * frame, the unpacked pixels. The decode uses the same `protocol` codec the
- * device uses, so a drifting codec can't pass silently.
- */
-
 import { gunzipSync } from 'node:zlib';
 
 import {
@@ -23,29 +12,20 @@ import {
   type RefreshKind,
 } from 'protocol';
 
-/** What a device observes from a frame poll, decoded. */
 export interface DeviceFrame {
-  /** The HTTP status: `200` with a frame, or `401`/`304` with none. */
   readonly status: number;
   readonly headers: Headers;
-  /** The bytes as sent, before any `Content-Encoding`. */
   readonly rawBody: Uint8Array;
-  /** The bytes after decoding (gzip removed): what the panel would receive. */
   readonly body: Uint8Array;
   readonly format?: FrameFormat;
   readonly refresh?: RefreshKind;
-  /** Seconds until the next poll, from `X-Paperboy-Next`. */
   readonly next?: number;
-  /** The refresh window for a partial frame. */
   readonly window?: FrameWindow;
   readonly etag?: string | null;
-  /** Unpacked 4-gray levels (0..3), when the format is `gray2`. */
   readonly gray2?: Uint8Array;
-  /** Unpacked 1-bit pixels (0 or 1), when the format is `bw1`. */
   readonly bw1?: Uint8Array;
 }
 
-/** Decodes a frame response into the shape a test asserts on. */
 export async function decodeFrameResponse(
   response: Response,
 ): Promise<DeviceFrame> {

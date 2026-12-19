@@ -1,14 +1,3 @@
-/**
- * Status reports and offline marking (ticket #13, protocol/SPEC.md → Status
- * body, web/SPEC.md → Dashboard screens → Devices).
- *
- * The seam is the device API plus the Devices page's own list action, exactly
- * as the testing decisions describe: a test acts as a device (it posts a status
- * report like the firmware does), then reads the page's device list back and
- * observes what the owner would see. Time comes from the injected fake clock,
- * so "three missed polls" and a quiet-hours-long sleep are deterministic.
- */
-
 import { statusSchema, type Status } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -31,7 +20,6 @@ afterEach(async () => {
   }
 });
 
-/** A valid wake-run-sleep status report, as `POST /status` carries it. */
 const STATUS: Status = statusSchema.parse({
   fw: '0.2.0',
   awakeMs: 4200,
@@ -45,10 +33,8 @@ const STATUS: Status = statusSchema.parse({
   log: ['wake: timer 60s', 'frame: 304 untouched'],
 });
 
-/** The interval the server sends a healthy device (protocol v1). */
 const DEFAULT_POLL_SECONDS = 60;
 
-/** The Devices page's row for one device, as the owner watches it. */
 async function summary(api: ApiHarness, id: string) {
   const devices = await api.dashboard.listDevices();
   const found = devices.find((device) => device.id === id);
@@ -86,13 +72,10 @@ describe('POST /api/v1/status', () => {
   it('rejects a body that does not match the status shape with a 400', async () => {
     const api = await harness();
 
-    // Missing everything but `fw`.
     expect((await postStatus(api, { fw: '0.2.0' })).status).toBe(400);
-    // Wrong type for a known field.
     expect((await postStatus(api, { ...STATUS, rssi: 'strong' })).status).toBe(
       400,
     );
-    // Not JSON at all.
     expect((await postStatus(api, 'not json')).status).toBe(400);
   });
 
@@ -122,11 +105,9 @@ describe('the Devices page shows each device status', () => {
     await api.device().getFrame();
     expect((await summary(api, DEV_DEVICE_ID)).online).toBe(true);
 
-    // Three poll intervals pass without a poll: the device has missed three.
     api.clock.advance(3 * DEFAULT_POLL_SECONDS * 1000 + 1_000);
     expect((await summary(api, DEV_DEVICE_ID)).online).toBe(false);
 
-    // Polling again brings it straight back.
     await api.device().getFrame();
     expect((await summary(api, DEV_DEVICE_ID)).online).toBe(true);
   });
@@ -135,15 +116,12 @@ describe('the Devices page shows each device status', () => {
     const api = await harness();
     await api.device().getFrame();
 
-    // A quiet-hours wake tells the device to sleep for hours (#16). The server
-    // remembers that interval, so a long sleep is not mistaken for a dead unit.
     const quietHoursSeconds = 8 * 60 * 60;
     await api.setNextPollInterval(api.devToken, quietHoursSeconds);
 
     api.clock.advance(60 * 60 * 1000);
     expect((await summary(api, DEV_DEVICE_ID)).online).toBe(true);
 
-    // Past three quiet-hours sleeps it is genuinely gone.
     api.clock.advance(3 * quietHoursSeconds * 1000);
     expect((await summary(api, DEV_DEVICE_ID)).online).toBe(false);
   });

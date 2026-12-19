@@ -1,21 +1,3 @@
-/**
- * `POST /api/v1/button` (protocol/SPEC.md → Endpoints, → Buttons).
- *
- * The device's two server-side keys in one round trip:
- *
- * - `next` moves the device to the next layout in its own ordered list, wrapping
- *   at the end. While cycling the move restarts the dwell from the press, so the
- *   chosen layout gets its full time on screen.
- * - `mode` toggles the device between cycling and pinned. Pinning freezes the
- *   layout it is showing; starting to cycle begins a fresh dwell on it.
- *
- * The response is a frame — the same headers, body and `ETag` as `GET /frame` —
- * drawn with the device's new state, so the badge (↻ or 📌) reflects the toggle
- * and a press shows its result without a second poll. A button press always
- * forces a `full` gray frame (the refresh planner's rule), so the change is
- * crisp.
- */
-
 import type { ApiDeps } from './deps';
 import { applyButtonPress, readButtonKey } from './button-press';
 import { encodeFrame, nextPollSeconds } from './frame';
@@ -25,7 +7,6 @@ import { frameFor, recordFrameSent } from '../frame/frame-service';
 import { firmwareUpdateFor } from '../firmware/firmware';
 import { badRequest, unauthorized } from './responses';
 
-/** Authenticates the press, applies it, and returns the device's new frame. */
 export async function handleButton(
   request: Request,
   deps: ApiDeps,
@@ -46,14 +27,8 @@ export async function handleButton(
   }
 
   const now = deps.clock.now();
-  // The press changed the Device's layout or mode; the returned row is what the
-  // frame's inputs (its layout and its badge) are read from.
   const updated = await applyButtonPress(deps.db, device, key, now);
 
-  // A press is a poll: it keeps the device's last-seen fresh and records the
-  // interval the response tells it to wait. That interval is the same one a
-  // `GET /frame` would send, so a press during quiet hours still sleeps until
-  // they end rather than waking every minute.
   const nextSeconds = await nextPollSeconds(deps.db, now);
   await recordDevicePoll(deps.db, device.id, now, nextSeconds);
 

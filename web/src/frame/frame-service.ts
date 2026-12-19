@@ -1,26 +1,3 @@
-/**
- * The frame service (web/SPEC.md → Modules → Frame service).
- *
- * It ties the renderer to the device's poll: a frame is a pure function of its
- * **inputs** — the layout, the widget data, the badge, the attention state and
- * the format — so the server hashes those inputs, treats the hash as the
- * `ETag`, and caches one rendered frame per device under it. A poll whose
- * inputs hash to the cached `ETag` needs no rendering at all: the frame is
- * returned from the cache (or refused with `304`).
- *
- * Inputs changing (a source update, a badge toggle, a layout switch) is a new
- * frame, and the **refresh planner** ({@link planRefresh}, #11) then diffs it
- * against the device's last frame to pick `full`, `fast` or `partial`. The last
- * rendered 4-gray body, the layout id and the last full time are kept with the
- * frame so the next diff has something to compare against. When the inputs
- * change but the pixels do not, the frame the device is showing is re-sent under
- * the new `ETag`, so its validator advances without a needless refresh.
- *
- * Rendering is the only thing that writes `renderedAt`, so it is observable
- * that a `304` of unchanged inputs did no work; the clock is injected, so it
- * stays deterministic.
- */
-
 import { createHash } from 'node:crypto';
 
 import { eq } from 'drizzle-orm';
@@ -42,65 +19,34 @@ import {
 } from '../rendering';
 import { planRefresh, type RefreshPlan } from './refresh-planner';
 
-/** Bytes in one row of a full-screen `bw1` body: 800 / 8. */
 const BW1_ROW_BYTES = PANEL_WIDTH / 8;
 
-/** Everything a frame is a function of. A change in any of these is a new frame. */
 export interface FrameInputs {
-  /** The device's active layout (web/SPEC.md → Layout). */
   readonly layout: Layout;
-  /** The data the layout's widgets render from; widgets never fetch. */
   readonly data: WidgetData;
-  /** Whether the cycling/pinned badge is drawn (#17). */
   readonly badge: boolean;
-  /** The device's cycling/pinned mode, which picks the badge's glyph (#17). */
   readonly mode: DeviceMode;
-  /** Whether an agent attention request is shown (#83). */
   readonly attention: boolean;
-  /**
-   * The body format the device asked for. The refresh planner overrides it to
-   * match the protocol: a `full` frame is always `gray2`, and `fast`/`partial`
-   * are always `bw1`.
-   */
   readonly format: FrameFormat;
 }
 
-/** A frame as the service caches and serves it. */
 export interface Frame {
-  /** The quoted `ETag`: the hash of the inputs. */
   readonly etag: string;
   readonly format: FrameFormat;
   readonly refresh: RefreshKind;
-  /** The packed frame body: 96,000 bytes for a full `gray2`, the window for a partial. */
   readonly body: Uint8Array;
-  /** The quantised frame as a PNG, for the dashboard thumbnail. */
   readonly png: Uint8Array;
-  /** When it was rendered; unchanged when a poll is served from cache. */
   readonly renderedAt: Date;
-  /** The `X-Paperboy-Window` of a `partial` frame; absent otherwise. */
   readonly window?: FrameWindow;
-  /** The layout this frame was rendered from, or null for a pre-#11 row. */
   readonly layoutId: string | null;
-  /** When the device last got a `full` refresh, or null for a pre-#11 row. */
   readonly lastFullAt: Date | null;
-  /** The last rendered 4-gray body (packed), or null for a pre-#11 row. */
   readonly gray2: Uint8Array | null;
 }
 
-/** Options for {@link frameFor}. */
 export interface FrameForOptions {
-  /**
-   * `GET /frame?full=1` or a button press (`POST /button`, #17): the device
-   * always gets a full gray frame, even when nothing changed (#11).
-   */
   readonly forceFull?: boolean;
 }
 
-/**
- * The frame inputs until layouts, sources, the badge and attention requests
- * land: the hello layout over no data, no overlays, as a full `gray2`. Later
- * tickets replace this with the real provider (see {@link FrameInputsProvider}).
- */
 export function defaultFrameInputs(): FrameInputs {
   return {
     layout: helloLayout,
@@ -112,12 +58,6 @@ export function defaultFrameInputs(): FrameInputs {
   };
 }
 
-/**
- * The frame for a device's current inputs: returned from the device's cache
- * when the inputs are unchanged, otherwise rendered, planned and cached. Never
- * renders when the hash matches (web/SPEC.md → Pipeline: "otherwise return
- * 304"), except for `?full=1`, which always draws a full frame.
- */
 export async function frameFor(
   db: Db,
   deviceId: string,
@@ -129,8 +69,6 @@ export async function frameFor(
   const etag = frameEtag(inputs);
   const previous = await lastFrame(db, deviceId);
 
-  // Same inputs, no work: the caller decides 200 from cache or 304. A forced
-  // full skips this, because the device wants a gray frame the cache may not be.
   if (!forceFull && previous !== null && previous.etag === etag) {
     return previous;
   }
@@ -150,9 +88,6 @@ export async function frameFor(
         });
 
   if (plan.kind === 'none') {
-    // The inputs changed but the pixels did not: the panel is already right.
-    // Re-send the frame the device is showing under the new ETag, so its
-    // validator advances without a needless refresh.
     if (previous === null) {
       throw new Error('the refresh planner chose `none` with no previous frame');
     }
@@ -172,12 +107,6 @@ export async function frameFor(
   return frame;
 }
 
-/**
- * Renders `inputs` as a full `gray2` frame and touches no stored state: the
- * browser view's read-only path (ADR 0013). A real device poll goes through
- * {@link frameFor}, which caches the frame and plans its refresh; a view must
- * not, because that per-device frame is what the refresh planner diffs against.
- */
 export async function renderFullFrame(
   inputs: FrameInputs,
   now: Date,
@@ -188,7 +117,6 @@ export async function renderFullFrame(
   return fullFrame(frameEtag(inputs), inputs, rendered, now);
 }
 
-/** The last frame stored for a device, or null before its first render. */
 export async function lastFrame(
   db: Db,
   deviceId: string,
@@ -216,7 +144,6 @@ export async function lastFrame(
   };
 }
 
-/** Records that the device's cached frame was sent at `at`. */
 export async function recordFrameSent(
   db: Db,
   deviceId: string,
@@ -225,11 +152,6 @@ export async function recordFrameSent(
   await db.update(frames).set({ sentAt: at }).where(eq(frames.deviceId, deviceId));
 }
 
-/**
- * The packed `bw1` bytes for a refresh window, sliced out of the full-screen
- * pack the renderer produces. `x` and `w` are multiples of 8, so each window row
- * is a whole run of bytes.
- */
 export function sliceBw1Window(
   packed: Uint8Array,
   window: FrameWindow,
@@ -244,20 +166,14 @@ export function sliceBw1Window(
   return sliced;
 }
 
-/** The hash of a frame's inputs, hex-encoded (the `ETag` without its quotes). */
 export function frameInputHash(inputs: FrameInputs): string {
   return createHash('sha256').update(canonicalise(inputs)).digest('hex');
 }
 
-/** The HTTP `ETag` for a frame: its input hash, quoted (a strong validator). */
 export function frameEtag(inputs: FrameInputs): string {
   return `"${frameInputHash(inputs)}"`;
 }
 
-/**
- * Whether an `If-None-Match` value covers `etag`: any of its comma-separated
- * validators match, weakly, or it is `*`. This is what makes a poll a `304`.
- */
 export function ifNoneMatchSatisfied(
   header: string | null,
   etag: string,
@@ -272,7 +188,6 @@ export function ifNoneMatchSatisfied(
   });
 }
 
-/** The frame for a `full` plan: a full `gray2` body rendered from `inputs`. */
 function fullFrame(
   etag: string,
   inputs: FrameInputs,
@@ -292,7 +207,6 @@ function fullFrame(
   };
 }
 
-/** Builds the frame for a `full`, `fast` or `partial` plan. */
 function buildFrame(
   plan: Exclude<RefreshPlan, { kind: 'none' }>,
   etag: string,
@@ -313,8 +227,6 @@ function buildFrame(
     return fullFrame(etag, inputs, rendered, now);
   }
 
-  // A fast or partial refresh is 1-bit, so it does not reset the full clock: the
-  // next 30-minute full is measured from the last actual full.
   const lastFullAt = previous?.lastFullAt ?? now;
   if (plan.kind === 'fast') {
     return {
@@ -336,7 +248,6 @@ function buildFrame(
   };
 }
 
-/** The canonical form of the inputs: stable order, so equal inputs hash equal. */
 function canonicalise(inputs: FrameInputs): string {
   return JSON.stringify({
     layout: {
@@ -350,16 +261,12 @@ function canonicalise(inputs: FrameInputs): string {
       })),
     },
     data: inputs.data,
-    // The badge's identity is which glyph is drawn: none, cycling or pinned.
-    // The mode only matters when the badge is shown, so a mode change with the
-    // badge off is not a new frame.
     badge: inputs.badge ? inputs.mode : false,
     attention: inputs.attention,
     format: inputs.format,
   });
 }
 
-/** Writes (or replaces) a device's cached frame and its render time. */
 async function storeFrame(
   db: Db,
   deviceId: string,
@@ -386,18 +293,15 @@ async function storeFrame(
     .onConflictDoUpdate({ target: frames.deviceId, set: values });
 }
 
-/** `x,y,w,h`, the wire form of a refresh window (protocol/SPEC.md). */
 function formatWindow(window: FrameWindow): string {
   return `${window.x},${window.y},${window.w},${window.h}`;
 }
 
-/** Parses the stored `x,y,w,h` back into a refresh window. */
 function parseWindow(value: string): FrameWindow {
   const [x, y, w, h] = value.split(',').map(Number);
   return { x, y, w, h };
 }
 
-/** Drops a weak-validator prefix (`W/`) when comparing ETags. */
 function stripWeak(etag: string): string {
   return etag.startsWith('W/') ? etag.slice(2) : etag;
 }
