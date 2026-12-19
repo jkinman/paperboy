@@ -9,8 +9,10 @@
  * the database directly.
  */
 
+import { statusSchema, type PairRequest } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { BROWSER_DISPLAY_SETUP } from '../src/dashboard/devices';
 import { DEV_DEVICE_ID } from '../src/db/seed';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
@@ -44,6 +46,35 @@ async function codeOnScreen(api: ApiHarness): Promise<string> {
   expect(attempt.pairingCode).toBeDefined();
   return attempt.pairingCode!;
 }
+
+/** Pairs a fresh device through the dashboard and returns its credential. */
+async function pairDevice(
+  api: ApiHarness,
+  request: PairRequest,
+): Promise<{ readonly deviceId: string; readonly token: string }> {
+  const attempt = await api.pair(request);
+  expect(attempt.status).toBe(202);
+  expect(await api.dashboard.pairByCode(attempt.pairingCode!)).toMatchObject({
+    ok: true,
+  });
+  const paired = await api.pair(request);
+  expect(paired.status).toBe(200);
+  return { deviceId: paired.deviceId!, token: paired.token! };
+}
+
+/** A status report with hardware-looking telemetry plus a log line. */
+const REPORTED_STATUS = statusSchema.parse({
+  fw: '0.2.0',
+  awakeMs: 4200,
+  wakes: 137,
+  resetReason: 'power-on',
+  rssi: -58,
+  heapFree: 184_320,
+  refreshCounts: { full: 12, fast: 40, partial: 96 },
+  batteryMv: 3968,
+  lastError: 'wifi: disconnected',
+  log: ['wake: timer 60s'],
+});
 
 describe('Devices page: pair by code', () => {
   it('lists the devices the server already knows', async () => {
@@ -188,5 +219,156 @@ describe('Devices page: pair by code', () => {
       ok: false,
       reason: 'claimed',
     });
+  });
+});
+
+describe('Devices page: Device kind', () => {
+  it('leaves hardware Devices as hardware', async () => {
+    const api = await harness();
+
+    const seeded = (await api.dashboard.listDevices()).find(
+      (device) => device.id === DEV_DEVICE_ID,
+    );
+
+    expect(seeded!.kind).toBe('hardware');
+  });
+
+  it('derives Browser display from a display- hwId or display/ firmware', async () => {
+    const api = await harness();
+    const byHwId = await pairDevice(api, {
+      hwId: 'display-kind-by-hwid',
+      fw: '0.1.0',
+      panel: 'uc8179-800x480',
+    });
+    const byFw = await pairDevice(api, {
+      hwId: 'custom-display',
+      fw: 'display/0.1.0',
+      panel: 'uc8179-800x480',
+    });
+    expect(
+      await api
+        .device({ token: byFw.token })
+        .reportStatus({ ...REPORTED_STATUS, fw: 'display/0.1.0' }),
+    ).toBe(204);
+
+    const devices = await api.dashboard.listDevices();
+    for (const id of [byHwId.deviceId, byFw.deviceId]) {
+      expect(devices.find((device) => device.id === id)!.kind).toBe(
+        'browser-display',
+      );
+    }
+  });
+
+  it('derives Emulator from an emu- hwId or emulator/ firmware', async () => {
+    const api = await harness();
+    const byHwId = await pairDevice(api, {
+      hwId: 'emu-kind-by-hwid',
+      fw: '0.1.0',
+      panel: 'uc8179-800x480',
+    });
+    const byFw = await pairDevice(api, {
+      hwId: 'custom-emulator',
+      fw: 'emulator/0.1.0',
+      panel: 'uc8179-800x480',
+    });
+    expect(
+      await api
+        .device({ token: byFw.token })
+        .reportStatus({ ...REPORTED_STATUS, fw: 'emulator/0.1.0' }),
+    ).toBe(204);
+
+    const devices = await api.dashboard.listDevices();
+    for (const id of [byHwId.deviceId, byFw.deviceId]) {
+      expect(devices.find((device) => device.id === id)!.kind).toBe('emulator');
+    }
+  });
+});
+
+describe('Devices page: browser Device presentation', () => {
+  it('labels browser displays and emulators, hides hardware telemetry, and keeps status and controls data', async () => {
+    const api = await harness();
+    const display = await pairDevice(api, {
+      hwId: 'display-presentation',
+      fw: 'display/0.1.0',
+      panel: 'uc8179-800x480',
+    });
+    const emulator = await pairDevice(api, {
+      hwId: 'emu-presentation',
+      fw: 'emulator/0.1.0',
+      panel: 'uc8179-800x480',
+    });
+    const { batteryMv: _battery, ...withoutBattery } = REPORTED_STATUS;
+    expect(
+      await api
+        .device({ token: display.token })
+        .reportStatus({ ...withoutBattery, fw: 'display/0.1.0' }),
+    ).toBe(204);
+    expect(
+      await api
+        .device({ token: emulator.token })
+        .reportStatus({ ...REPORTED_STATUS, fw: 'emulator/0.1.0' }),
+    ).toBe(204);
+    expect((await api.device({ token: display.token }).getFrame()).status).toBe(
+      200,
+    );
+    expect(
+      (await api.device({ token: emulator.token }).getFrame()).status,
+    ).toBe(200);
+
+    const devices = await api.dashboard.listDevices();
+    const displayRow = devices.find(
+      (device) => device.id === display.deviceId,
+    )!;
+    const emulatorRow = devices.find(
+      (device) => device.id === emulator.deviceId,
+    )!;
+
+    expect(displayRow.kindLabel).toBe('Browser display');
+    expect(displayRow.showsHardwareTelemetry).toBe(false);
+    expect(displayRow.online).toBe(true);
+    expect(displayRow.lastSeenAt).not.toBeNull();
+    expect(displayRow.status).toMatchObject({
+      fw: 'display/0.1.0',
+      refreshCounts: { full: 12, fast: 40, partial: 96 },
+      lastError: 'wifi: disconnected',
+      log: ['wake: timer 60s'],
+    });
+    expect(displayRow.emulatorHref).toBeNull();
+
+    expect(emulatorRow.kindLabel).toBe('Emulator');
+    expect(emulatorRow.showsHardwareTelemetry).toBe(false);
+    expect(emulatorRow.online).toBe(true);
+    expect(emulatorRow.lastSeenAt).not.toBeNull();
+    expect(emulatorRow.status).toMatchObject({
+      fw: 'emulator/0.1.0',
+      refreshCounts: { full: 12, fast: 40, partial: 96 },
+      lastError: 'wifi: disconnected',
+      log: ['wake: timer 60s'],
+    });
+    expect(emulatorRow.emulatorHref).toBe('/emulator/emu-presentation');
+  });
+
+  it('keeps hardware rows unlabelled with full telemetry and no emulator link', async () => {
+    const api = await harness();
+    expect(await api.device().reportStatus(REPORTED_STATUS)).toBe(204);
+
+    const hardware = (await api.dashboard.listDevices()).find(
+      (device) => device.id === DEV_DEVICE_ID,
+    )!;
+
+    expect(hardware.kindLabel).toBeNull();
+    expect(hardware.showsHardwareTelemetry).toBe(true);
+    expect(hardware.emulatorHref).toBeNull();
+    expect(hardware.status).toEqual(REPORTED_STATUS);
+  });
+});
+
+describe('Devices page: browser display setup card', () => {
+  it('gives the /display URL, the Add to Home Screen step and the pairing-code step', () => {
+    expect(BROWSER_DISPLAY_SETUP.path).toBe('/display');
+    const steps = BROWSER_DISPLAY_SETUP.steps.join(' ');
+    expect(steps).toContain('/display');
+    expect(steps).toMatch(/Add to Home Screen/i);
+    expect(steps).toMatch(/pairing code/i);
   });
 });
