@@ -268,7 +268,7 @@ export function LayoutEditor({
   }
 
   function remove(widget: StoredWidgetInstance) {
-    setSelectedId(null);
+    setSelectedId((current) => (current === widget.id ? null : current));
     void commit(removeWidget(widgets, widget.id));
   }
 
@@ -278,8 +278,9 @@ export function LayoutEditor({
         <CardHeader className="gap-1.5">
           <CardTitle>Canvas</CardTitle>
           <CardDescription>
-            Add a widget, drag it to move, or drag its bottom-right corner to
-            resize. It snaps to the 4×3 grid and cannot overlap another widget.
+            Add a widget, drag it to move, drag its bottom-right corner to
+            resize, or press its × to remove it. It snaps to the 4×3 grid and
+            cannot overlap another widget.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -334,6 +335,7 @@ export function LayoutEditor({
                 const box =
                   dragId === widget.id && ghost !== null ? ghost : widget.box;
                 const isSelected = widget.id === selectedId;
+                const label = labels.get(widget.type) ?? widget.type;
                 const conflict =
                   dragId === widget.id && ghost !== null
                     ? widgets.some(
@@ -366,9 +368,25 @@ export function LayoutEditor({
                       height: percent(box.h, PANEL_HEIGHT),
                     }}
                   >
-                    <span className="block truncate px-1 pt-0.5 text-[10px] font-medium leading-tight text-neutral-700">
-                      {labels.get(widget.type) ?? widget.type}
+                    <span className="block truncate pl-1 pr-6 pt-0.5 text-[10px] font-medium leading-tight text-neutral-700">
+                      {label}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${label}`}
+                      title={`Remove ${label}`}
+                      disabled={busy}
+                      onPointerDown={(event) => {
+                        event.stopPropagation();
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        remove(widget);
+                      }}
+                      className="absolute right-0 top-0 z-10 flex size-5 cursor-pointer items-center justify-center rounded-bl-sm border-b border-l border-neutral-400 bg-white text-sm leading-none text-neutral-700 hover:border-destructive hover:bg-destructive hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      ×
+                    </button>
                     <span
                       data-resize="true"
                       className="absolute bottom-0 right-0 size-4 cursor-se-resize rounded-tl-sm border-l border-t border-neutral-400 bg-white"
@@ -383,7 +401,8 @@ export function LayoutEditor({
 
       {selected === null ? (
         <p className="text-sm text-muted-foreground">
-          Select a widget on the canvas to edit its settings or remove it.
+          Select a widget on the canvas to edit its settings, or press its × to
+          remove it.
         </p>
       ) : (
         <WidgetSettings
