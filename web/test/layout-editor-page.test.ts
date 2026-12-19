@@ -105,6 +105,48 @@ describe('the Layout editor screen', () => {
       expect(option.settingsHelp).not.toBe('');
     }
 
+    // The Weather widget is the single addable weather widget and exposes
+    // checkboxes for each section plus the precipitation chart style.
+    expect(options.some((option) => option.type === 'weather-precipitation')).toBe(
+      false,
+    );
+    const weather = options.find((option) => option.type === 'weather');
+    expect(weather).toEqual(
+      expect.objectContaining({
+        label: 'Weather',
+        defaultCols: 4,
+        defaultRows: 3,
+      }),
+    );
+    expect(weather?.settingsFields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showIcon',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showTemperature',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showPrecipitation',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'select',
+          name: 'precipitationStyle',
+          defaultValue: 'bars',
+          choices: [
+            { value: 'bars', label: 'Bars' },
+            { value: 'line', label: 'Line' },
+          ],
+        }),
+      ]),
+    );
+
     // Both gauge widgets expose a structured source selector; the others say
     // plainly that they have no per-widget options.
     for (const type of ['gauge', 'gauge-sparkline']) {
@@ -224,6 +266,40 @@ describe('the Layout editor screen', () => {
 
     // The box did not move, but the stored settings are part of the frame's
     // identity, so the device gets the new frame on its next poll.
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(200);
+    expect(after.etag).not.toBe(before.etag);
+  });
+
+  it('saves Weather display choices and re-renders when they change', async () => {
+    const api = await harness();
+    const full = { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT };
+    const layout = await api.seedLayout({
+      id: 'weather-layout',
+      name: 'Weather',
+      widgets: [
+        widget('weather', full, {
+          type: 'weather',
+          settings: { showIcon: false },
+        }),
+      ],
+    });
+    await deviceOn(api, layout.id);
+    const before = await api.device().getFrame();
+
+    const settings = {
+      showIcon: false,
+      showPrecipitation: true,
+      precipitationStyle: 'line',
+    };
+    const saved = await api.dashboard.layouts.save(layout.id, [
+      widget('weather', full, { type: 'weather', settings }),
+    ]);
+    expect(saved.ok).toBe(true);
+    if (saved.ok) {
+      expect(saved.layout.widgets[0].settings).toEqual(settings);
+    }
+
     const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
     expect(after.status).toBe(200);
     expect(after.etag).not.toBe(before.etag);

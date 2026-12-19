@@ -27,7 +27,12 @@ import {
   type LayoutRecord,
 } from '../layouts';
 import type { StoredWidgetInstance } from '../layouts/types';
-import { WIDGETS, render, type RenderedFrame } from '../rendering';
+import {
+  WIDGETS,
+  render,
+  type QuantiseMode,
+  type RenderedFrame,
+} from '../rendering';
 import { parseWidgetSettings } from '../rendering/widget-settings';
 
 import { conflictingIds, snapBox } from './layout-grid';
@@ -209,19 +214,37 @@ export interface WidgetSettingChoice {
   readonly label: string;
 }
 
-/** A structured control the editor renders for one per-widget setting. */
-export interface WidgetSettingField {
+/** A structured dropdown control for one per-widget setting. */
+export interface WidgetSettingSelectField {
   readonly kind: 'select';
   /** The key stored in the instance's `settings` object. */
   readonly name: string;
   readonly label: string;
   readonly help?: string;
   readonly choices: readonly WidgetSettingChoice[];
+  /** The value shown when the setting has not been stored yet. */
+  readonly defaultValue?: string;
 }
+
+/** A structured checkbox control for one boolean per-widget setting. */
+export interface WidgetSettingCheckboxField {
+  readonly kind: 'checkbox';
+  /** The key stored in the instance's `settings` object. */
+  readonly name: string;
+  readonly label: string;
+  readonly help?: string;
+  /** The checked state when the setting has not been stored yet. */
+  readonly defaultValue: boolean;
+}
+
+/** A structured control the editor renders for one per-widget setting. */
+export type WidgetSettingField =
+  | WidgetSettingSelectField
+  | WidgetSettingCheckboxField;
 
 /** A widget type the owner can add to a layout, from the registry. */
 export interface WidgetOption {
-  /** The registry key stored on the instance, e.g. `weather-precipitation`. */
+  /** The registry key stored on the instance, e.g. `weather`. */
   readonly type: string;
   /** A short human label for the add menu. */
   readonly label: string;
@@ -229,6 +252,8 @@ export interface WidgetOption {
   readonly defaultCols: number;
   /** How many grid rows a fresh instance takes. */
   readonly defaultRows: number;
+  /** How a fresh instance should be quantised, when not the plain default. */
+  readonly defaultQuantise?: QuantiseMode;
   /** Structured controls for this widget's per-instance settings. */
   readonly settingsFields: readonly WidgetSettingField[];
   /** What to show when the widget has no per-instance options. */
@@ -236,7 +261,7 @@ export interface WidgetOption {
 }
 
 /** The source selector shared by the gauge and its sparkline. */
-const GAUGE_SOURCE_FIELD: WidgetSettingField = {
+const GAUGE_SOURCE_FIELD: WidgetSettingSelectField = {
   kind: 'select',
   name: 'provider',
   label: 'Source',
@@ -247,6 +272,57 @@ const GAUGE_SOURCE_FIELD: WidgetSettingField = {
     { value: 'anthropic', label: 'Claude Code' },
   ],
 };
+
+/** The display choices shared by every Weather widget instance. */
+const WEATHER_SETTING_FIELDS: readonly WidgetSettingField[] = [
+  {
+    kind: 'checkbox',
+    name: 'showLocation',
+    label: 'Show location',
+    defaultValue: true,
+  },
+  {
+    kind: 'checkbox',
+    name: 'showIcon',
+    label: 'Show condition icon',
+    defaultValue: true,
+  },
+  {
+    kind: 'checkbox',
+    name: 'showCondition',
+    label: 'Show condition text',
+    defaultValue: true,
+  },
+  {
+    kind: 'checkbox',
+    name: 'showTemperature',
+    label: 'Show current temperature',
+    defaultValue: true,
+  },
+  {
+    kind: 'checkbox',
+    name: 'showHighLow',
+    label: 'Show high / low',
+    defaultValue: true,
+  },
+  {
+    kind: 'checkbox',
+    name: 'showPrecipitation',
+    label: 'Show precipitation chart',
+    defaultValue: true,
+  },
+  {
+    kind: 'select',
+    name: 'precipitationStyle',
+    label: 'Precipitation chart style',
+    help: 'Used when the precipitation chart is shown.',
+    choices: [
+      { value: 'bars', label: 'Bars' },
+      { value: 'line', label: 'Line' },
+    ],
+    defaultValue: 'bars',
+  },
+];
 
 /**
  * Add-menu and settings metadata for each registered widget type. Kept beside
@@ -261,6 +337,7 @@ const WIDGET_METADATA: Readonly<
       readonly label: string;
       readonly cols: number;
       readonly rows: number;
+      readonly quantise?: QuantiseMode;
       readonly settingsFields?: readonly WidgetSettingField[];
       readonly settingsHelp: string;
     }
@@ -283,8 +360,9 @@ const WIDGET_METADATA: Readonly<
     label: 'Weather',
     cols: 4,
     rows: 3,
+    settingsFields: WEATHER_SETTING_FIELDS,
     settingsHelp:
-      'Location and units are set on the Settings page. This widget has no per-widget options.',
+      'Choose which parts of the forecast this widget shows. Location and units are set on the Settings page.',
   },
   gauge: {
     label: 'Gauge',
@@ -298,6 +376,7 @@ const WIDGET_METADATA: Readonly<
     label: 'Gauge sparkline',
     cols: 4,
     rows: 1,
+    quantise: 'dither',
     settingsFields: [GAUGE_SOURCE_FIELD],
     settingsHelp:
       'Choose which provider’s weekly drain this sparkline plots.',
@@ -315,7 +394,7 @@ const WIDGET_METADATA: Readonly<
 export function widgetOptions(): readonly WidgetOption[] {
   return Object.keys(WIDGETS).map((type) => {
     const meta = WIDGET_METADATA[type];
-    return {
+    const option: WidgetOption = {
       type,
       label: meta?.label ?? humanise(type),
       defaultCols: meta?.cols ?? 2,
@@ -324,10 +403,13 @@ export function widgetOptions(): readonly WidgetOption[] {
       settingsHelp:
         meta?.settingsHelp ?? 'This widget has no per-widget settings.',
     };
+    return meta?.quantise === undefined
+      ? option
+      : { ...option, defaultQuantise: meta.quantise };
   });
 }
 
-/** `weather-precipitation` → `Weather precipitation`, a fallback label. */
+/** `gauge-sparkline` → `Gauge sparkline`, a fallback label. */
 function humanise(type: string): string {
   const words = type.replace(/[-_]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);

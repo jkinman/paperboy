@@ -263,6 +263,9 @@ export function LayoutEditor({
       id: newId(option.type),
       type: option.type,
       box: cellsToBox(spot),
+      ...(option.defaultQuantise === undefined
+        ? {}
+        : { quantise: option.defaultQuantise }),
     };
     const result = placeWidget(widgets, instance);
     if (!result.ok) {
@@ -538,11 +541,19 @@ function WidgetSettings({
   ) => void;
   readonly onRemove: () => void;
 }) {
-  const [values, setValues] = React.useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
+  const [values, setValues] = React.useState<
+    Record<string, string | boolean>
+  >(() => {
+    const initial: Record<string, string | boolean> = {};
     for (const field of fields) {
       const stored = widget.settings?.[field.name];
-      initial[field.name] = typeof stored === 'string' ? stored : '';
+      if (field.kind === 'checkbox') {
+        initial[field.name] =
+          typeof stored === 'boolean' ? stored : field.defaultValue;
+      } else {
+        initial[field.name] =
+          typeof stored === 'string' ? stored : (field.defaultValue ?? '');
+      }
     }
     return initial;
   });
@@ -550,8 +561,10 @@ function WidgetSettings({
   function save() {
     const next: Record<string, unknown> = {};
     for (const field of fields) {
-      const value = values[field.name] ?? '';
-      if (value !== '') {
+      const value = values[field.name];
+      if (field.kind === 'checkbox') {
+        next[field.name] = value === true;
+      } else if (typeof value === 'string' && value !== '') {
         next[field.name] = value;
       }
     }
@@ -570,33 +583,64 @@ function WidgetSettings({
         {fields.length === 0 ? (
           <p className="text-sm text-muted-foreground">{help}</p>
         ) : (
-          fields.map((field) => (
-            <div key={field.name} className="flex flex-col gap-2">
-              <Label htmlFor={`widget-setting-${field.name}`}>
-                {field.label}
-              </Label>
-              <select
-                id={`widget-setting-${field.name}`}
-                value={values[field.name] ?? ''}
-                onChange={(event) =>
-                  setValues((current) => ({
-                    ...current,
-                    [field.name]: event.target.value,
-                  }))
-                }
-                className="flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm"
-              >
-                {field.choices.map((choice) => (
-                  <option key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </option>
-                ))}
-              </select>
-              {field.help === undefined ? null : (
-                <p className="text-sm text-muted-foreground">{field.help}</p>
-              )}
-            </div>
-          ))
+          fields.map((field) => {
+            if (field.kind === 'checkbox') {
+              return (
+                <div key={field.name} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={`widget-setting-${field.name}`}
+                      type="checkbox"
+                      checked={values[field.name] === true}
+                      onChange={(event) =>
+                        setValues((current) => ({
+                          ...current,
+                          [field.name]: event.target.checked,
+                        }))
+                      }
+                      className="size-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                    <Label htmlFor={`widget-setting-${field.name}`}>
+                      {field.label}
+                    </Label>
+                  </div>
+                  {field.help === undefined ? null : (
+                    <p className="text-sm text-muted-foreground">
+                      {field.help}
+                    </p>
+                  )}
+                </div>
+              );
+            }
+            const value = values[field.name];
+            return (
+              <div key={field.name} className="flex flex-col gap-2">
+                <Label htmlFor={`widget-setting-${field.name}`}>
+                  {field.label}
+                </Label>
+                <select
+                  id={`widget-setting-${field.name}`}
+                  value={typeof value === 'string' ? value : ''}
+                  onChange={(event) =>
+                    setValues((current) => ({
+                      ...current,
+                      [field.name]: event.target.value,
+                    }))
+                  }
+                  className="flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm"
+                >
+                  {field.choices.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+                {field.help === undefined ? null : (
+                  <p className="text-sm text-muted-foreground">{field.help}</p>
+                )}
+              </div>
+            );
+          })
         )}
         <div className="flex flex-wrap gap-2">
           {fields.length === 0 ? null : (

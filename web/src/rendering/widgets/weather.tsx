@@ -2,18 +2,24 @@
  * The weather widget (web/SPEC.md → v1 sources and widgets → Weather +
  * precipitation; ticket #20).
  *
- * It is a pure `(data, size) → JSX` function of the stored weather source: the
- * location, the current conditions and today's high and low, plus a 24-hour
- * precipitation chart drawn as inline SVG with one chance bar per hour. It
- * never fetches and never reads the clock.
+ * It is a pure `(data, size, settings) → JSX` function of the stored weather
+ * source: the location, an optional condition icon, current conditions and
+ * today's high and low, plus an optional 24-hour precipitation chart drawn as
+ * inline SVG (bars or a line). It never fetches and never reads the clock.
  *
- * The chart is its own widget so the layout can mark it `dither` (a chart)
- * while the words stay `threshold` (crisp text), as web/SPEC.md → Frame
- * renderer requires.
+ * The widget reports its own quantise regions so the chart can dither while
+ * the words stay `threshold` (crisp text), as web/SPEC.md → Frame renderer
+ * requires.
  */
 
 import { isWeatherData, type WeatherData } from '../../sources/weather';
-import type { Widget, WidgetData, WidgetSize } from '../types';
+import type { QuantiseRegion } from '../quantise';
+import type { Widget, WidgetBox, WidgetData, WidgetSize } from '../types';
+import {
+  readWeatherSettings,
+  type PrecipitationStyle,
+  type ResolvedWeatherSettings,
+} from '../widget-settings';
 
 /** Reads the stored weather source out of the frame's widget data, or null. */
 export function weatherFrom(data: WidgetData): WeatherData | null {
@@ -27,105 +33,332 @@ export function weatherFrom(data: WidgetData): WeatherData | null {
 
 /** How much of a full weather panel the conditions words take. */
 const CONDITIONS_HEIGHT = 170;
+/** The smallest chart worth drawing under the conditions words. */
+const MIN_CHART_HEIGHT = 140;
+
+interface WeatherPlan {
+  readonly settings: ResolvedWeatherSettings;
+  readonly showConditions: boolean;
+  readonly showChart: boolean;
+  readonly chartHeight: number;
+}
+
+/** Decides which sections fit in `size`, shared by rendering and quantising. */
+function planWeather(
+  size: WidgetSize,
+  rawSettings: Readonly<Record<string, unknown>> | undefined,
+): WeatherPlan {
+  const settings = readWeatherSettings(rawSettings);
+  const showConditions =
+    settings.showLocation ||
+    settings.showIcon ||
+    settings.showCondition ||
+    settings.showTemperature ||
+    settings.showHighLow;
+  const stackedChartHeight = size.height - CONDITIONS_HEIGHT;
+  const showChart =
+    settings.showPrecipitation &&
+    (!showConditions || stackedChartHeight >= MIN_CHART_HEIGHT);
+  return {
+    settings,
+    showConditions,
+    showChart,
+    chartHeight: showChart
+      ? showConditions
+        ? stackedChartHeight
+        : size.height
+      : 0,
+  };
+}
 
 /**
- * The words: where, now, today. Kept `threshold` for crisp text.
- *
- * This is the top half of the weather layout; the Weather widget below composes
- * it with the precipitation chart, while the fixed weather layout renders the
- * two halves as separate instances so the chart region can be dithered.
+ * The Weather widget's quantise regions: conditions crisp, chart dithered.
+ * Mirrors {@link planWeather} so the pixel split always matches what is drawn.
  */
-export const weatherConditionsWidget: Widget = (data) => {
+export function weatherQuantiseRegions(
+  box: WidgetBox,
+  settings: Readonly<Record<string, unknown>> | undefined,
+): readonly QuantiseRegion[] {
+  const plan = planWeather({ width: box.w, height: box.h }, settings);
+  if (plan.showConditions && plan.showChart) {
+    return [
+      { ...box, h: CONDITIONS_HEIGHT, mode: 'threshold' },
+      {
+        x: box.x,
+        y: box.y + CONDITIONS_HEIGHT,
+        w: box.w,
+        h: box.h - CONDITIONS_HEIGHT,
+        mode: 'dither',
+      },
+    ];
+  }
+  return [{ ...box, mode: plan.showChart ? 'dither' : 'threshold' }];
+}
+
+/**
+ * The configurable weather widget: any mix of location, icon, condition text,
+ * current temperature, high/low and the 24-hour precipitation chart.
+ */
+export const weatherWidget: Widget = (data, size, settings) => {
   const weather = weatherFrom(data);
   if (weather === null) {
     return <Placeholder />;
   }
-  return <Conditions weather={weather} />;
-};
-
-/**
- * The whole weather panel: current conditions above the 24-hour precipitation
- * chart, so adding Weather to a layout shows the complete forecast. A box too
- * short for the chart falls back to the conditions words alone.
- */
-export const weatherWidget: Widget = (data, size) => {
-  const weather = weatherFrom(data);
-  if (weather === null) {
-    return <Placeholder />;
-  }
-  const chartHeight = size.height - CONDITIONS_HEIGHT;
-  if (chartHeight < 140) {
-    return <Conditions weather={weather} />;
-  }
-  return (
-    <div style={columnFrame}>
-      <div
-        style={{
-          display: 'flex',
-          width: '100%',
-          height: CONDITIONS_HEIGHT,
-          flexShrink: 0,
-        }}
-      >
-        <Conditions weather={weather} />
-      </div>
-      <div
-        style={{
-          display: 'flex',
-          width: '100%',
-          height: chartHeight,
-        }}
-      >
-        <Precipitation
-          weather={weather}
-          size={{ width: size.width, height: chartHeight }}
-        />
-      </div>
-    </div>
-  );
-};
-
-function Conditions({ weather }: { weather: WeatherData }) {
-  const unit = weather.units.temperature;
-  return (
-    <div style={conditions}>
-      <div style={spreadBaseline}>
-        <div style={{ fontSize: 32, fontWeight: 600 }}>{weather.location}</div>
-        <div style={{ fontSize: 26 }}>{weather.current.condition}</div>
-      </div>
-      <div style={{ ...spreadEnd, flexGrow: 1 }}>
-        <div style={{ fontSize: 92, fontWeight: 600, lineHeight: 1 }}>
-          {Math.round(weather.current.temperature)}
-          {unit}
+  const plan = planWeather(size, settings);
+  const conditions = plan.showConditions ? (
+    <Conditions
+      weather={weather}
+      settings={plan.settings}
+      size={size}
+    />
+  ) : null;
+  if (plan.showConditions && plan.showChart) {
+    return (
+      <div style={columnFrame}>
+        <div
+          style={{
+            display: 'flex',
+            width: '100%',
+            height: CONDITIONS_HEIGHT,
+            flexShrink: 0,
+          }}
+        >
+          {conditions}
         </div>
         <div
           style={{
             display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-end',
-            gap: 6,
-            paddingBottom: 6,
+            width: '100%',
+            height: plan.chartHeight,
           }}
         >
-          <div style={{ fontSize: 27 }}>H {Math.round(weather.today.high)}{unit}</div>
-          <div style={{ fontSize: 27 }}>L {Math.round(weather.today.low)}{unit}</div>
+          <Precipitation
+            weather={weather}
+            size={{ width: size.width, height: plan.chartHeight }}
+            style={plan.settings.precipitationStyle}
+          />
         </div>
+      </div>
+    );
+  }
+  if (plan.showChart) {
+    return (
+      <Precipitation
+        weather={weather}
+        size={size}
+        style={plan.settings.precipitationStyle}
+      />
+    );
+  }
+  if (plan.showConditions) {
+    return conditions;
+  }
+  return <div style={columnFrame} />;
+};
+
+function Conditions({
+  weather,
+  settings,
+  size,
+}: {
+  weather: WeatherData;
+  settings: ResolvedWeatherSettings;
+  size: WidgetSize;
+}) {
+  const unit = weather.units.temperature;
+  const showTop = settings.showLocation || settings.showCondition;
+  const iconSize = size.width >= 700 ? 84 : 60;
+  return (
+    <div style={conditions}>
+      {showTop ? (
+        <div style={spreadBaseline}>
+          <div style={{ fontSize: 32, fontWeight: 600 }}>
+            {settings.showLocation ? weather.location : ''}
+          </div>
+          <div style={{ fontSize: 26 }}>
+            {settings.showCondition ? weather.current.condition : ''}
+          </div>
+        </div>
+      ) : null}
+      <div style={{ ...spreadEnd, flexGrow: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          {settings.showIcon ? (
+            <WeatherIcon code={weather.current.code} size={iconSize} />
+          ) : null}
+          {settings.showTemperature ? (
+            <div style={{ fontSize: 92, fontWeight: 600, lineHeight: 1 }}>
+              {Math.round(weather.current.temperature)}
+              {unit}
+            </div>
+          ) : null}
+        </div>
+        {settings.showHighLow ? (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              gap: 6,
+              paddingBottom: 6,
+            }}
+          >
+            <div style={{ fontSize: 27 }}>
+              H {Math.round(weather.today.high)}
+              {unit}
+            </div>
+            <div style={{ fontSize: 27 }}>
+              L {Math.round(weather.today.low)}
+              {unit}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
-/**
- * The 24-hour precipitation chart: one grey bar per hour for the chance of
- * rain, scaled 0–100%. Kept `dither`.
- */
-export const weatherPrecipitationWidget: Widget = (data, size) => {
-  const weather = weatherFrom(data);
-  if (weather === null) {
-    return <Placeholder />;
+type IconKind = 'sun' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm';
+
+/** WMO weather code → which simple line icon to draw. */
+function iconKind(code: number): IconKind {
+  if (code === 0 || code === 1) {
+    return 'sun';
   }
-  return <Precipitation weather={weather} size={size} />;
-};
+  if (code === 2) {
+    return 'partly';
+  }
+  if (code === 3) {
+    return 'cloud';
+  }
+  if (code === 45 || code === 48) {
+    return 'fog';
+  }
+  if (
+    (code >= 51 && code <= 57) ||
+    (code >= 61 && code <= 67) ||
+    (code >= 80 && code <= 82)
+  ) {
+    return 'rain';
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    return 'snow';
+  }
+  if (code >= 95) {
+    return 'storm';
+  }
+  return 'cloud';
+}
+
+/** A simple monochrome weather icon for the current condition code. */
+function WeatherIcon({ code, size }: { code: number; size: number }) {
+  const kind = iconKind(code);
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 80 80"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {kind === 'sun' ? (
+        <Sun cx={40} cy={40} r={16} />
+      ) : kind === 'partly' ? (
+        <>
+          <Sun cx={52} cy={24} r={10} />
+          <Cloud />
+        </>
+      ) : kind === 'cloud' ? (
+        <Cloud />
+      ) : kind === 'fog' ? (
+        <>
+          <Cloud />
+          <line x1={18} y1={66} x2={62} y2={66} stroke="#000000" strokeWidth={3} />
+          <line x1={24} y1={73} x2={56} y2={73} stroke="#000000" strokeWidth={3} />
+        </>
+      ) : kind === 'rain' ? (
+        <>
+          <Cloud />
+          <line x1={28} y1={63} x2={24} y2={73} stroke="#000000" strokeWidth={3} />
+          <line x1={42} y1={63} x2={38} y2={73} stroke="#000000" strokeWidth={3} />
+          <line x1={56} y1={63} x2={52} y2={73} stroke="#000000" strokeWidth={3} />
+        </>
+      ) : kind === 'snow' ? (
+        <>
+          <Cloud />
+          <SnowMark x={28} y={68} />
+          <SnowMark x={44} y={68} />
+          <SnowMark x={58} y={68} />
+        </>
+      ) : (
+        <>
+          <Cloud />
+          <polygon
+            points="44,56 30,71 39,71 35,80 52,64 42,64 47,56"
+            fill="#000000"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Sun({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  const rays: readonly (readonly [number, number])[] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [0.7, 0.7],
+    [-0.7, 0.7],
+    [0.7, -0.7],
+    [-0.7, -0.7],
+  ];
+  return (
+    <>
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        fill="#b4b4b4"
+        stroke="#000000"
+        strokeWidth={3}
+      />
+      {rays.map(([dx, dy]) => (
+        <line
+          key={`${dx}-${dy}`}
+          x1={cx + dx * (r + 4)}
+          y1={cy + dy * (r + 4)}
+          x2={cx + dx * (r + 11)}
+          y2={cy + dy * (r + 11)}
+          stroke="#000000"
+          strokeWidth={3}
+          strokeLinecap="round"
+        />
+      ))}
+    </>
+  );
+}
+
+function Cloud() {
+  return (
+    <path
+      d="M24 58 H58 C66 58 70 52 70 45 C70 37 63 32 56 33 C53 22 41 17 31 21 C22 25 18 34 20 42 C13 43 10 49 12 54 C14 58 19 58 24 58 Z"
+      fill="#b4b4b4"
+      stroke="#000000"
+      strokeWidth={3}
+      strokeLinejoin="round"
+    />
+  );
+}
+
+function SnowMark({ x, y }: { x: number; y: number }) {
+  return (
+    <>
+      <line x1={x - 4} y1={y - 4} x2={x + 4} y2={y + 4} stroke="#000000" strokeWidth={2} />
+      <line x1={x - 4} y1={y + 4} x2={x + 4} y2={y - 4} stroke="#000000" strokeWidth={2} />
+      <line x1={x} y1={y - 5} x2={x} y2={y + 5} stroke="#000000" strokeWidth={2} />
+    </>
+  );
+}
 
 /** Vertical padding of the chart widget; the chart height is measured against it. */
 const CHART_PAD_Y = 16;
@@ -133,7 +366,15 @@ const CHART_PAD_X = 28;
 const TITLE_HEIGHT = 34;
 const LABEL_HEIGHT = 44;
 
-function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSize }) {
+function Precipitation({
+  weather,
+  size,
+  style,
+}: {
+  weather: WeatherData;
+  size: WidgetSize;
+  style: PrecipitationStyle;
+}) {
   const hours = weather.hours;
   const contentWidth = size.width - CHART_PAD_X * 2;
   const chartHeight = Math.max(
@@ -143,6 +384,13 @@ function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSi
   const columnWidth = contentWidth / Math.max(1, hours.length);
   const chanceBar = Math.min(18, columnWidth * 0.56);
   const dry = hours.every((hour) => hour.probability === 0);
+  const linePoints = hours
+    .map((hour, index) => {
+      const center = index * columnWidth + columnWidth / 2;
+      const chanceHeight = (hour.probability / 100) * chartHeight;
+      return `${center},${chartHeight - chanceHeight}`;
+    })
+    .join(' ');
 
   return (
     <div style={chartFrame}>
@@ -161,20 +409,31 @@ function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSi
           viewBox={`0 0 ${contentWidth} ${chartHeight}`}
           xmlns="http://www.w3.org/2000/svg"
         >
-          {hours.map((hour, index) => {
-            const center = index * columnWidth + columnWidth / 2;
-            const chanceHeight = (hour.probability / 100) * chartHeight;
-            return (
-              <rect
-                key={hour.time}
-                x={center - chanceBar / 2}
-                y={chartHeight - chanceHeight}
-                width={chanceBar}
-                height={chanceHeight}
-                fill="#b4b4b4"
-              />
-            );
-          })}
+          {style === 'line' ? (
+            <polyline
+              points={linePoints}
+              fill="none"
+              stroke="#000000"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          ) : (
+            hours.map((hour, index) => {
+              const center = index * columnWidth + columnWidth / 2;
+              const chanceHeight = (hour.probability / 100) * chartHeight;
+              return (
+                <rect
+                  key={hour.time}
+                  x={center - chanceBar / 2}
+                  y={chartHeight - chanceHeight}
+                  width={chanceBar}
+                  height={chanceHeight}
+                  fill="#b4b4b4"
+                />
+              );
+            })
+          )}
           <line
             x1={0}
             y1={chartHeight - 0.5}

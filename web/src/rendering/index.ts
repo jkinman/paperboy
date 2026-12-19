@@ -28,12 +28,11 @@ export {
 } from './widgets/openrouter-models';
 export { calendarWidget } from './widgets/calendar';
 export {
-  weatherConditionsWidget,
   weatherFrom,
-  weatherPrecipitationWidget,
+  weatherQuantiseRegions,
   weatherWidget,
 } from './widgets/weather';
-export { WIDGETS, widgetFor } from './widgets';
+export { WIDGETS, widgetFor, widgetQuantiseRegions } from './widgets';
 export { FONT_FAMILY, loadFonts } from './fonts';
 export type {
   Layout,
