@@ -53,6 +53,9 @@ import { setDeviceMode } from '../src/device/playback';
 import {
   addDeviceLayout,
   listDeviceLayouts,
+  removeDeviceLayout,
+  reorderDeviceLayouts,
+  setDeviceLayoutDwell,
   showDeviceLayout,
   type DeviceLayoutEntry,
 } from '../src/device/layouts';
@@ -283,6 +286,19 @@ export interface DashboardActions {
   setLayout(deviceId: string, layoutId: string): Promise<boolean>;
   /** The device's ordered layouts and dwells (#114). */
   deviceLayouts(deviceId: string): Promise<DeviceLayoutEntry[]>;
+  /** Reorders a device's own layouts to the given order (#115). */
+  reorderLayouts(
+    deviceId: string,
+    orderedLayoutIds: readonly string[],
+  ): Promise<boolean>;
+  /** Sets or clears a device layout's dwell override (#115). */
+  setLayoutDwell(
+    deviceId: string,
+    layoutId: string,
+    dwellSeconds: number | null,
+  ): Promise<boolean>;
+  /** Removes a layout from a device's own list (#115). */
+  removeLayout(deviceId: string, layoutId: string): Promise<boolean>;
   /** Turns a device's cycling/pinned badge on or off (#17). */
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
@@ -645,6 +661,15 @@ export async function createApiHarness(
       },
       deviceLayouts(deviceId) {
         return listDeviceLayouts(db, deviceId);
+      },
+      reorderLayouts(deviceId, orderedLayoutIds) {
+        return reorderDeviceLayouts(db, deviceId, orderedLayoutIds);
+      },
+      setLayoutDwell(deviceId, layoutId, dwellSeconds) {
+        return setDeviceLayoutDwell(db, deviceId, layoutId, dwellSeconds);
+      },
+      removeLayout(deviceId, layoutId) {
+        return removeDeviceLayout(db, deviceId, layoutId, clock.now());
       },
       setBadge(deviceId, badge) {
         return setDeviceBadge(db, deviceId, badge);

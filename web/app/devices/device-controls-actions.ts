@@ -2,13 +2,13 @@
 
 /**
  * The Devices page's device controls (web/SPEC.md → Dashboard → Devices, →
- * Modules → Device state machine; tickets #17 and #114).
+ * Modules → Device state machine; tickets #17, #114 and #115).
  *
  * Thin server actions: they read the form's values, run the app's real
- * {@link setDeviceMode}, {@link addDeviceLayout}, {@link showDeviceLayout} or
- * {@link setDeviceBadge} against the database and clock, and revalidate the
- * page. The device observes the change on its next poll, because the mode,
- * layouts and badge are all part of the frame's inputs.
+ * {@link setDeviceMode}, device layout list mutations or {@link setDeviceBadge}
+ * against the database and clock, and revalidate the page. The device observes
+ * the change on its next poll, because the mode, layouts, dwells and badge are
+ * all part of the frame's inputs.
  */
 
 import { revalidatePath } from 'next/cache';
@@ -16,7 +16,14 @@ import { revalidatePath } from 'next/cache';
 import { runtimeDeps } from '@/api/runtime';
 import type { DeviceMode } from '@/db/schema';
 import { setDeviceBadge } from '@/device/devices';
-import { addDeviceLayout, showDeviceLayout } from '@/device/layouts';
+import { parseDwell } from '@/device/dwell';
+import {
+  addDeviceLayout,
+  moveDeviceLayout,
+  removeDeviceLayout,
+  setDeviceLayoutDwell,
+  showDeviceLayout,
+} from '@/device/layouts';
 import { setDeviceMode } from '@/device/playback';
 
 /** Switches a device between cycling and pinned. */
@@ -49,6 +56,48 @@ export async function showLayoutAction(formData: FormData): Promise<void> {
   await runLayoutAction(formData, showDeviceLayout);
 }
 
+/** Moves one layout one place up or down within a device's own list. */
+export async function moveLayoutAction(
+  deviceId: string,
+  layoutId: string,
+  direction: 'up' | 'down',
+): Promise<void> {
+  if (!hasLayoutIds(deviceId, layoutId)) {
+    return;
+  }
+  const { db } = await runtimeDeps();
+  await moveDeviceLayout(db, deviceId, layoutId, direction);
+  revalidatePath('/devices');
+}
+
+/** Sets or clears the dwell override on one layout in a device's list. */
+export async function setLayoutDwellAction(
+  deviceId: string,
+  layoutId: string,
+  formData: FormData,
+): Promise<void> {
+  if (!hasLayoutIds(deviceId, layoutId)) {
+    return;
+  }
+  const raw = String(formData.get('dwellSeconds') ?? '');
+  const { db } = await runtimeDeps();
+  await setDeviceLayoutDwell(db, deviceId, layoutId, parseDwell(raw));
+  revalidatePath('/devices');
+}
+
+/** Removes one layout from a device's own list. */
+export async function removeLayoutAction(
+  deviceId: string,
+  layoutId: string,
+): Promise<void> {
+  if (!hasLayoutIds(deviceId, layoutId)) {
+    return;
+  }
+  const { db, clock } = await runtimeDeps();
+  await removeDeviceLayout(db, deviceId, layoutId, clock.now());
+  revalidatePath('/devices');
+}
+
 async function runLayoutAction(
   formData: FormData,
   apply: (
@@ -60,10 +109,14 @@ async function runLayoutAction(
 ): Promise<void> {
   const deviceId = String(formData.get('deviceId') ?? '');
   const layoutId = String(formData.get('layoutId') ?? '');
-  if (deviceId === '' || layoutId === '') {
+  if (!hasLayoutIds(deviceId, layoutId)) {
     return;
   }
   const { db, clock } = await runtimeDeps();
   await apply(db, deviceId, layoutId, clock.now());
   revalidatePath('/devices');
+}
+
+function hasLayoutIds(deviceId: string, layoutId: string): boolean {
+  return deviceId !== '' && layoutId !== '';
 }
