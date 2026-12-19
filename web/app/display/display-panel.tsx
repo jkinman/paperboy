@@ -1,62 +1,156 @@
 'use client';
 
 /**
- * The browser display's panel (web/SPEC.md → Browser display; ticket #98).
+ * The browser display's panel (web/SPEC.md → Browser display; tickets #98,
+ * #101 keys, #105 single-tab guard).
  *
- * A public client component: it creates the profile's Device
- * ({@link createBrowserDisplay}) and renders what that Device sees full-screen
+ * A public client component: it creates the profile's tab-coordinated session
+ * ({@link createDisplaySession}) and renders what that Device sees full-screen
  * — the pairing code or the current Frame at 800×480, fitted at 5:3, centered
- * and letterboxed on black. Frames repaint quietly and immediately: a full or
- * fast Refresh draws the whole panel, a partial Refresh only its window. This
- * component is the thin view onto the shared core; the device knows nothing
- * about React.
+ * and letterboxed on black. Only the active tab polls and draws; a waiting or
+ * paused tab shows the "already open" message with **Use this tab**. Frames
+ * repaint quietly and immediately: a full or fast Refresh draws the whole panel,
+ * a partial Refresh only its window. Tapping the panel toggles a small
+ * auto-hiding key strip (Next, Mode, Full); holding Full for ten seconds
+ * factory-resets it. This component is the thin view onto the shared core; the
+ * device knows nothing about React, and the strip/hold timings are the pure
+ * policies in `@/display/key-strip`.
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 
 import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 
 import {
-  createBrowserDisplay,
+  OFFLINE_BADGE_AFTER_FAILURES,
   displayStorage,
+  type BrowserDisplay,
   type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
+import {
+  browserInstallHintStorage,
+  browserStandalone,
+  readInstallHintDismissed,
+  shouldShowInstallHint,
+  writeInstallHintDismissed,
+} from '@/display/install';
+import {
+  FULL_HOLD_RESET_MS,
+  advanceFullHold,
+  ageKeyStrip,
+  fullHoldProgress,
+  hiddenKeyStrip,
+  idleFullHold,
+  releaseFullHold,
+  startFullHold as beginFullHold,
+  touchKeyStrip,
+  toggleKeyStrip,
+  type FullHoldState,
+  type KeyStripState,
+} from '@/display/key-strip';
 import { repaintRegion } from '@/display/paint';
+import { createDisplaySession } from '@/display/session';
+
+/** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
+export const DISPLAY_ALREADY_OPEN_MESSAGE =
+  'This browser display is already open in another tab';
+/** The message a tab paused by a takeover shows. */
+export const DISPLAY_PAUSED_MESSAGE =
+  'This browser display is paused while another tab is active';
 
 /** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
 const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 
+/** How often the held Full button advances its visible reset progress, in ms. */
+const HOLD_TICK_MS = 100;
+
 export function DisplayPanel() {
-  const display = useMemo(
+  const session = useMemo(
     () =>
-      createBrowserDisplay({
+      createDisplaySession({
         fetch: (input, init) => fetch(input, init),
         storage: displayStorage(),
       }),
     [],
   );
   const state = useSyncExternalStore(
-    display.subscribe,
-    display.getState,
+    session.subscribe,
+    session.getState,
     // The server snapshot is storage-free and deterministic: no hardware id is
     // minted and no credential is read until the effect below starts the device.
-    display.getServerSnapshot,
+    session.getServerSnapshot,
   );
 
   useEffect(() => {
-    void display.start();
-    return () => display.stop();
-  }, [display]);
+    void session.start();
+    return () => session.stop();
+  }, [session]);
 
-  return <Stage state={state} />;
+  if (state.tabStatus === 'waiting' || state.tabStatus === 'passive') {
+    return (
+      <InactiveDisplay
+        passive={state.tabStatus === 'passive'}
+        onUseThisTab={() => {
+          void session.takeover();
+        }}
+      />
+    );
+  }
+  return <Stage display={state.display} state={state.display} />;
+}
+
+/**
+ * What a non-active `/display` tab shows: why it is not running, and the
+ * **Use this tab** action that takes the lease over from the other tab.
+ */
+export function InactiveDisplay({
+  passive,
+  onUseThisTab,
+}: {
+  readonly passive: boolean;
+  readonly onUseThisTab: () => void;
+}) {
+  return (
+    <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-4 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
+      <p className="max-w-md text-lg font-medium">
+        {passive ? DISPLAY_PAUSED_MESSAGE : DISPLAY_ALREADY_OPEN_MESSAGE}
+      </p>
+      <button
+        type="button"
+        onClick={onUseThisTab}
+        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+      >
+        Use this tab
+      </button>
+    </main>
+  );
 }
 
 /** The black full-viewport stage with the 5:3 panel centered in it. */
-function Stage({ state }: { readonly state: DisplayState }) {
+function Stage({
+  display,
+  state,
+}: {
+  readonly display: BrowserDisplay;
+  readonly state: DisplayState;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Read only after mount so the server render and first client render agree.
   const [origin, setOrigin] = useState<string | null>(null);
+  const [strip, setStrip] = useState<KeyStripState>(hiddenKeyStrip);
+  const [hold, setHold] = useState<FullHoldState>(idleFullHold);
+  const holdRef = useRef(hold);
+  const holdTicker = useRef<number | null>(null);
+  const lastHoldTick = useRef(0);
+  const resetFired = useRef(false);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -78,10 +172,124 @@ function Stage({ state }: { readonly state: DisplayState }) {
     drawFrame(canvas, frame, repaintRegion(frame));
   }, [state.frame]);
 
+  // Auto-hide the strip after five seconds without interaction. A held Full
+  // pauses the countdown so its reset progress stays visible for the full 10 s.
+  useEffect(() => {
+    if (!strip.visible || hold.phase === 'holding') {
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      setStrip((current) => ageKeyStrip(current, current.remainingMs));
+    }, strip.remainingMs);
+    return () => window.clearTimeout(handle);
+  }, [strip, hold.phase]);
+
+  // Completing the ten-second Full hold triggers the factory reset once and
+  // hides the strip so the returned pairing screen stays clean. The hold is
+  // reset immediately too: the Full button unmounts with the strip, so its
+  // pointer-up may never arrive.
+  useEffect(() => {
+    if (hold.phase !== 'reset') {
+      resetFired.current = false;
+      return;
+    }
+    if (resetFired.current) {
+      return;
+    }
+    resetFired.current = true;
+    setStrip(hiddenKeyStrip());
+    holdRef.current = idleFullHold();
+    setHold(holdRef.current);
+    void display.factoryReset();
+  }, [hold.phase, display]);
+
+  useEffect(
+    () => () => {
+      if (holdTicker.current !== null) {
+        window.clearInterval(holdTicker.current);
+        holdTicker.current = null;
+      }
+    },
+    [],
+  );
+
+  const applyHold = (next: FullHoldState) => {
+    holdRef.current = next;
+    setHold(next);
+  };
+
+  const stopHoldTicker = () => {
+    if (holdTicker.current !== null) {
+      window.clearInterval(holdTicker.current);
+      holdTicker.current = null;
+    }
+  };
+
+  const startFullHold = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setStrip((current) => touchKeyStrip(current));
+    stopHoldTicker();
+    lastHoldTick.current = Date.now();
+    applyHold(beginFullHold());
+    holdTicker.current = window.setInterval(() => {
+      const now = Date.now();
+      const elapsed = now - lastHoldTick.current;
+      lastHoldTick.current = now;
+      const current = holdRef.current;
+      if (current.phase !== 'holding') {
+        stopHoldTicker();
+        return;
+      }
+      const next = advanceFullHold(current, elapsed);
+      applyHold(next);
+      if (next.phase === 'reset') {
+        stopHoldTicker();
+      }
+    }, HOLD_TICK_MS);
+  };
+
+  const endFullHold = (event?: ReactPointerEvent<HTMLButtonElement>) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    stopHoldTicker();
+    const released = releaseFullHold(holdRef.current);
+    applyHold(released.state);
+    setStrip((current) =>
+      current.visible ? touchKeyStrip(current) : current,
+    );
+    if (released.shortPress) {
+      void display.pressKey('full');
+    }
+  };
+
+  const pressKey = (key: 'next' | 'mode') => {
+    setStrip((current) =>
+      current.visible ? touchKeyStrip(current) : current,
+    );
+    if (state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES) {
+      return;
+    }
+    void display.pressKey(key);
+  };
+
+  const keysBlocked =
+    state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES;
+
   return (
     <main
       className="fixed inset-0 flex touch-none items-center justify-center overflow-hidden overscroll-none bg-black select-none"
-      style={{ overscrollBehavior: 'none' }}
+      style={{
+        overscrollBehavior: 'none',
+        touchAction: 'none',
+        WebkitTapHighlightColor: 'transparent',
+        WebkitTouchCallout: 'none',
+        WebkitUserSelect: 'none',
+      }}
+      onContextMenu={(event) => event.preventDefault()}
     >
       <div
         className="relative"
@@ -91,11 +299,17 @@ function Stage({ state }: { readonly state: DisplayState }) {
           maxWidth: '100vw',
           maxHeight: '100dvh',
         }}
+        onClick={() => {
+          if (holdRef.current.phase === 'idle') {
+            setStrip((current) => toggleKeyStrip(current));
+          }
+        }}
       >
         <canvas
           ref={canvasRef}
           width={PANEL_WIDTH}
           height={PANEL_HEIGHT}
+          draggable={false}
           style={{
             display: 'block',
             width: '100%',
@@ -107,8 +321,157 @@ function Stage({ state }: { readonly state: DisplayState }) {
           <Pairing state={state} origin={origin} />
         ) : null}
         {state.offlineBadge ? <OfflineBadge /> : null}
+        {strip.visible ? (
+          <KeyStrip
+            hold={hold}
+            keysBlocked={keysBlocked}
+            onNext={() => pressKey('next')}
+            onMode={() => pressKey('mode')}
+            onFullDown={startFullHold}
+            onFullUp={endFullHold}
+          />
+        ) : null}
       </div>
+      <InstallHint />
     </main>
+  );
+}
+
+/**
+ * The touch key strip: Next (Key1), Mode (Key2) and Full (Key3 short press;
+ * hold ten seconds to factory-reset). Next/Mode are disabled while offline or
+ * after three failed attempts; Full stays accepted. Holding Full shows a reset
+ * progress bar, and releasing early cancels the reset.
+ */
+function KeyStrip({
+  hold,
+  keysBlocked,
+  onNext,
+  onMode,
+  onFullDown,
+  onFullUp,
+}: {
+  readonly hold: FullHoldState;
+  readonly keysBlocked: boolean;
+  readonly onNext: () => void;
+  readonly onMode: () => void;
+  readonly onFullDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  readonly onFullUp: (event?: ReactPointerEvent<HTMLButtonElement>) => void;
+}) {
+  const progress = fullHoldProgress(hold);
+  const secondsLeft = Math.max(
+    0,
+    Math.ceil((FULL_HOLD_RESET_MS - hold.elapsedMs) / 1000),
+  );
+  const stopBubble = (event: { stopPropagation(): void }) => {
+    event.stopPropagation();
+  };
+
+  return (
+    <div
+      className="absolute bottom-3 left-1/2 flex -translate-x-1/2 touch-none flex-col items-center gap-2 rounded-xl border border-white/20 bg-black/85 px-3 py-2 text-white shadow-lg backdrop-blur-sm select-none"
+      style={{ touchAction: 'none', WebkitTouchCallout: 'none' }}
+      onClick={stopBubble}
+      onPointerDown={stopBubble}
+    >
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={keysBlocked}
+          className="min-w-16 rounded-lg border border-white/25 px-3 py-2 text-sm font-medium tracking-wide uppercase active:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={onNext}
+        >
+          Next
+        </button>
+        <button
+          type="button"
+          disabled={keysBlocked}
+          className="min-w-16 rounded-lg border border-white/25 px-3 py-2 text-sm font-medium tracking-wide uppercase active:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={onMode}
+        >
+          Mode
+        </button>
+        <button
+          type="button"
+          className="relative min-w-16 touch-none overflow-hidden rounded-lg border border-white/25 px-3 py-2 text-sm font-medium tracking-wide uppercase select-none active:bg-white/20"
+          onPointerDown={onFullDown}
+          onPointerUp={(event) => onFullUp(event)}
+          onPointerLeave={(event) => onFullUp(event)}
+          onPointerCancel={(event) => onFullUp(event)}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 bg-red-500/50"
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+          <span className="relative">Full</span>
+        </button>
+      </div>
+      {hold.phase === 'holding' ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex w-full items-center gap-2 text-xs text-white/90"
+        >
+          <span className="flex-1">
+            {progress >= 0.5
+              ? 'Keep holding to factory reset'
+              : 'Hold to factory reset'}
+          </span>
+          <span className="font-mono">{secondsLeft} s</span>
+          <span className="h-1.5 w-20 overflow-hidden rounded bg-white/20">
+            <span
+              className="block h-full bg-red-400"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The dismissible Add to Home Screen hint for normal browser tabs. Detection
+ * and the local dismissal preference are read only after mount, so the server
+ * render and first client render agree and installed standalone launches never
+ * see the hint.
+ */
+function InstallHint() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    setVisible(
+      shouldShowInstallHint({
+        standalone: browserStandalone(),
+        dismissed: readInstallHintDismissed(browserInstallHintStorage()),
+      }),
+    );
+  }, []);
+
+  if (!visible) {
+    return null;
+  }
+
+  return (
+    <div
+      className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-black/85 px-3 py-1.5 text-xs text-white shadow-lg"
+      role="status"
+    >
+      <span>Add to Home Screen for full-screen</span>
+      <button
+        type="button"
+        aria-label="Dismiss Add to Home Screen hint"
+        className="rounded-full px-1 text-sm leading-none text-white/70 hover:text-white"
+        onClick={() => {
+          writeInstallHintDismissed(browserInstallHintStorage());
+          setVisible(false);
+        }}
+      >
+        ×
+      </button>
+    </div>
   );
 }
 
