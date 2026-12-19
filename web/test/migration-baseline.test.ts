@@ -9,7 +9,7 @@ import { closeDb, createInMemoryDb, type Db } from '../src/db/client';
 import { MIGRATIONS_FOLDER, migrateDb } from '../src/db/migrate';
 import * as schema from '../src/db/schema';
 
-const NEWEST_OLD_WHEN = 1797652056767;
+const MAIN_BASELINE_WHEN = 1797648198027;
 
 const openDbs: Db[] = [];
 
@@ -25,12 +25,11 @@ function openDb(): Db {
   return db;
 }
 
-async function journalEntry(): Promise<{ tag: string; when: number }> {
+async function journalEntries(): Promise<Array<{ tag: string; when: number }>> {
   const journal = JSON.parse(
     await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),
   ) as { entries: Array<{ tag: string; when: number }> };
-  expect(journal.entries).toHaveLength(1);
-  return journal.entries[0]!;
+  return journal.entries;
 }
 
 async function tableNames(db: Db): Promise<string[]> {
@@ -60,8 +59,11 @@ const schemaTableNames = Object.values(schema)
   .sort();
 
 describe('the squashed baseline migration', () => {
-  it('carries the newest old migration timestamp', async () => {
-    expect((await journalEntry()).when).toBe(NEWEST_OLD_WHEN);
+  it('starts with a baseline stamped like the newest migration main shipped', async () => {
+    const entries = await journalEntries();
+    expect(entries[0]!.tag).toBe('0000_baseline');
+    expect(entries[0]!.when).toBe(MAIN_BASELINE_WHEN);
+    expect(entries.slice(1).every((entry) => entry.when > MAIN_BASELINE_WHEN)).toBe(true);
   });
 
   it('creates every schema table on a fresh database', async () => {
@@ -72,9 +74,10 @@ describe('the squashed baseline migration', () => {
     expect(await tableNames(db)).toEqual(schemaTableNames);
   });
 
-  it('skips a database already migrated by the old chain and keeps its data', async () => {
+  it('applies only the newer migrations to a database main already migrated, keeping its data', async () => {
     const db = openDb();
-    const { tag } = await journalEntry();
+    const entries = await journalEntries();
+    const { tag } = entries[0]!;
     const baseline = await readFile(
       join(MIGRATIONS_FOLDER, `${tag}.sql`),
       'utf8',
@@ -90,7 +93,7 @@ describe('the squashed baseline migration', () => {
       created_at numeric
     )`);
     await db.run(sql`INSERT INTO __drizzle_migrations (hash, created_at)
-      VALUES ('legacy-chain', ${NEWEST_OLD_WHEN})`);
+      VALUES ('legacy-chain', ${MAIN_BASELINE_WHEN})`);
     await db.run(sql`INSERT INTO layouts (id, name, widgets, created_at, updated_at)
       VALUES ('work', 'Work', '[]', 0, 0)`);
 
@@ -98,6 +101,8 @@ describe('the squashed baseline migration', () => {
 
     expect(await tableNames(db)).toEqual(schemaTableNames);
     expect(await db.select().from(schema.layouts)).toHaveLength(1);
-    expect(await migrationRows(db)).toEqual([{ created_at: NEWEST_OLD_WHEN }]);
+    expect((await migrationRows(db)).map((row) => Number(row.created_at))).toEqual(
+      entries.map((entry) => entry.when),
+    );
   });
 });

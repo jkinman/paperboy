@@ -5,8 +5,29 @@
     {
       "idx": 0,
       "version": "6",
+      "when": 1797648198027,
+      "tag": "0000_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797651560885,
+      "tag": "0001_gauge_latest_reading",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797651878723,
+      "tag": "0002_quiet_hours_single_range",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
       "when": 1797652056767,
-      "tag": "0000_brown_blacklash",
+      "tag": "0003_device_dwell",
       "breakpoints": true
     }
   ]

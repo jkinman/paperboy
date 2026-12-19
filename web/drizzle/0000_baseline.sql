@@ -1,13 +1,14 @@
-CREATE TABLE `device_layouts` (
+CREATE TABLE IF NOT EXISTS `device_layouts` (
 	`device_id` text NOT NULL,
 	`layout_id` text NOT NULL,
 	`position` integer NOT NULL,
+	`dwell_seconds` integer,
 	PRIMARY KEY(`device_id`, `layout_id`),
 	FOREIGN KEY (`device_id`) REFERENCES `devices`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`layout_id`) REFERENCES `layouts`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE TABLE `device_view_links` (
+CREATE TABLE IF NOT EXISTS `device_view_links` (
 	`id` text PRIMARY KEY NOT NULL,
 	`device_id` text NOT NULL,
 	`token_hash` text NOT NULL,
@@ -16,8 +17,8 @@ CREATE TABLE `device_view_links` (
 	FOREIGN KEY (`device_id`) REFERENCES `devices`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `device_view_links_token_hash_unique` ON `device_view_links` (`token_hash`);--> statement-breakpoint
-CREATE TABLE `devices` (
+CREATE UNIQUE INDEX IF NOT EXISTS `device_view_links_token_hash_unique` ON `device_view_links` (`token_hash`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `devices` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
 	`hw_id` text,
@@ -31,14 +32,13 @@ CREATE TABLE `devices` (
 	`badge` integer DEFAULT true NOT NULL,
 	`active_layout_id` text,
 	`dwell_started_at` integer,
-	`dwell_seconds` integer DEFAULT 300 NOT NULL,
 	`force_full` integer DEFAULT false NOT NULL,
 	FOREIGN KEY (`active_layout_id`) REFERENCES `layouts`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `devices_token_hash_unique` ON `devices` (`token_hash`);--> statement-breakpoint
-CREATE UNIQUE INDEX `devices_hw_id_unique` ON `devices` (`hw_id`);--> statement-breakpoint
-CREATE TABLE `frames` (
+CREATE UNIQUE INDEX IF NOT EXISTS `devices_token_hash_unique` ON `devices` (`token_hash`);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS `devices_hw_id_unique` ON `devices` (`hw_id`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `frames` (
 	`device_id` text PRIMARY KEY NOT NULL,
 	`etag` text NOT NULL,
 	`format` text NOT NULL,
@@ -54,13 +54,14 @@ CREATE TABLE `frames` (
 	FOREIGN KEY (`device_id`) REFERENCES `devices`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE TABLE `gauge_readings` (
-	`gauge_id` text PRIMARY KEY NOT NULL,
+CREATE TABLE IF NOT EXISTS `gauge_readings` (
+	`gauge_id` text NOT NULL,
 	`at` integer NOT NULL,
-	`reading` text NOT NULL
+	`reading` text NOT NULL,
+	PRIMARY KEY(`gauge_id`, `at`)
 );
 --> statement-breakpoint
-CREATE TABLE `layouts` (
+CREATE TABLE IF NOT EXISTS `layouts` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
 	`widgets` text NOT NULL,
@@ -68,7 +69,7 @@ CREATE TABLE `layouts` (
 	`updated_at` integer NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE `pairing_codes` (
+CREATE TABLE IF NOT EXISTS `pairing_codes` (
 	`code` text PRIMARY KEY NOT NULL,
 	`hw_id` text NOT NULL,
 	`fw` text NOT NULL,
@@ -78,8 +79,20 @@ CREATE TABLE `pairing_codes` (
 	`claimed_at` integer
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `pairing_codes_hw_id_unique` ON `pairing_codes` (`hw_id`);--> statement-breakpoint
-CREATE TABLE `reporter_pushes` (
+CREATE UNIQUE INDEX IF NOT EXISTS `pairing_codes_hw_id_unique` ON `pairing_codes` (`hw_id`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `quiet_hours` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`layout_id` text NOT NULL,
+	`days` integer NOT NULL,
+	`start_minute` integer NOT NULL,
+	`end_minute` integer NOT NULL,
+	`created_at` integer NOT NULL,
+	`updated_at` integer NOT NULL,
+	FOREIGN KEY (`layout_id`) REFERENCES `layouts`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `reporter_pushes` (
 	`reporter_id` text NOT NULL,
 	`source_id` text NOT NULL,
 	`value` text NOT NULL,
@@ -88,7 +101,7 @@ CREATE TABLE `reporter_pushes` (
 	FOREIGN KEY (`reporter_id`) REFERENCES `reporters`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE TABLE `reporters` (
+CREATE TABLE IF NOT EXISTS `reporters` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
 	`token_hash` text NOT NULL,
@@ -96,20 +109,17 @@ CREATE TABLE `reporters` (
 	`last_push_at` integer
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `reporters_token_hash_unique` ON `reporters` (`token_hash`);--> statement-breakpoint
-CREATE TABLE `settings` (
+CREATE UNIQUE INDEX IF NOT EXISTS `reporters_token_hash_unique` ON `reporters` (`token_hash`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `settings` (
 	`id` text PRIMARY KEY NOT NULL,
 	`timezone` text NOT NULL,
 	`units` text NOT NULL,
 	`weather_location` text,
 	`budgets` text NOT NULL,
-	`quiet_hours_enabled` integer DEFAULT false NOT NULL,
-	`quiet_hours_start_minute` integer DEFAULT 1320 NOT NULL,
-	`quiet_hours_end_minute` integer DEFAULT 420 NOT NULL,
 	`updated_at` integer NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE `source_states` (
+CREATE TABLE IF NOT EXISTS `source_states` (
 	`source_id` text PRIMARY KEY NOT NULL,
 	`value` text,
 	`fetched_at` integer,
