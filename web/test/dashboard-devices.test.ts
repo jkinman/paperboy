@@ -313,7 +313,7 @@ describe('Devices page: browser Device presentation', () => {
       lastError: 'wifi: disconnected',
       log: ['wake: timer 60s'],
     });
-    expect(emulatorRow.emulatorHref).toBe('/emulator/emu-presentation');
+    expect(emulatorRow.emulatorHref).toBe('/emulator');
   });
 
   it('keeps hardware rows unlabelled with full telemetry and no emulator link', async () => {

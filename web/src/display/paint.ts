@@ -5,7 +5,7 @@ import {
   type RefreshKind,
 } from 'protocol';
 
-import type { RefreshStep } from '../emulator/refresh';
+import type { RefreshStep } from './refresh';
 
 export const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 

@@ -23,7 +23,6 @@ import {
   type DeviceLayoutEntry,
 } from '../device/layouts';
 import { listAllViewLinks, mintViewLink } from '../device/view-links';
-import { emulatorPath } from '../emulator/registry';
 
 export { deviceKind, type DeviceKind };
 
@@ -134,7 +133,7 @@ export async function openEmulator(
     },
     now,
   );
-  return `${emulatorPath(device.hwId)}?resume=1`;
+  return '/emulator';
 }
 
 export async function openInBrowser(
@@ -187,10 +186,7 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
       kind,
       kindLabel: kindLabel(kind),
       showsHardwareTelemetry: kind === 'hardware',
-      emulatorHref:
-        kind === 'emulator' && row.hwId !== null
-          ? `/emulator/${encodeURIComponent(row.hwId)}`
-          : null,
+      emulatorHref: kind === 'emulator' ? '/emulator' : null,
       thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
       online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
       viewLinks: (viewLinksByDevice.get(row.id) ?? []).map(viewLinkSummary),

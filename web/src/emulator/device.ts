@@ -2,67 +2,62 @@ import {
   createBrowserDevice,
   realTimers,
   type BrowserDevice,
-  type BrowserDeviceConnectionOptions,
   type BrowserDeviceFetch,
-  type BrowserDeviceFrame,
-  type BrowserDeviceKey,
-  type BrowserDevicePhase,
   type BrowserDeviceState,
   type BrowserDeviceStorage,
   type BrowserDeviceTimers,
 } from '../browser-device/core';
-import { EMULATOR_FW_PREFIX } from '../device/kind';
-import {
-  createEmulatorRegistry,
-  EMULATOR_CREDENTIAL_KEYS,
-} from './registry';
+import { EMULATOR_FW_PREFIX, EMULATOR_HW_ID_PREFIX } from '../device/kind';
+import { randomId } from '../lib/random-id';
 
 export * from '../browser-device/core';
-export { browserStorage, emulatorEntryState } from './registry';
+export { browserStorage } from '../lib/browser-storage';
 
 export const EMULATOR_FW = `${EMULATOR_FW_PREFIX}0.1.0`;
 
-export type EmulatorFetch = BrowserDeviceFetch;
+export const EMULATOR_HW_ID_KEY = 'paperboy.emulator.hwId';
+
+export const EMULATOR_CREDENTIAL_KEYS = {
+  token: 'paperboy.emulator.token',
+  deviceId: 'paperboy.emulator.deviceId',
+  etag: 'paperboy.emulator.etag',
+} as const;
+
+export function newEmulatorHwId(): string {
+  return `${EMULATOR_HW_ID_PREFIX}${randomId()}`;
+}
+
+export function emulatorHwId(storage: BrowserDeviceStorage): string {
+  const stored = storage.get(EMULATOR_HW_ID_KEY);
+  if (stored !== null) {
+    return stored;
+  }
+  const hwId = newEmulatorHwId();
+  storage.set(EMULATOR_HW_ID_KEY, hwId);
+  return hwId;
+}
+
+export interface EmulatorOptions {
+  readonly fetch: BrowserDeviceFetch;
+  readonly storage: BrowserDeviceStorage;
+  readonly timers?: BrowserDeviceTimers;
+}
 
 export type EmulatorStorage = BrowserDeviceStorage;
 
-export type EmulatorTimers = BrowserDeviceTimers;
-
-export type EmulatorPhase = BrowserDevicePhase;
-
-export type EmulatorKey = BrowserDeviceKey;
-
-export type EmulatorFrame = BrowserDeviceFrame;
+export type Emulator = BrowserDevice;
 
 export type EmulatorState = BrowserDeviceState;
 
-export interface EmulatorOptions extends BrowserDeviceConnectionOptions {
-  readonly hwId: string;
-  readonly fw?: string;
-  readonly offline?: boolean;
-  readonly batteryMv?: number;
-  readonly speed?: number;
-}
-
-export type Emulator = BrowserDevice;
-
 export function createEmulator(options: EmulatorOptions): Emulator {
-  const { storage, hwId } = options;
-  const timers = options.timers ?? realTimers;
-  const registry = createEmulatorRegistry(storage);
+  const { storage } = options;
   return createBrowserDevice({
     fetch: options.fetch,
-    storage: registry.storageFor(hwId),
+    storage,
     storageKeys: EMULATOR_CREDENTIAL_KEYS,
-    timers,
-    fw: options.fw ?? EMULATOR_FW,
-    resolveHwId: () => {
-      registry.ensure(hwId);
-      return hwId;
-    },
-    reportBattery: true,
-    batteryMv: options.batteryMv,
-    offline: options.offline,
-    speed: options.speed,
+    timers: options.timers ?? realTimers,
+    fw: EMULATOR_FW,
+    resolveHwId: () => emulatorHwId(storage),
+    forgetHwId: () => storage.remove(EMULATOR_HW_ID_KEY),
   });
 }

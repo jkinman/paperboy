@@ -4,7 +4,7 @@ Status: **v1 agreed** in the server kickoff, 2026-12-18 (see [KICKOFF.md](KICKOF
 - [ADR 0002](../docs/adr/0002-server-typescript-node.md): TypeScript on Node
 - [ADR 0006](../docs/adr/0006-host-on-vercel.md): hosted on Vercel with HTTPS
 - [ADR 0007](../docs/adr/0007-satori-rendering.md): widgets rendered with Satori
-- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md): browser displays are paired Devices; emulators are addressable (browser-display part superseded by ADR 0013)
+- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md): browser displays are paired Devices; emulators are addressable (browser-display part superseded by ADR 0013; the emulator part is superseded — see the emulator section)
 - [ADR 0012](../docs/adr/0012-devices-own-layouts-no-rotations-or-schedules.md): devices own their layouts; rotations and schedules are retired
 - [ADR 0013](../docs/adr/0013-browser-display-views-an-existing-device.md): a browser display is a view of an existing Device
 
@@ -98,7 +98,7 @@ Neither endpoint calls `frameFor`, `storeFrame`, `recordFrameSent`, `recordDevic
 
 | Screen | What it does |
 |---|---|
-| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Legacy browser displays (`display-…` rows) and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that pre-authorizes `/emulator/<hwId>` to resume the existing Device without a pairing code. Every row has an **Open in browser** action that mints a view link and opens `/display/<deviceId>#k=<token>` (ADR 0013); each row that has view links lists them with their created and last-used times and a **Revoke** each |
+| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Legacy browser displays (`display-…` rows) and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that opens `/emulator`, pre-authorizing the row's hardware id so a token-less browser can resume without a pairing code. Every row has an **Open in browser** action that mints a view link and opens `/display/<deviceId>#k=<token>` (ADR 0013); each row that has view links lists them with their created and last-used times and a **Revoke** each |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing. A Claude card gives the three setup steps (`claude setup-token`, Doppler, pick Claude as a gauge's source) |
 | **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** (one on/off nightly range) |
@@ -111,26 +111,17 @@ A **Browser display** is a full-screen browser **view of one existing Device**, 
 - **`/display`:** a public list, outside the dashboard session, of the view links this browser holds — one entry per `paperboy.view.token.<deviceId>` in `localStorage`, each linking to `/display/<deviceId>`. With none it says to open a Device from the Devices page. It mints no hardware id and posts to no pairing endpoint.
 - **`/display/<deviceId>`:** the view shell. It resolves the token from the `#k=` fragment (kept in the URL so Add to Home Screen captures it) or, on a reload without it, the per-Device `localStorage` entry, then polls the read-only view API (see **View links**) and renders the Device's current frame at 800×480, fitted 5:3, centered and letterboxed on black. Its manifest (`/view.webmanifest`) deliberately has no `start_url`, so a home-screen launch keeps the token fragment. Two tabs on the same Device both poll; the server answers both.
 - **Awake and asleep:** Screen Wake Lock keeps the panel on while active (iPadOS 18.4+). When the server sends a long quiet-hours `X-Paperboy-Next`, the lock is released so the iPad can auto-lock; on return to view it reacquires the lock and polls immediately. Guided Access is the documented fallback for hiding the status bar.
-- **Refresh look:** quiet by default — new frames redraw without the e-ink flashes. An **E-ink flash** toggle in the key strip (persisted locally, off by default) plays the emulator's refresh animation.
+- **Refresh look:** quiet by default — new frames redraw without the e-ink flashes. An **E-ink flash** toggle in the key strip (persisted locally, off by default) plays the panel's refresh animation.
 - **Keys:** tapping the panel reveals an auto-hiding strip with **Next** (Key1), **Mode** (Key2), **Full** (Key3 short press) and the E-ink flash toggle. Next and Mode change the real Device, which follows on its next poll; Full re-fetches the current frame locally. There is no factory reset: a view is not a Device.
 - **Server state:** a view is not a Device — it reports no status and never appears online — and the read-only view API leaves the Device's stored frame, last-seen, poll interval, status and force-full untouched. A `401` means the link was revoked or the Device removed, so the view clears its token and shows where to open it again. Offline backoff and the offline badge come from the shared view core.
 
 ## Device emulator (`/emulator`)
-A browser Device for working without hardware, behind the dashboard sign-in. It uses only the public protocol and shares the browser-device core with the browser display.
-- **Addressable:** each emulator lives at `/emulator/<hwId>` (its `emu-…` hardware id) and keeps its token, device id and ETag in `localStorage` keyed by that id, so closing or reopening resumes the same Device and different ids run in parallel tabs. `/emulator` is a chooser of this browser's saved emulators — dashboard Device name, hwId and paired/unpaired state — plus **New emulator**. The Devices page's **Open emulator** action pre-authorizes the same hwId briefly and opens `/emulator/<hwId>?resume=1`, so even a browser with no saved record resumes the existing Device directly (collecting a fresh token with no pairing code; name, layouts and state stay intact). Opening an unstored id directly still offers to pair that same hwId again. Two tabs on the same emulator both poll; the server answers both.
-- **Behaves like firmware:** pairs with a code, polls on `X-Paperboy-Next`, and sends status reports.
-- **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom (Fit by default, then 1× and 2×).
-- **Simulates refreshes:**
-  - `full`: a ~3 s black/white flash animation
-  - `fast`: about 1.5 s
-  - `partial`: only the window changes
-  - It enforces the "full after 5 non-full refreshes" rule.
-- **Buttons:** Key1, Key2 and Key3 on screen and on keyboard keys 1/2/3. Holding Key3 does a factory reset.
-- **Debugging:**
-  - an offline toggle, to exercise backoff and the offline badge
-  - a request log
-  - refresh counters
-- **Later:** a ghosting overlay after partial refreshes.
+A minimal browser Device for working without hardware, behind the dashboard sign-in. It uses only the public protocol and shares the browser-device core and the frame drawing with the rest of the web app.
+- **One per browser:** `/emulator` mints an `emu-…` hardware id and keeps it with the token, device id and ETag in `localStorage`. It pairs with a code on the Devices page and, on reload, resumes the same Device. **Reset emulator** forgets the stored hardware id and token and starts a fresh pairing.
+- **Polls the real server:** `GET /frame` on `X-Paperboy-Next`, honouring `ETag`/`304`, and decodes `gray2` and `bw1` (full, fast and partial windows) at 800×480 in panel-like grays. Frames just redraw.
+- **Buttons:** Key1 (next), Key2 (mode) and Key3 (full refresh) on screen and on keyboard keys 1/2/3.
+- It keeps the last frame while the server is unreachable and, after five non-full refreshes, asks for a full one; a `401` returns it to pairing.
+- [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md)'s addressable-emulator part is superseded: there is no per-id URL, no chooser and no picker, and the emulator no longer reports status or simulates firmware debug features.
 
 ## First deliverable
 The workspace is scaffolded and the app is deployed. One "hello" widget renders through the full pipeline. The emulator pairs with the server and displays the frame. The protocol fixtures are generated from it.

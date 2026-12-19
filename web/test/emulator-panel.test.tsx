@@ -6,8 +6,8 @@ import { createEmulator, memoryStorage } from '../src/emulator/device';
 
 describe('emulator panel server render', () => {
   it('is the same on every render and contains no generated hardware id', () => {
-    const first = renderToString(<EmulatorPanel hwId="emu-test-1" />);
-    const second = renderToString(<EmulatorPanel hwId="emu-test-1" />);
+    const first = renderToString(<EmulatorPanel />);
+    const second = renderToString(<EmulatorPanel />);
 
     expect(first).toBe(second);
     expect(first).not.toContain('emu-');
@@ -17,7 +17,6 @@ describe('emulator panel server render', () => {
   it('starts from a storage-free snapshot that a first client render can match', () => {
     const emulator = createEmulator({
       storage: memoryStorage(),
-      hwId: 'emu-test-1',
       fetch: async () => new Response(null),
     });
 

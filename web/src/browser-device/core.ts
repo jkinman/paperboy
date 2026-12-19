@@ -4,7 +4,6 @@ import {
   GRAY2_BLACK,
   GRAY2_WHITE,
   HEADERS,
-  PANEL_HEIGHT,
   PANEL_ID,
   PANEL_PIXELS,
   PANEL_WIDTH,
@@ -13,33 +12,22 @@ import {
   pairPendingResponseSchema,
   refreshKindSchema,
   resolveWindow,
-  statusSchema,
   unpackBw1,
   unpackGray2,
   type FrameFormat,
   type FrameWindow,
-  type RefreshCounts,
   type RefreshKind,
-  type Status,
 } from 'protocol';
 
 import {
-  backoffSeconds,
   createPollLoop,
   describeError,
   ERROR_RETRY_MS,
-  OFFLINE_BADGE_AFTER_FAILURES,
-  OFFLINE_BACKOFF_SECONDS,
   type BrowserDeviceTimers,
+  type PollLoop,
 } from './poll-loop';
 
-export {
-  backoffSeconds,
-  describeError,
-  ERROR_RETRY_MS,
-  OFFLINE_BACKOFF_SECONDS,
-  OFFLINE_BADGE_AFTER_FAILURES,
-};
+export { ERROR_RETRY_MS } from './poll-loop';
 export type { BrowserDeviceTimers };
 
 export const PAIR_PATH = '/api/v1/devices/pair';
@@ -48,17 +36,9 @@ function framePollPath(forceFull: boolean): string {
   return forceFull ? `${FRAME_PATH}?full=1` : FRAME_PATH;
 }
 
-export const STATUS_PATH = '/api/v1/status';
 export const BUTTON_PATH = '/api/v1/button';
-export const FACTORY_RESET_HOLD_MS = 10_000;
 export const PAIR_RETRY_MS = 5_000;
 export const DEFAULT_NEXT_POLL_SECONDS = 60;
-export const STATUS_REPORT_INTERVAL_MS = 15 * 60 * 1000;
-export const EMULATED_AWAKE_MS = 4_200;
-export const EMULATED_RSSI = -55;
-export const EMULATED_HEAP_FREE = 184_320;
-export const DEFAULT_BATTERY_MV = 4_000;
-const MAX_LOG_ENTRIES = 100;
 
 export const NON_FULL_REFRESH_LIMIT = 5;
 
@@ -84,25 +64,10 @@ export const realTimers: BrowserDeviceTimers = {
   },
 };
 
-export interface BrowserDeviceConnectionOptions {
-  readonly fetch: BrowserDeviceFetch;
-  readonly storage: BrowserDeviceStorage;
-  readonly timers?: BrowserDeviceTimers;
-}
-
 export interface BrowserDeviceStorageKeys {
   readonly token: string;
   readonly deviceId: string;
   readonly etag: string;
-}
-
-export interface RequestLogEntry {
-  readonly method: string;
-  readonly path: string;
-  readonly status: number;
-  readonly bytes: number;
-  readonly retryInSeconds?: number;
-  readonly note?: string;
 }
 
 export type BrowserDevicePhase = 'pairing' | 'ready';
@@ -124,40 +89,26 @@ export interface BrowserDeviceState {
   readonly pairingExpiresS: number | null;
   readonly frame: BrowserDeviceFrame | null;
   readonly nextPollSeconds: number | null;
-  readonly log: readonly RequestLogEntry[];
   readonly lastError: string | null;
-  readonly offline: boolean;
-  readonly offlineBadge: boolean;
-  readonly failedAttempts: number;
-  readonly wakes: number;
-  readonly refreshCounts: RefreshCounts;
-  readonly nonFullRefreshes: number;
-  readonly batteryMv: number;
-  readonly speed: number;
 }
 
-export interface BrowserDeviceOptions
-  extends Omit<BrowserDeviceConnectionOptions, 'timers'> {
+export interface BrowserDeviceOptions {
+  readonly fetch: BrowserDeviceFetch;
+  readonly storage: BrowserDeviceStorage;
   readonly storageKeys: BrowserDeviceStorageKeys;
   readonly timers: BrowserDeviceTimers;
   readonly fw: string;
   readonly hwId?: string;
   readonly resolveHwId?: () => string;
-  readonly reportBattery?: boolean;
-  readonly batteryMv?: number;
-  readonly offline?: boolean;
-  readonly speed?: number;
+  readonly forgetHwId?: () => void;
 }
 
 export interface BrowserDevice {
   start(): Promise<void>;
   stop(): void;
   wake(): Promise<void>;
-  setOffline(offline: boolean): Promise<void>;
-  setBatteryMv(millivolts: number): void;
-  setSpeed(speed: number): void;
   pressKey(key: BrowserDeviceKey): Promise<void>;
-  factoryReset(): Promise<void>;
+  reset(): Promise<void>;
   getState(): BrowserDeviceState;
   getServerSnapshot(): BrowserDeviceState;
   subscribe(listener: (state: BrowserDeviceState) => void): () => void;
@@ -165,15 +116,10 @@ export interface BrowserDevice {
 
 export { memoryStorage } from '../lib/browser-storage';
 
-export function normaliseSpeed(speed: number): number {
-  return Number.isFinite(speed) && speed > 0 ? speed : 1;
-}
-
 export function createBrowserDevice(
   options: BrowserDeviceOptions,
 ): BrowserDevice {
   const { storage, storageKeys: keys, timers, fw } = options;
-  const reportBattery = options.reportBattery ?? true;
   const initialHwId = options.hwId ?? '';
 
   const serverState: BrowserDeviceState = {
@@ -184,21 +130,12 @@ export function createBrowserDevice(
     pairingExpiresS: null,
     frame: null,
     nextPollSeconds: null,
-    log: [],
     lastError: null,
-    offline: options.offline ?? false,
-    offlineBadge: false,
-    failedAttempts: 0,
-    wakes: 0,
-    refreshCounts: { full: 0, fast: 0, partial: 0 },
-    nonFullRefreshes: 0,
-    batteryMv: options.batteryMv ?? DEFAULT_BATTERY_MV,
-    speed: normaliseSpeed(options.speed ?? 1),
   };
   let state: BrowserDeviceState = serverState;
   const listeners = new Set<(next: BrowserDeviceState) => void>();
-  let lastStatusMs = 0;
   let pendingFull = false;
+  let nonFullRefreshes = 0;
 
   function publish(patch: Partial<BrowserDeviceState>): void {
     state = { ...state, ...patch };
@@ -207,113 +144,33 @@ export function createBrowserDevice(
     }
   }
 
-  function logEntry(entry: RequestLogEntry): void {
-    publish({ log: [entry, ...state.log].slice(0, MAX_LOG_ENTRIES) });
-  }
-
   async function call(
     method: string,
     path: string,
     init: RequestInit,
   ): Promise<{ response: Response; bytes: Uint8Array }> {
-    let response: Response;
-    try {
-      response = await options.fetch(path, { ...init, method });
-    } catch (error) {
-      logEntry({ method, path, status: 0, bytes: 0, note: 'network error' });
-      throw error;
-    }
+    const response = await options.fetch(path, { ...init, method });
     const bytes = new Uint8Array(await response.arrayBuffer());
-    logEntry({ method, path, status: response.status, bytes: bytes.length });
     return { response, bytes };
   }
 
-  const loop = createPollLoop({
-    timers,
-    getState: () => state,
-    publish,
-    speed: () => state.speed,
-    onRetry: markRetry,
-    onFailure: (message) => reportStatus(message),
-  });
-
-  function markRetry(retryInSeconds: number): void {
-    if (state.log.length === 0) {
-      return;
-    }
-    const [latest, ...rest] = state.log;
-    publish({ log: [{ ...latest, retryInSeconds }, ...rest] });
-  }
-
-  async function offlineAttempt(
-    method: string,
-    path: string,
-    next: () => Promise<void>,
-  ): Promise<void> {
-    const retryInSeconds = backoffSeconds(loop.noteFailure());
-    logEntry({ method, path, status: 0, bytes: 0, retryInSeconds, note: 'offline' });
-    loop.schedule(retryInSeconds * 1000, next);
-  }
-
-  function buildStatus(error: string | null): Status {
-    return statusSchema.parse({
-      fw,
-      awakeMs: EMULATED_AWAKE_MS,
-      wakes: state.wakes,
-      resetReason: state.wakes <= 1 ? 'power-on' : 'deep-sleep',
-      rssi: EMULATED_RSSI,
-      heapFree: EMULATED_HEAP_FREE,
-      refreshCounts: state.refreshCounts,
-      ...(reportBattery ? { batteryMv: state.batteryMv } : {}),
-      ...(error === null ? {} : { lastError: error }),
-    });
-  }
-
-  async function reportStatus(error: string | null): Promise<void> {
-    const token = storage.get(keys.token);
-    if (token === null || state.offline) {
-      return;
-    }
-    try {
-      await call('POST', STATUS_PATH, {
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(buildStatus(error ?? state.lastError)),
-      });
-      lastStatusMs = loop.elapsedMs();
-    } catch (reportError) {
-      publish({ lastError: describeError(reportError) });
-    }
-  }
-
-  async function reportStatusIfDue(): Promise<void> {
-    if (loop.elapsedMs() - lastStatusMs < STATUS_REPORT_INTERVAL_MS) {
-      return;
-    }
-    await reportStatus(state.lastError);
-  }
-
-  function countRefresh(kind: RefreshKind): RefreshCounts {
-    return {
-      ...state.refreshCounts,
-      [kind]: state.refreshCounts[kind] + 1,
-    };
-  }
+  const loop: PollLoop = createPollLoop({ timers, publish });
 
   async function requestPairing(): Promise<void> {
     if (!loop.isRunning()) {
       return;
     }
-    if (state.offline) {
-      await offlineAttempt('POST', PAIR_PATH, requestPairing);
+    let response: Response;
+    let bytes: Uint8Array;
+    try {
+      ({ response, bytes } = await call('POST', PAIR_PATH, {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hwId: state.hwId, fw, panel: PANEL_ID }),
+      }));
+    } catch (error) {
+      loop.retryWith(describeError(error), ERROR_RETRY_MS, requestPairing);
       return;
     }
-    const { response, bytes } = await call('POST', PAIR_PATH, {
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ hwId: state.hwId, fw, panel: PANEL_ID }),
-    });
     if (!loop.isRunning()) {
       return;
     }
@@ -360,7 +217,6 @@ export function createBrowserDevice(
     response: Response,
     bytes: Uint8Array,
   ): Promise<void> {
-    loop.noteSuccess();
     const frame = decodeFrame(response, bytes, state.frame);
     if (frame.refresh === 'full') {
       pendingFull = false;
@@ -371,22 +227,18 @@ export function createBrowserDevice(
     } else {
       storage.set(keys.etag, responseEtag);
     }
+    nonFullRefreshes = frame.refresh === 'full' ? 0 : nonFullRefreshes + 1;
     const next = nextPollSeconds(response);
     publish({
       phase: 'ready',
       frame,
       nextPollSeconds: next,
       lastError: null,
-      refreshCounts: countRefresh(frame.refresh),
-      nonFullRefreshes:
-        frame.refresh === 'full' ? 0 : state.nonFullRefreshes + 1,
     });
-    await reportStatusIfDue();
     loop.schedule(next * 1000, pollFrame);
   }
 
   async function returnToPairing(): Promise<void> {
-    loop.noteSuccess();
     pendingFull = false;
     wipeCredential();
     publish({
@@ -414,15 +266,8 @@ export function createBrowserDevice(
       pendingFull = true;
     }
     const path = framePollPath(
-      pendingFull || shouldForceFull(state.nonFullRefreshes),
+      pendingFull || shouldForceFull(nonFullRefreshes),
     );
-
-    if (state.offline) {
-      await offlineAttempt('GET', path, pollFrame);
-      return;
-    }
-
-    publish({ wakes: state.wakes + 1 });
 
     const etag = state.frame === null ? null : storage.get(keys.etag);
     let response: Response;
@@ -435,7 +280,7 @@ export function createBrowserDevice(
         },
       }));
     } catch (error) {
-      await loop.pollFailed(describeError(error), pollFrame);
+      loop.retryWith(describeError(error), ERROR_RETRY_MS, pollFrame);
       return;
     }
     if (!loop.isRunning()) {
@@ -448,11 +293,12 @@ export function createBrowserDevice(
     }
 
     if (response.status === 304) {
-      loop.noteSuccess();
-      const next = nextPollSeconds(response);
-      publish({ phase: 'ready', nextPollSeconds: next, lastError: null });
-      await reportStatusIfDue();
-      loop.schedule(next * 1000, pollFrame);
+      publish({
+        phase: 'ready',
+        nextPollSeconds: nextPollSeconds(response),
+        lastError: null,
+      });
+      loop.schedule(nextPollSeconds(response) * 1000, pollFrame);
       return;
     }
 
@@ -461,7 +307,11 @@ export function createBrowserDevice(
       return;
     }
 
-    await loop.pollFailed(`frame poll failed with ${response.status}`, pollFrame);
+    loop.retryWith(
+      `frame poll failed with ${response.status}`,
+      ERROR_RETRY_MS,
+      pollFrame,
+    );
   }
 
   async function sendButton(key: 'next' | 'mode'): Promise<void> {
@@ -481,7 +331,7 @@ export function createBrowserDevice(
         body: JSON.stringify({ key }),
       }));
     } catch (error) {
-      await loop.pollFailed(describeError(error), pollFrame);
+      loop.retryWith(describeError(error), ERROR_RETRY_MS, pollFrame);
       return;
     }
     if (!loop.isRunning()) {
@@ -497,7 +347,11 @@ export function createBrowserDevice(
       return;
     }
 
-    await loop.pollFailed(`button press failed with ${response.status}`, pollFrame);
+    loop.retryWith(
+      `button press failed with ${response.status}`,
+      ERROR_RETRY_MS,
+      pollFrame,
+    );
   }
 
   async function pressKey(key: BrowserDeviceKey): Promise<void> {
@@ -511,30 +365,7 @@ export function createBrowserDevice(
       await pollFrame(true);
       return;
     }
-    if (state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES) {
-      return;
-    }
     await sendButton(key);
-  }
-
-  async function factoryReset(): Promise<void> {
-    pendingFull = false;
-    wipeCredential();
-    publish({
-      phase: 'pairing',
-      deviceId: null,
-      pairingCode: null,
-      pairingExpiresS: null,
-      frame: null,
-      nextPollSeconds: null,
-      failedAttempts: 0,
-      offlineBadge: false,
-    });
-    if (!loop.isRunning()) {
-      return;
-    }
-    loop.clearTimer();
-    await loop.run(() => requestPairing());
   }
 
   function wipeCredential(): void {
@@ -569,45 +400,35 @@ export function createBrowserDevice(
     );
   }
 
-  async function setOffline(offline: boolean): Promise<void> {
-    if (state.offline === offline) {
-      return;
-    }
-    publish({ offline });
+  async function reset(): Promise<void> {
+    pendingFull = false;
+    nonFullRefreshes = 0;
+    wipeCredential();
+    options.forgetHwId?.();
+    const hwId = options.resolveHwId ? options.resolveHwId() : state.hwId;
+    publish({
+      phase: 'pairing',
+      hwId,
+      deviceId: null,
+      pairingCode: null,
+      pairingExpiresS: null,
+      frame: null,
+      nextPollSeconds: null,
+      lastError: null,
+    });
     if (!loop.isRunning()) {
       return;
     }
     loop.clearTimer();
-    await loop.run(() =>
-      storage.get(keys.token) === null ? requestPairing() : pollFrame(),
-    );
-  }
-
-  function setBatteryMv(millivolts: number): void {
-    const batteryMv = Math.max(0, Math.round(millivolts));
-    if (batteryMv === state.batteryMv) {
-      return;
-    }
-    publish({ batteryMv });
-  }
-
-  function setSpeed(speed: number): void {
-    const next = normaliseSpeed(speed);
-    if (next === state.speed) {
-      return;
-    }
-    publish({ speed: next });
+    await loop.run(() => requestPairing());
   }
 
   return {
     start,
     stop,
     wake,
-    setOffline,
-    setBatteryMv,
-    setSpeed,
     pressKey,
-    factoryReset,
+    reset,
     getState: () => state,
     getServerSnapshot: () => serverState,
     subscribe(listener) {

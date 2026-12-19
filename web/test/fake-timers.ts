@@ -1,6 +1,6 @@
-import type { EmulatorTimers } from '../src/emulator/device';
+import type { BrowserDeviceTimers } from '../src/browser-device/poll-loop';
 
-export interface FakeTimers extends EmulatorTimers {
+export interface FakeTimers extends BrowserDeviceTimers {
   readonly pendingMs: number | null;
   fire(): Promise<void>;
 }
