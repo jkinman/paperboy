@@ -1,4 +1,3 @@
-import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createBrowserView } from '../src/browser-device/view';
@@ -11,7 +10,6 @@ import {
   type WakeLockEnvironment,
   type WakeLockPolicyInput,
 } from '../src/display/wake-lock';
-import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -227,23 +225,8 @@ describe('view wake-lock shell wiring', () => {
       now: '2026-01-05T23:00:00.000Z',
       frameInputs: createFakeFrameInputs({}),
     });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: [
-        {
-          id: 'hello',
-          type: 'hello',
-          box: { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT },
-        },
-      ],
-    });
-    await api.settings.createQuietHours({
-      name: 'Night',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
+    await api.settings.write({
+      quietHours: { enabled: true, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
 
     const tab = await openViewTab(api);

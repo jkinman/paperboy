@@ -27,7 +27,13 @@ const ASWAN: WeatherLocation = { name: 'Aswan', latitude: 24.09, longitude: 32.9
 const LONDON: WeatherLocation = { name: 'London', latitude: 51.5072, longitude: -0.1276 };
 
 function settingsFor(location: WeatherLocation, units: Settings['units']): Settings {
-  return { timezone: 'UTC', units, weatherLocation: location, budgets: {} };
+  return {
+    timezone: 'UTC',
+    units,
+    weatherLocation: location,
+    budgets: {},
+    quietHours: { enabled: false, startMinute: 22 * 60, endMinute: 7 * 60 },
+  };
 }
 
 const open: ApiHarness[] = [];

@@ -1,13 +1,7 @@
-import { PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
-import {
-  deviceWithThreeLayouts,
-  helloWidgets,
-  threeLayouts,
-} from './device-layout-fixtures';
+import { deviceWithThreeLayouts, threeLayouts } from './device-layout-fixtures';
 
 const open: ApiHarness[] = [];
 
@@ -208,27 +202,19 @@ describe('removing a layout from a device', () => {
   it('does not disturb quiet hours when removing the current layout', async () => {
     const api = await harness({ now: '2026-01-05T22:30:00.000Z' });
     const { a, b } = await threeLayouts(api);
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-    });
     await api.dashboard.addLayout('dev', a.id);
     await api.dashboard.addLayout('dev', b.id);
     await api.dashboard.setMode('dev', 'cycling');
-    await api.settings.createQuietHours({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
+    await api.settings.write({
+      quietHours: { enabled: true, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
 
-    expect(await shownLayout(api)).toBe('night');
+    const quiet = await api.device().getFrame();
+    expect(quiet.next).toBe(8 * 60 * 60 + 30 * 60);
+
     expect(await api.dashboard.removeLayout('dev', a.id)).toBe(true);
 
-    expect(await api.settings.listQuietHours()).toHaveLength(1);
-    expect(await shownLayout(api)).toBe('night');
+    expect((await api.settings.read()).quietHours.enabled).toBe(true);
     expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(b.id);
 

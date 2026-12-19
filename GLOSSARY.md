@@ -75,7 +75,7 @@ The state in which a device stays on one layout until the button is pressed.
 _Avoid_: static mode, locked, paused
 
 **Quiet hours**:
-A window that shows one night layout and tells the device to sleep until it ends. Buttons still work, and the device's previous layout and mode resume afterwards.
+One nightly range on Settings (on/off, start and end, in the Settings timezone). During it the device keeps its last frame and the server tells it to sleep until the range ends. Buttons still work, and the device's layout and mode are untouched.
 _Avoid_: night mode, do not disturb, sleep schedule
 
 **Widget**:

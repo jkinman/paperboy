@@ -4,6 +4,7 @@ import type { Db } from '../db/client';
 import {
   frameFor,
   ifNoneMatchSatisfied,
+  lastFrame,
   recordFrameSent,
   type Frame,
 } from '../frame/frame-service';
@@ -39,10 +40,18 @@ export async function handleFrame(
   }
 
   const now = deps.clock.now();
-  const nextSeconds = await nextPollSeconds(deps.db, now);
+  const quietSeconds = await quietHoursNextPollSeconds(deps.db, now);
+  const nextSeconds = quietSeconds ?? NEXT_POLL_SECONDS;
   await recordDevicePoll(deps.db, device.id, now, nextSeconds);
 
   const update = firmwareUpdateFor(device.lastStatus?.fw, deps.firmwareRelease);
+
+  if (quietSeconds !== null) {
+    const previous = await lastFrame(deps.db, device.id);
+    if (previous !== null) {
+      return notModified(previous.etag, nextSeconds, update);
+    }
+  }
 
   const deviceRequestedFull =
     new URL(request.url).searchParams.get('full') === '1';
