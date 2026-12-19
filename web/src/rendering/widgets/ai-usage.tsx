@@ -6,6 +6,12 @@ import {
   type OpenRouterSpend,
 } from '../../sources/openrouter-spend';
 import { GROK_SOURCE_ID, isGrokUsage, type GrokUsage } from '../../sources/grok';
+import {
+  GROKBOT_SOURCE_ID,
+  isGrokBotUsage,
+  shortBotName,
+  type GrokBotUsage,
+} from '../../sources/grokbot';
 import type { Widget, WidgetData } from '../types';
 import { formatInstant, gaugesFrom, percentLeft } from './gauge';
 
@@ -22,6 +28,7 @@ export const aiUsageWidget: Widget = (data) => {
     gauges.find((gauge) => gauge.id === 'openrouter.balance') ?? null;
   const spend = sourceValue(data, OPENROUTER_SPEND_SOURCE_ID, isOpenRouterSpend);
   const grok = sourceValue(data, GROK_SOURCE_ID, isGrokUsage);
+  const grokBot = sourceValue(data, GROKBOT_SOURCE_ID, isGrokBotUsage);
 
   return (
     <div style={frame}>
@@ -42,17 +49,28 @@ export const aiUsageWidget: Widget = (data) => {
         />
       </Section>
       <Divider />
-      <Section title="Grok">
-        <GrokRow grok={grok} />
+      <Section title="Grok · left" aside={grokBot === null ? null : `as of ${shortDate(grokBot.snapshotDate)}`}>
+        <GrokBotRows grokBot={grokBot} grok={grok} timezone={timezone} />
       </Section>
     </div>
   );
 };
 
-function Section({ title, children }: { title: string; children: unknown }) {
+function Section({
+  title,
+  aside = null,
+  children,
+}: {
+  title: string;
+  aside?: string | null;
+  children: unknown;
+}) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ fontSize: 22, fontWeight: 600, color: MUTED }}>{title}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ ...row, justifyContent: 'space-between', color: MUTED }}>
+        <div style={{ fontSize: 22, fontWeight: 600 }}>{title}</div>
+        {aside === null ? null : <div style={{ fontSize: 18 }}>{aside}</div>}
+      </div>
       {children as never}
     </div>
   );
@@ -79,13 +97,31 @@ function AllowanceRow({
       </div>
     );
   }
-  const percent = percentLeft(gauge);
-  const reset =
-    gauge.resetsAt === null ? '' : `resets ${formatInstant(gauge.resetsAt, timezone)}`;
-  const empty =
-    gauge.warning && gauge.projection !== null
-      ? `empty ${formatInstant(gauge.projection, timezone)}`
-      : null;
+  return (
+    <PercentRow
+      name={name}
+      percent={percentLeft(gauge)}
+      reset={gauge.resetsAt === null ? '' : `resets ${formatInstant(gauge.resetsAt, timezone)}`}
+      empty={
+        gauge.warning && gauge.projection !== null
+          ? `empty ${formatInstant(gauge.projection, timezone)}`
+          : null
+      }
+    />
+  );
+}
+
+function PercentRow({
+  name,
+  percent,
+  reset,
+  empty,
+}: {
+  name: string;
+  percent: number;
+  reset: string;
+  empty: string | null;
+}) {
   return (
     <div style={{ ...row, gap: 16 }}>
       <div style={{ width: 120, fontSize: 26, fontWeight: 600 }}>{name}</div>
@@ -150,25 +186,73 @@ function MoneyRow({
   );
 }
 
-function GrokRow({ grok }: { grok: GrokUsage | null }) {
-  if (grok === null) {
-    return (
-      <div style={{ ...row, fontSize: 22, color: MUTED }}>
-        not connected: add XAI_MANAGEMENT_KEY in Doppler
-      </div>
-    );
-  }
+function GrokBotRows({
+  grokBot,
+  grok,
+  timezone,
+}: {
+  grokBot: GrokBotUsage | null;
+  grok: GrokUsage | null;
+  timezone: string;
+}) {
+  const left = grokBot === null ? null : Math.round(clamp(100 - grokBot.weeklyPctUsed, 0, 100));
+  const reset =
+    grokBot?.resetsAt != null
+      ? `resets ${formatInstant(new Date(grokBot.resetsAt), timezone)}`
+      : (grokBot?.resetLabel ?? '');
   return (
-    <MoneyRow
-      cells={[
-        ['Today', grok.today ?? undefined],
-        ['This week', grok.week ?? undefined],
-        ['This month', grok.month ?? undefined],
-        ['Balance', grok.balance ?? undefined],
-      ]}
-      missing={trackingNote(grok.trackedSince ?? null)}
-    />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {left === null ? (
+        <div style={{ ...row, fontSize: 22, color: MUTED }}>
+          weekly limit not connected: add GROKBOT_SUPABASE_URL and GROKBOT_SUPABASE_KEY
+        </div>
+      ) : (
+        <PercentRow name="Weekly" percent={left} reset={reset} empty={null} />
+      )}
+      {grokBot === null ? null : <div style={{ ...row, fontSize: 19 }}>{botLine(grokBot)}</div>}
+      <div style={{ ...row, fontSize: 19, color: MUTED }}>{creditLine(grokBot, grok)}</div>
+    </div>
   );
+}
+
+export function botLine(grokBot: GrokBotUsage): string {
+  const parts: string[] = [];
+  if (grokBot.grokBotPctOfLimit !== null) {
+    parts.push(`Bots used ${formatPct(grokBot.grokBotPctOfLimit)} of limit`);
+  }
+  for (const bot of grokBot.bots.slice(0, 3)) {
+    parts.push(`${shortBotName(bot.name)} ${formatPct(bot.sharePct)}`);
+  }
+  return parts.join(' · ');
+}
+
+export function creditLine(grokBot: GrokBotUsage | null, grok: GrokUsage | null): string {
+  const parts: string[] = [];
+  const credits = grok?.balance ?? grokBot?.creditsUsd ?? null;
+  if (credits !== null) {
+    parts.push(`xAI credits ${formatUsd(credits)}`);
+  }
+  if (grok !== null) {
+    parts.push(`spent today ${formatUsd(grok.today ?? undefined)}`);
+    parts.push(`week ${formatUsd(grok.week ?? undefined)}`);
+    const note = trackingNote(grok.trackedSince ?? null);
+    if (note !== null) {
+      parts.push(note.replace('counting ', ''));
+    }
+  }
+  return parts.length === 0 ? 'credits not connected: add XAI_MANAGEMENT_KEY' : parts.join(' · ');
+}
+
+function formatPct(value: number): string {
+  return `${Math.round(value * 10) / 10}%`;
+}
+
+function shortDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 export function trackingNote(trackedSince: string | null): string | null {

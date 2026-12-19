@@ -19,6 +19,7 @@ import {
   OPENROUTER_ACTIVITY_SOURCE_ID,
 } from '../sources/openrouter-activity';
 import { createGrokFetcher, GROK_SOURCE_ID } from '../sources/grok';
+import { createGrokBotFetcher, GROKBOT_SOURCE_ID } from '../sources/grokbot';
 import { createOpenRouterFetcher } from '../sources/openrouter';
 import {
   createOpenRouterSpendFetcher,
@@ -91,6 +92,10 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
       }),
       [GROK_SOURCE_ID]: createGrokFetcher({
         managementKeys: config.xaiManagementKeys,
+      }),
+      [GROKBOT_SOURCE_ID]: createGrokBotFetcher({
+        url: config.grokBotSupabaseUrl,
+        key: config.grokBotSupabaseKey,
       }),
     },
     // The frame's inputs: the device's active layout and playback state composed with
