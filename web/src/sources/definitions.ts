@@ -12,6 +12,7 @@
 import { calendarSource } from '../calendar';
 import { claudeCodeSource } from './claude-code';
 import { grokSource } from './grok';
+import { grokBotSource } from './grokbot';
 import { openRouterActivitySource } from './openrouter-activity';
 import { openRouterSpendSource } from './openrouter-spend';
 import { createSourceRegistry } from './registry';
@@ -27,4 +28,5 @@ export const appSources = createSourceRegistry([
   openRouterActivitySource,
   openRouterSpendSource,
   grokSource,
+  grokBotSource,
 ]);
