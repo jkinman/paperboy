@@ -1,15 +1,17 @@
 'use client';
 
 /**
- * The browser display's panel (web/SPEC.md → Browser display; ticket #98).
+ * The browser display's panel (web/SPEC.md → Browser display; tickets #98,
+ * #105).
  *
- * A public client component: it creates the profile's Device
- * ({@link createBrowserDisplay}) and renders what that Device sees full-screen
+ * A public client component: it creates the profile's tab-coordinated session
+ * ({@link createDisplaySession}) and renders what that Device sees full-screen
  * — the pairing code or the current Frame at 800×480, fitted at 5:3, centered
- * and letterboxed on black. Frames repaint quietly and immediately: a full or
- * fast Refresh draws the whole panel, a partial Refresh only its window. This
- * component is the thin view onto the shared core; the device knows nothing
- * about React.
+ * and letterboxed on black. Only the active tab polls and draws; a waiting or
+ * paused tab shows the "already open" message with **Use this tab**. Frames
+ * repaint quietly and immediately: a full or fast Refresh draws the whole panel,
+ * a partial Refresh only its window. This component is the thin view onto the
+ * shared core; the device knows nothing about React.
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -17,39 +19,83 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 
 import {
-  createBrowserDisplay,
   displayStorage,
   type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
 import { repaintRegion } from '@/display/paint';
+import { createDisplaySession } from '@/display/session';
+
+/** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
+export const DISPLAY_ALREADY_OPEN_MESSAGE =
+  'This browser display is already open in another tab';
+/** The message a tab paused by a takeover shows. */
+export const DISPLAY_PAUSED_MESSAGE =
+  'This browser display is paused while another tab is active';
 
 /** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
 const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 
 export function DisplayPanel() {
-  const display = useMemo(
+  const session = useMemo(
     () =>
-      createBrowserDisplay({
+      createDisplaySession({
         fetch: (input, init) => fetch(input, init),
         storage: displayStorage(),
       }),
     [],
   );
   const state = useSyncExternalStore(
-    display.subscribe,
-    display.getState,
+    session.subscribe,
+    session.getState,
     // The server snapshot is storage-free and deterministic: no hardware id is
     // minted and no credential is read until the effect below starts the device.
-    display.getServerSnapshot,
+    session.getServerSnapshot,
   );
 
   useEffect(() => {
-    void display.start();
-    return () => display.stop();
-  }, [display]);
+    void session.start();
+    return () => session.stop();
+  }, [session]);
 
-  return <Stage state={state} />;
+  if (state.tabStatus === 'waiting' || state.tabStatus === 'passive') {
+    return (
+      <InactiveDisplay
+        passive={state.tabStatus === 'passive'}
+        onUseThisTab={() => {
+          void session.takeover();
+        }}
+      />
+    );
+  }
+  return <Stage state={state.display} />;
+}
+
+/**
+ * What a non-active `/display` tab shows: why it is not running, and the
+ * **Use this tab** action that takes the lease over from the other tab.
+ */
+export function InactiveDisplay({
+  passive,
+  onUseThisTab,
+}: {
+  readonly passive: boolean;
+  readonly onUseThisTab: () => void;
+}) {
+  return (
+    <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-4 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
+      <p className="max-w-md text-lg font-medium">
+        {passive ? DISPLAY_PAUSED_MESSAGE : DISPLAY_ALREADY_OPEN_MESSAGE}
+      </p>
+      <button
+        type="button"
+        onClick={onUseThisTab}
+        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+      >
+        Use this tab
+      </button>
+    </main>
+  );
 }
 
 /** The black full-viewport stage with the 5:3 panel centered in it. */
