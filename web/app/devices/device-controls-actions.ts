@@ -2,13 +2,13 @@
 
 /**
  * The Devices page's device controls (web/SPEC.md → Dashboard → Devices, →
- * Modules → Device state machine; ticket #17).
+ * Modules → Device state machine; tickets #17 and #114).
  *
  * Thin server actions: they read the form's values, run the app's real
- * {@link setDeviceMode}, {@link setDeviceLayout} or {@link setDeviceBadge}
- * against the database and clock, and revalidate the page. The device observes
- * the change on its next poll, because the mode, layout and badge are all part
- * of the frame's inputs.
+ * {@link setDeviceMode}, {@link addDeviceLayout}, {@link showDeviceLayout} or
+ * {@link setDeviceBadge} against the database and clock, and revalidate the
+ * page. The device observes the change on its next poll, because the mode,
+ * layouts and badge are all part of the frame's inputs.
  */
 
 import { revalidatePath } from 'next/cache';
@@ -16,7 +16,8 @@ import { revalidatePath } from 'next/cache';
 import { runtimeDeps } from '@/api/runtime';
 import type { DeviceMode } from '@/db/schema';
 import { setDeviceBadge } from '@/device/devices';
-import { setDeviceLayout, setDeviceMode } from '@/device/rotation';
+import { addDeviceLayout, showDeviceLayout } from '@/device/layouts';
+import { setDeviceMode } from '@/device/rotation';
 
 /** Switches a device between cycling and pinned. */
 export async function setModeAction(
@@ -38,14 +39,31 @@ export async function setBadgeAction(
   revalidatePath('/devices');
 }
 
-/** Puts a device on the chosen layout (`layoutId` empty selects the first). */
-export async function setLayoutAction(formData: FormData): Promise<void> {
+/** Appends the chosen layout to the device's list with the default dwell. */
+export async function addLayoutAction(formData: FormData): Promise<void> {
+  await runLayoutAction(formData, addDeviceLayout);
+}
+
+/** Show now: makes the chosen device layout current and restarts its dwell. */
+export async function showLayoutAction(formData: FormData): Promise<void> {
+  await runLayoutAction(formData, showDeviceLayout);
+}
+
+async function runLayoutAction(
+  formData: FormData,
+  apply: (
+    db: Awaited<ReturnType<typeof runtimeDeps>>['db'],
+    deviceId: string,
+    layoutId: string,
+    now: Date,
+  ) => Promise<boolean>,
+): Promise<void> {
   const deviceId = String(formData.get('deviceId') ?? '');
   const layoutId = String(formData.get('layoutId') ?? '');
   if (deviceId === '' || layoutId === '') {
     return;
   }
   const { db, clock } = await runtimeDeps();
-  await setDeviceLayout(db, deviceId, layoutId, clock.now());
+  await apply(db, deviceId, layoutId, clock.now());
   revalidatePath('/devices');
 }

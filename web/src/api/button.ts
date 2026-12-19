@@ -3,9 +3,9 @@
  *
  * The device's two server-side keys in one round trip:
  *
- * - `next` moves the device to the next layout in its rotation, wrapping at the
- *   end. While cycling the move restarts the dwell from the press, so the chosen
- *   layout gets its full time on screen.
+ * - `next` moves the device to the next layout in its own ordered list, wrapping
+ *   at the end. While cycling the move restarts the dwell from the press, so the
+ *   chosen layout gets its full time on screen.
  * - `mode` toggles the device between cycling and pinned. Pinning freezes the
  *   layout it is showing; starting to cycle begins a fresh dwell on it.
  *

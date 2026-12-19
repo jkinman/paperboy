@@ -46,12 +46,12 @@ function widget(
 }
 
 /**
- * Puts the seeded device on a layout the owner edits: the layout is the first of
- * a rotation, so the device resolves it on each poll (a device with no rotation
- * renders the hello layout instead).
+ * Puts the seeded device on a layout the owner edits by adding it to the
+ * device's own layout list, so the device resolves it on each poll (a device
+ * with no layouts renders the hello layout instead).
  */
 async function deviceOn(api: ApiHarness, layoutId: string): Promise<void> {
-  await api.dashboard.rotations.create('Work', [layoutId]);
+  await api.dashboard.addLayout('dev', layoutId);
 }
 
 describe('the Layout editor screen', () => {

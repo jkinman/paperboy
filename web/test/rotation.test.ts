@@ -1,12 +1,11 @@
 /**
- * Layouts, rotations and cycling (ticket #16, web/SPEC.md → Modules → Device
- * state machine, → Layout, → Rotation; protocol/SPEC.md → Rotation, cycling and
- * pinned).
+ * Device-owned layouts and cycling (#114, web/SPEC.md → Modules → Device state
+ * machine, → Layout; protocol/SPEC.md → Rotation, cycling and pinned).
  *
- * The seam is the device's poll. The owner's Rotations-screen actions create,
- * order and edit layouts and rotations; the test then acts as the device —
- * polling frames over fake time — and asserts the layout it is shown, the
- * refresh kind and the wrapping. Nothing reaches into the database directly.
+ * The seam is the device's poll. The owner adds layouts to its device, then the
+ * test acts as the device — polling frames over fake time — and asserts the
+ * layout it is shown, the refresh kind and the wrapping. Nothing reaches into
+ * the database directly.
  */
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
@@ -55,34 +54,81 @@ async function twoLayouts(api: ApiHarness) {
   return { full, half };
 }
 
-describe('a new device and its rotation', () => {
-  it('shows the first layout of the default rotation, pinned', async () => {
+/** Adds the two layouts to the seeded device, in order. */
+async function deviceWithTwoLayouts(api: ApiHarness) {
+  const layouts = await twoLayouts(api);
+  await api.dashboard.addLayout('dev', layouts.full.id);
+  await api.dashboard.addLayout('dev', layouts.half.id);
+  return layouts;
+}
+
+describe('a new device and its own layouts', () => {
+  it('starts empty and shows the built-in Hello screen', async () => {
     const api = await harness();
-    const { full, half } = await twoLayouts(api);
-    await api.dashboard.rotations.create('Work', [full.id, half.id]);
+
+    const devices = await api.dashboard.listDevices();
+    const device = devices.find((candidate) => candidate.id === 'dev')!;
+    expect(device.layouts).toEqual([]);
 
     const shown = await api.device().getFrame();
+    expect(shown.status).toBe(200);
+    expect(shown.refresh).toBe('full');
+    expect(shown.format).toBe('gray2');
+    // The built-in Hello layout, not a stored one.
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('hello');
+  });
 
+  it('shows the first of its own layouts, pinned, once a layout is added', async () => {
+    const api = await harness();
+    const { full, half } = await twoLayouts(api);
+
+    // The first added layout becomes current and has the five-minute default.
+    expect(await api.dashboard.addLayout('dev', full.id)).toBe(true);
+    expect(await api.dashboard.addLayout('dev', half.id)).toBe(true);
+    const device = (await api.dashboard.listDevices()).find(
+      (candidate) => candidate.id === 'dev',
+    )!;
+    expect(device.layouts.map((entry) => entry.layoutId)).toEqual([
+      full.id,
+      half.id,
+    ]);
+    expect(device.layouts.map((entry) => entry.position)).toEqual([0, 1]);
+    expect(device.layouts[0]?.dwellSeconds).toBe(300);
+    expect(device.layouts[0]?.dwellOverride).toBeNull();
+
+    const shown = await api.device().getFrame();
     expect(shown.status).toBe(200);
     expect(shown.format).toBe('gray2');
     expect(shown.refresh).toBe('full');
     expect(shown.gray2).toHaveLength(PANEL_WIDTH * PANEL_HEIGHT);
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe(full.id);
 
     // Pinned: it stays on that layout long past the dwell, and the server
     // answers the unchanged poll with a 304.
     api.clock.advance(30 * 60 * 1000);
     const later = await api.device().getFrame({ ifNoneMatch: shown.etag! });
-
     expect(later.status).toBe(304);
     expect(later.etag).toBe(shown.etag);
+  });
+
+  it('appends a newly added layout without changing the current one', async () => {
+    const api = await harness();
+    const { full, half } = await twoLayouts(api);
+    await api.dashboard.addLayout('dev', full.id);
+    const first = await api.device().getFrame();
+
+    await api.dashboard.addLayout('dev', half.id);
+    const still = await api.device().getFrame({ ifNoneMatch: first.etag! });
+
+    expect(still.status).toBe(304);
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe(full.id);
   });
 });
 
 describe('cycling', () => {
   it('moves to the next layout after the 5-minute dwell and wraps at the end', async () => {
     const api = await harness();
-    const { full, half } = await twoLayouts(api);
-    await api.dashboard.rotations.create('Work', [full.id, half.id]);
+    await deviceWithTwoLayouts(api);
     await api.dashboard.setMode('dev', 'cycling');
 
     const onFirst = await api.device().getFrame();
@@ -112,16 +158,12 @@ describe('cycling', () => {
     expect(wrapped.gray2).toEqual(onFirst.gray2);
   });
 
-  it('respects a per-layout dwell override', async () => {
+  it('respects a per-layout dwell override on the device layout list', async () => {
     const api = await harness();
     const { full, half } = await twoLayouts(api);
-    const rotation = await api.dashboard.rotations.create('Work', [
-      full.id,
-      half.id,
-    ]);
     // The first layout is brief, the second long.
-    await api.dashboard.rotations.setDwell(rotation.id, full.id, 30);
-    await api.dashboard.rotations.setDwell(rotation.id, half.id, 600);
+    await api.dashboard.addLayout('dev', full.id, 30);
+    await api.dashboard.addLayout('dev', half.id, 600);
     await api.dashboard.setMode('dev', 'cycling');
 
     const onFirst = await api.device().getFrame();
@@ -149,8 +191,7 @@ describe('cycling', () => {
 
   it('freezes the layout it is showing when pinned', async () => {
     const api = await harness();
-    const { full, half } = await twoLayouts(api);
-    await api.dashboard.rotations.create('Work', [full.id, half.id]);
+    await deviceWithTwoLayouts(api);
     await api.dashboard.setMode('dev', 'cycling');
 
     const onFirst = await api.device().getFrame();
@@ -175,8 +216,66 @@ describe('cycling', () => {
   });
 });
 
+describe('Show now', () => {
+  it('makes the chosen layout current and restarts its dwell, keeping the mode', async () => {
+    const api = await harness();
+    const { half } = await deviceWithTwoLayouts(api);
+    await api.dashboard.setMode('dev', 'cycling');
+
+    const onFirst = await api.device().getFrame();
+
+    // Move to the second layout four minutes in: its dwell restarts now.
+    api.clock.advance(4 * 60 * 1000);
+    expect(await api.dashboard.setLayout('dev', half.id)).toBe(true);
+    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('half');
+
+    const onSecond = await api.device().getFrame({ ifNoneMatch: onFirst.etag! });
+    expect(onSecond.status).toBe(200);
+    expect(onSecond.refresh).toBe('full');
+
+    // A second short of five minutes from Show now: still the chosen layout.
+    api.clock.advance(5 * 60 * 1000 - 1000);
+    const stillSecond = await api.device().getFrame({
+      ifNoneMatch: onSecond.etag!,
+    });
+    expect(stillSecond.status).toBe(304);
+
+    // Once that full dwell elapses it advances to the next layout in order.
+    api.clock.advance(2000);
+    const advanced = await api.device().getFrame({
+      ifNoneMatch: onSecond.etag!,
+    });
+    expect(advanced.status).toBe(200);
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('full');
+  });
+
+  it('keeps a pinned device pinned', async () => {
+    const api = await harness();
+    const { full, half } = await twoLayouts(api);
+    await api.dashboard.addLayout('dev', full.id);
+    await api.dashboard.addLayout('dev', half.id);
+
+    await api.dashboard.setLayout('dev', half.id);
+
+    expect((await api.deviceRecord(api.devToken))?.mode).toBe('pinned');
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('half');
+    await api.device().getFrame();
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('half');
+  });
+
+  it('does not show a layout that is not on the device', async () => {
+    const api = await harness();
+    const { full, half } = await twoLayouts(api);
+    await api.dashboard.addLayout('dev', full.id);
+
+    expect(await api.dashboard.setLayout('dev', half.id)).toBe(false);
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('full');
+  });
+});
+
 describe('the Rotations screen', () => {
-  it('creates, reorders and edits a rotation, and a device follows it', async () => {
+  it('creates, reorders and edits a rotation', async () => {
     const api = await harness();
     const { full, half } = await twoLayouts(api);
 
@@ -203,11 +302,6 @@ describe('the Rotations screen', () => {
     expect(rotations[0].layouts[0].dwellSeconds).toBe(300);
     expect(rotations[0].layouts[0].dwellOverride).toBeNull();
 
-    // A pinned device is on the first layout...
-    const first = await api.device().getFrame();
-    expect(first.status).toBe(200);
-
-    // ...and follows the rotation when it is reordered.
     await api.dashboard.rotations.reorder(created.id, [half.id, full.id]);
     const reordered = await api.dashboard.rotations.list();
     expect(reordered[0].layouts.map((entry) => entry.layoutId)).toEqual([
@@ -215,13 +309,7 @@ describe('the Rotations screen', () => {
       full.id,
     ]);
 
-    const afterReorder = await api.device().getFrame({
-      ifNoneMatch: first.etag!,
-    });
-    expect(afterReorder.status).toBe(200);
-    expect(afterReorder.gray2).not.toEqual(first.gray2);
-
-    // Editing a dwell override is reflected on the screen and in the timing.
+    // Editing a dwell override is reflected on the screen.
     await api.dashboard.rotations.setDwell(created.id, half.id, 120);
     const edited = await api.dashboard.rotations.list();
     const halfEntry = edited[0].layouts.find(

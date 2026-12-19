@@ -60,16 +60,17 @@ function widget(
 }
 
 /**
- * Seeds a layout and puts the seeded device on it the way the owner does: as the
- * first layout of a rotation. A device with no rotation falls back to the hello
- * layout, so the rotation is what makes an edit to this layout observable.
+ * Seeds a layout and puts the seeded device on it the way the owner does: by
+ * adding it to the device's own layout list. A device with no layouts falls
+ * back to the hello layout, so the device layout is what makes an edit to this
+ * layout observable.
  */
 async function deviceOn(
   api: ApiHarness,
   widgets: readonly StoredWidgetInstance[],
 ): Promise<string> {
   const layout = await api.seedLayout({ id: 'full', name: 'Full', widgets });
-  await api.dashboard.rotations.create('Work', [layout.id]);
+  await api.dashboard.addLayout('dev', layout.id);
   return layout.id;
 }
 

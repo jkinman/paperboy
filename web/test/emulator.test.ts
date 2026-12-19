@@ -657,7 +657,7 @@ describe('recovering an emulator URL not stored in this browser', () => {
     expect(createEmulatorRegistry(storage).get(hwId)).not.toBeNull();
   });
 
-  it('re-pairs the same hwId, preserving its Device row, name, rotation and state while invalidating the old token', async () => {
+  it('re-pairs the same hwId, preserving its Device row, name, layouts and state while invalidating the old token', async () => {
     const api = await harness();
     const originalStorage = memoryStorage();
     const hwId = 'emu-recover';
@@ -670,13 +670,14 @@ describe('recovering an emulator URL not stored in this browser', () => {
 
     // The owner customises the Device in the dashboard before recovery.
     const layout = await api.seedLayout({ name: 'Health', widgets: [] });
-    const rotation = await api.dashboard.rotations.create('Work', [layout.id]);
     expect(await api.dashboard.rename(deviceId, 'Kitchen')).toBe(true);
-    await api.dashboard.setRotation(deviceId, rotation.id);
+    await api.dashboard.addLayout(deviceId, layout.id);
     await api.dashboard.setMode(deviceId, 'cycling');
     await api.dashboard.setBadge(deviceId, false);
     const before = (await api.deviceRecord(oldToken))!;
-    expect(before.rotationId).toBe(rotation.id);
+    expect(await api.dashboard.deviceLayouts(deviceId)).toMatchObject([
+      { layoutId: layout.id },
+    ]);
 
     // Another browser opens the same URL: no stored record and no request yet.
     const newStorage = memoryStorage();
@@ -704,11 +705,13 @@ describe('recovering an emulator URL not stored in this browser', () => {
     expect(newToken).toBeTruthy();
     expect(newToken).not.toBe(oldToken);
 
-    // The existing Device row kept its identity, name, rotation and state.
+    // The existing Device row kept its identity, name, layouts and state.
     const after = (await api.deviceRecord(newToken))!;
     expect(after.id).toBe(before.id);
     expect(after.name).toBe('Kitchen');
-    expect(after.rotationId).toBe(rotation.id);
+    expect(await api.dashboard.deviceLayouts(deviceId)).toMatchObject([
+      { layoutId: layout.id },
+    ]);
     expect(after.mode).toBe('cycling');
     expect(after.badge).toBe(false);
     expect(after.createdAt).toEqual(before.createdAt);

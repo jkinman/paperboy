@@ -1,18 +1,18 @@
 /**
- * Schedules and quiet hours (ticket #22, web/SPEC.md → Schedule, → Quiet hours;
- * protocol/SPEC.md → Rotation, cycling and pinned).
+ * Schedules and quiet hours (ticket #22, #114; web/SPEC.md → Schedule, →
+ * Quiet hours; protocol/SPEC.md → Rotation, cycling and pinned).
  *
- * The seam is the device's poll. The owner's Schedules-screen actions create the
- * weekly rules; the test then acts as the device over fake time and asserts the
- * layout it is shown, the `X-Paperboy-Next` the server sends, and the state that
- * resumes. Nothing reaches into the database directly.
+ * The seam is the device's poll. Quiet hours overlay the night layout without
+ * touching the device's own stored layouts; the test acts as the device over
+ * fake time and asserts the layout it is shown, the `X-Paperboy-Next` the
+ * server sends, and the state that resumes.
  */
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { EVERY_DAY, WEEKDAYS } from '../src/schedule';
+import { activeSchedule, EVERY_DAY, WEEKDAYS } from '../src/schedule';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -42,74 +42,20 @@ async function shownLayout(api: ApiHarness): Promise<string | null> {
   return frame?.layoutId ?? null;
 }
 
-describe('schedules', () => {
-  it('switches rotation to its first layout at a boundary, mode unchanged', async () => {
-    const api = await harness({ now: '2026-01-05T08:30:00.000Z' });
-    const work1 = await api.seedLayout({
-      id: 'work1',
-      name: 'Work 1',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const work2 = await api.seedLayout({
-      id: 'work2',
-      name: 'Work 2',
-      widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-    });
-    const eve1 = await api.seedLayout({
-      id: 'eve1',
-      name: 'Evening 1',
-      widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-    });
-    const eve2 = await api.seedLayout({
-      id: 'eve2',
-      name: 'Evening 2',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const work = await api.dashboard.rotations.create('Work', [
-      work1.id,
-      work2.id,
-    ]);
-    const evening = await api.dashboard.rotations.create('Evening', [
-      eve1.id,
-      eve2.id,
-    ]);
-    await api.dashboard.setMode('dev', 'cycling');
-    await api.dashboard.schedules.create({
-      name: 'Weekdays',
-      rotationId: work.id,
-      days: WEEKDAYS,
-      startMinute: 8 * 60,
-      endMinute: 18 * 60,
-    });
-    await api.dashboard.schedules.create({
-      name: 'Evenings',
-      rotationId: evening.id,
-      days: WEEKDAYS,
-      startMinute: 18 * 60,
-      endMinute: 22 * 60,
-    });
-
-    // 08:30, inside the Weekdays window: Work's first layout.
-    const morning = await api.device().getFrame();
-    expect(morning.status).toBe(200);
-    expect(await shownLayout(api)).toBe('work1');
-    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
-
-    // 18:30, past the boundary into Evenings: the new rotation's first layout.
-    api.clock.set('2026-01-05T18:30:00.000Z');
-    const eveningFrame = await api.device().getFrame();
-    expect(eveningFrame.status).toBe(200);
-    expect(await shownLayout(api)).toBe('eve1');
-    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
-  });
-
+describe('quiet hours', () => {
   it('shows the night layout during quiet hours and sleeps until they end', async () => {
     const api = await harness({ now: '2026-01-05T23:00:00.000Z' });
+    const work = await api.seedLayout({
+      id: 'work',
+      name: 'Work',
+      widgets: helloWidgets(0, PANEL_WIDTH),
+    });
     const night = await api.seedLayout({
       id: 'night',
       name: 'Night',
       widgets: helloWidgets(0, PANEL_WIDTH),
     });
+    await api.dashboard.addLayout('dev', work.id);
     await api.dashboard.schedules.createQuietHours({
       name: 'Night',
       layoutId: night.id,
@@ -131,6 +77,10 @@ describe('schedules', () => {
     expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(
       8 * 60 * 60,
     );
+    // Overlaying the night layout did not change the device's own layouts.
+    expect(
+      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
+    ).toEqual(['work']);
   });
 
   it('honours a button during quiet hours and resumes afterwards', async () => {
@@ -150,12 +100,8 @@ describe('schedules', () => {
       name: 'Night',
       widgets: helloWidgets(0, PANEL_WIDTH),
     });
-    const work = await api.dashboard.rotations.create('Work', [
-      work1.id,
-      work2.id,
-    ]);
-    await api.dashboard.setRotation('dev', work.id);
-    await api.dashboard.setLayout('dev', work1.id);
+    await api.dashboard.addLayout('dev', work1.id);
+    await api.dashboard.addLayout('dev', work2.id);
     await api.dashboard.setMode('dev', 'cycling');
     await api.dashboard.schedules.createQuietHours({
       name: 'Night',
@@ -176,7 +122,7 @@ describe('schedules', () => {
     expect(quiet.next).toBe(untilDawn);
 
     // Key1's `next` arrives over HTTP during quiet hours. It advances the
-    // device's stored layout (work1 → work2), not the night layout, and the
+    // device's own stored layouts (work1 → work2), not the night layout, and the
     // response still draws the night layout with a next-poll that lasts to the
     // end of quiet hours — never the usual minute.
     const pressed = await api.device().pressButton('next');
@@ -191,7 +137,7 @@ describe('schedules', () => {
       work2.id,
     );
 
-    // Pressing again keeps advancing through the rotation and wraps at the end.
+    // Pressing again keeps advancing through the device's layouts and wraps.
     await api.device().pressButton('next');
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
       work1.id,
@@ -201,82 +147,52 @@ describe('schedules', () => {
       work2.id,
     );
 
-    // After quiet hours the device's stored layout and mode resume, on the
+    // After quiet hours the device's own stored layouts and mode resume, on the
     // layout the button moved to.
     api.clock.set('2026-01-06T07:00:30.000Z');
     const after = await api.device().getFrame();
     expect(after.status).toBe(200);
     expect(await shownLayout(api)).toBe('work2');
     const record = await api.deviceRecord(api.devToken);
-    expect(record?.rotationId).toBe(work.id);
     expect(record?.mode).toBe('cycling');
+    expect(
+      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
+    ).toEqual([work1.id, work2.id]);
   });
+});
 
+describe('Schedules screen', () => {
   it('evaluates rules in the configured timezone', async () => {
     // 07:30 UTC on Monday is 08:30 in Berlin (inside 08:00–18:00) and 02:30 in
-    // New York (outside it): the same instant and rule, two answers.
-    const berlin = await harness({ now: '2026-01-05T07:30:00.000Z' });
-    await berlin.settings.write({ timezone: 'Europe/Berlin' });
-    const berlinWork = await berlin.seedLayout({
+    // New York (outside it): the same instant and rule, two answers from the
+    // schedule module while the screen still exists (#116 removes it).
+    const api = await harness({ now: '2026-01-05T07:30:00.000Z' });
+    const layout = await api.seedLayout({
       id: 'work',
       name: 'Work',
       widgets: helloWidgets(0, PANEL_WIDTH),
     });
-    const berlinIdle = await berlin.seedLayout({
-      id: 'idle',
-      name: 'Idle',
-      widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-    });
-    const berlinWorkRotation = await berlin.dashboard.rotations.create('Work', [
-      berlinWork.id,
-    ]);
-    const berlinIdleRotation = await berlin.dashboard.rotations.create('Idle', [
-      berlinIdle.id,
-    ]);
-    await berlin.dashboard.setRotation('dev', berlinIdleRotation.id);
-    await berlin.dashboard.schedules.create({
+    const rotation = await api.dashboard.rotations.create('Work', [layout.id]);
+    const schedule = await api.dashboard.schedules.create({
       name: 'Work',
-      rotationId: berlinWorkRotation.id,
+      rotationId: rotation.id,
       days: WEEKDAYS,
       startMinute: 8 * 60,
       endMinute: 18 * 60,
     });
 
-    const newYork = await harness({ now: '2026-01-05T07:30:00.000Z' });
-    await newYork.settings.write({ timezone: 'America/New_York' });
-    const nyWork = await newYork.seedLayout({
-      id: 'work',
-      name: 'Work',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const nyIdle = await newYork.seedLayout({
-      id: 'idle',
-      name: 'Idle',
-      widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-    });
-    const nyWorkRotation = await newYork.dashboard.rotations.create('Work', [
-      nyWork.id,
-    ]);
-    const nyIdleRotation = await newYork.dashboard.rotations.create('Idle', [
-      nyIdle.id,
-    ]);
-    await newYork.dashboard.setRotation('dev', nyIdleRotation.id);
-    await newYork.dashboard.schedules.create({
-      name: 'Work',
-      rotationId: nyWorkRotation.id,
-      days: WEEKDAYS,
-      startMinute: 8 * 60,
-      endMinute: 18 * 60,
-    });
-
-    await berlin.device().getFrame();
-    expect(await shownLayout(berlin)).toBe('work');
-
-    await newYork.device().getFrame();
-    expect(await shownLayout(newYork)).toBe('idle');
+    const active = await activeSchedule(
+      api.deps.db,
+      api.clock.now(),
+      'Europe/Berlin',
+    );
+    expect(active?.id).toBe(schedule.id);
+    expect(
+      await activeSchedule(api.deps.db, api.clock.now(), 'America/New_York'),
+    ).toBeNull();
   });
 
-  it('lists and removes schedules and quiet hours from the Schedules screen', async () => {
+  it('lists and removes schedules and quiet hours', async () => {
     const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
     const work = await api.seedLayout({
       id: 'work1',
