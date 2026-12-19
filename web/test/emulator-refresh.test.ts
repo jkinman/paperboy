@@ -17,15 +17,16 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  NON_FULL_REFRESH_LIMIT,
+  shouldForceFull,
+} from '../src/browser-device/core';
+import {
   createEmulator,
   memoryStorage,
   type Emulator,
 } from '../src/emulator/device';
-import {
-  NON_FULL_REFRESH_LIMIT,
-  refreshAnimation,
-  shouldForceFull,
-} from '../src/emulator/refresh';
+import { refreshAnimation } from '../src/emulator/refresh';
+import { newEmulatorHwId } from '../src/emulator/registry';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -47,7 +48,7 @@ afterEach(async () => {
   }
 });
 
-/** One tab: its own storage and timers, fetching through the real handlers. */
+/** One addressable emulator: its own record storage and timers, real handlers. */
 function openTab(api: ApiHarness): { emulator: Emulator; timers: FakeTimers } {
   const storage = memoryStorage();
   const timers = createFakeTimers();
@@ -55,6 +56,7 @@ function openTab(api: ApiHarness): { emulator: Emulator; timers: FakeTimers } {
     timers,
     emulator: createEmulator({
       storage,
+      hwId: newEmulatorHwId(),
       timers,
       fetch: (input, init) => api.request(input, init),
     }),

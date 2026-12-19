@@ -12,8 +12,9 @@
  * preview, which is the real frame renderer's PNG — never a browser mock-up.
  *
  * The canvas holds the draft in React state between edits; the server is the
- * only thing that writes. Widget settings are per-instance JSON, edited raw
- * because no widget reads them yet.
+ * only thing that writes. Per-instance settings are structured controls driven
+ * by each widget type's option metadata, not raw JSON; the server validates and
+ * stores the resulting typed values.
  */
 
 import * as React from 'react';
@@ -30,6 +31,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
   GRID_CELL_HEIGHT,
   GRID_CELL_WIDTH,
@@ -45,8 +47,19 @@ import {
   setWidgetSettings,
   snapBox,
 } from '@/dashboard/layout-grid';
-import type { WidgetOption } from '@/dashboard/layouts';
+import type {
+  WidgetOption,
+  WidgetSettingField,
+} from '@/dashboard/layouts';
 import type { StoredWidgetInstance } from '@/layouts/types';
+import {
+  PANEL_ZOOMS,
+  panelSize,
+  pointerToPanel,
+  zoomLabel,
+  type PanelPoint,
+  type PanelRect,
+} from '@/lib/panel-zoom';
 import type { WidgetBox } from '@/rendering/types';
 import { cn } from '@/lib/utils';
 
@@ -56,12 +69,11 @@ import { previewLayoutAction, saveLayoutAction } from '../actions';
 interface Drag {
   readonly id: string;
   readonly kind: 'move' | 'resize';
-  readonly startX: number;
-  readonly startY: number;
+  /** Where the pointer went down, in panel pixels. */
+  readonly start: PanelPoint;
   readonly origin: WidgetBox;
-  /** Panel pixels per CSS pixel, in each axis. */
-  readonly scaleX: number;
-  readonly scaleY: number;
+  /** The canvas rectangle the drag is measured through, captured at start. */
+  readonly rect: PanelRect;
 }
 
 export function LayoutEditor({
@@ -100,7 +112,16 @@ export function LayoutEditor({
     return map;
   }, [options]);
 
+  const optionByType = React.useMemo(() => {
+    const map = new Map<string, WidgetOption>();
+    for (const option of options) {
+      map.set(option.type, option);
+    }
+    return map;
+  }, [options]);
+
   const selected = widgets.find((widget) => widget.id === selectedId) ?? null;
+  const selectedOption = selected === null ? null : optionByType.get(selected.type);
 
   /** Saves the draft and re-renders the preview from the server. */
   async function commit(next: readonly StoredWidgetInstance[]) {
@@ -143,8 +164,9 @@ export function LayoutEditor({
 
   /** The box a pointer event puts the dragged widget in, before snapping. */
   function rawBox(event: React.PointerEvent, moving: Drag): WidgetBox {
-    const dx = (event.clientX - moving.startX) * moving.scaleX;
-    const dy = (event.clientY - moving.startY) * moving.scaleY;
+    const point = pointerToPanel(event.clientX, event.clientY, moving.rect);
+    const dx = point.x - moving.start.x;
+    const dy = point.y - moving.start.y;
     if (moving.kind === 'resize') {
       return {
         x: moving.origin.x,
@@ -181,11 +203,14 @@ export function LayoutEditor({
     drag.current = {
       id: widget.id,
       kind,
-      startX: event.clientX,
-      startY: event.clientY,
+      start: pointerToPanel(event.clientX, event.clientY, rect),
       origin: widget.box,
-      scaleX: PANEL_WIDTH / rect.width,
-      scaleY: PANEL_HEIGHT / rect.height,
+      rect: {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      },
     };
     setSelectedId(widget.id);
     setDragId(widget.id);
@@ -256,7 +281,7 @@ export function LayoutEditor({
   }
 
   function remove(widget: StoredWidgetInstance) {
-    setSelectedId(null);
+    setSelectedId((current) => (current === widget.id ? null : current));
     void commit(removeWidget(widgets, widget.id));
   }
 
@@ -266,8 +291,9 @@ export function LayoutEditor({
         <CardHeader className="gap-1.5">
           <CardTitle>Canvas</CardTitle>
           <CardDescription>
-            Add a widget, drag it to move, or drag its bottom-right corner to
-            resize. It snaps to the 4×3 grid and cannot overlap another widget.
+            Add a widget, drag it to move, drag its bottom-right corner to
+            resize, or press its × to remove it. It snaps to the 4×3 grid and
+            cannot overlap another widget.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -322,6 +348,7 @@ export function LayoutEditor({
                 const box =
                   dragId === widget.id && ghost !== null ? ghost : widget.box;
                 const isSelected = widget.id === selectedId;
+                const label = labels.get(widget.type) ?? widget.type;
                 const conflict =
                   dragId === widget.id && ghost !== null
                     ? widgets.some(
@@ -354,9 +381,25 @@ export function LayoutEditor({
                       height: percent(box.h, PANEL_HEIGHT),
                     }}
                   >
-                    <span className="block truncate px-1 pt-0.5 text-[10px] font-medium leading-tight text-neutral-700">
-                      {labels.get(widget.type) ?? widget.type}
+                    <span className="block truncate pl-1 pr-6 pt-0.5 text-[10px] font-medium leading-tight text-neutral-700">
+                      {label}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${label}`}
+                      title={`Remove ${label}`}
+                      disabled={busy}
+                      onPointerDown={(event) => {
+                        event.stopPropagation();
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        remove(widget);
+                      }}
+                      className="absolute right-0 top-0 z-10 flex size-5 cursor-pointer items-center justify-center rounded-bl-sm border-b border-l border-neutral-400 bg-white text-sm leading-none text-neutral-700 hover:border-destructive hover:bg-destructive hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      ×
+                    </button>
                     <span
                       data-resize="true"
                       className="absolute bottom-0 right-0 size-4 cursor-se-resize rounded-tl-sm border-l border-t border-neutral-400 bg-white"
@@ -371,13 +414,16 @@ export function LayoutEditor({
 
       {selected === null ? (
         <p className="text-sm text-muted-foreground">
-          Select a widget on the canvas to edit its settings or remove it.
+          Select a widget on the canvas to edit its settings, or press its × to
+          remove it.
         </p>
       ) : (
         <WidgetSettings
           key={selected.id}
           widget={selected}
           label={labels.get(selected.type) ?? selected.type}
+          fields={selectedOption?.settingsFields ?? []}
+          help={selectedOption?.settingsHelp ?? 'This widget has no settings.'}
           busy={busy}
           onApply={(settings) => applySettings(selected.id, settings)}
           onRemove={() => remove(selected)}
@@ -395,47 +441,72 @@ export function LayoutEditor({
   );
 }
 
-/** The live preview: the server's PNG at 1:1 and 2×, scrolling on a phone. */
+/**
+ * The live preview: the server's PNG, fitted to the card by default so a full
+ * 800 px frame never overflows, and at an exact 1× or 2× when pixels are wanted.
+ */
 function Preview({ preview, busy }: { readonly preview: string; readonly busy: boolean }) {
   const src = `data:image/png;base64,${preview}`;
+  const [zoom, chooseZoom] = usePanelZoom();
+  const size = zoom === 'fit' ? null : panelSize(zoom);
   return (
     <Card>
-      <CardHeader className="gap-1.5">
-        <CardTitle>Preview</CardTitle>
-        <CardDescription>
-          The real server-rendered frame (Satori → PNG), not a browser mock-up.
-        </CardDescription>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <CardTitle>Preview</CardTitle>
+          <CardDescription>
+            The real server-rendered frame (Satori → PNG), not a browser mock-up.
+          </CardDescription>
+        </div>
+        <div className="flex gap-1">
+          {PANEL_ZOOMS.map((option) => (
+            <Button
+              key={String(option)}
+              type="button"
+              size="sm"
+              variant={option === zoom ? 'default' : 'outline'}
+              onClick={() => chooseZoom(option)}
+            >
+              {zoomLabel(option)}
+            </Button>
+          ))}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            1:1 · {PANEL_WIDTH}×{PANEL_HEIGHT}
+            {size === null
+              ? `Fit · ${PANEL_WIDTH}×${PANEL_HEIGHT} panel`
+              : `${zoom}× · ${size.width}×${size.height}`}
           </span>
-          <div className="overflow-x-auto rounded-md border">
+          <div
+            className={
+              size === null
+                ? 'overflow-hidden rounded-md border'
+                : 'overflow-x-auto rounded-md border'
+            }
+          >
             {/* eslint-disable-next-line @next/next/no-img-element -- a data-URL panel PNG */}
             <img
               src={src}
-              alt="Layout preview at 1:1"
+              alt={
+                size === null
+                  ? 'Layout preview fitted to width'
+                  : `Layout preview at ${zoom}×`
+              }
               width={PANEL_WIDTH}
               height={PANEL_HEIGHT}
-              className="block max-w-none"
-              style={{ imageRendering: 'pixelated' }}
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            2× · {PANEL_WIDTH * 2}×{PANEL_HEIGHT * 2}
-          </span>
-          <div className="overflow-x-auto rounded-md border">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a data-URL panel PNG */}
-            <img
-              src={src}
-              alt="Layout preview at 2x"
-              width={PANEL_WIDTH * 2}
-              height={PANEL_HEIGHT * 2}
-              className="block max-w-none"
-              style={{ imageRendering: 'pixelated' }}
+              className={size === null ? 'block' : 'block max-w-none'}
+              style={{
+                imageRendering: 'pixelated',
+                ...(size === null
+                  ? {
+                      width: '100%',
+                      height: 'auto',
+                      aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
+                    }
+                  : { width: size.width, height: size.height }),
+              }}
             />
           </div>
         </div>
@@ -447,47 +518,44 @@ function Preview({ preview, busy }: { readonly preview: string; readonly busy: b
   );
 }
 
-/** One selected widget's settings, edited as JSON, and its remove button. */
+/** One selected widget's structured settings, and its remove button. */
 function WidgetSettings({
   widget,
   label,
+  fields,
+  help,
   busy,
   onApply,
   onRemove,
 }: {
   readonly widget: StoredWidgetInstance;
   readonly label: string;
+  readonly fields: readonly WidgetSettingField[];
+  readonly help: string;
   readonly busy: boolean;
   readonly onApply: (
     settings: Readonly<Record<string, unknown>> | undefined,
   ) => void;
   readonly onRemove: () => void;
 }) {
-  const [text, setText] = React.useState(() =>
-    JSON.stringify(widget.settings ?? {}, null, 2),
-  );
-  const [parseError, setParseError] = React.useState<string | null>(null);
+  const [values, setValues] = React.useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const field of fields) {
+      const stored = widget.settings?.[field.name];
+      initial[field.name] = typeof stored === 'string' ? stored : '';
+    }
+    return initial;
+  });
 
   function save() {
-    const trimmed = text.trim();
-    if (trimmed === '') {
-      setParseError(null);
-      onApply(undefined);
-      return;
+    const next: Record<string, unknown> = {};
+    for (const field of fields) {
+      const value = values[field.name] ?? '';
+      if (value !== '') {
+        next[field.name] = value;
+      }
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
-      setParseError('That is not valid JSON.');
-      return;
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      setParseError('Settings must be a JSON object, e.g. { "days": 3 }.');
-      return;
-    }
-    setParseError(null);
-    onApply(parsed as Record<string, unknown>);
+    onApply(Object.keys(next).length === 0 ? undefined : next);
   }
 
   return (
@@ -495,27 +563,47 @@ function WidgetSettings({
       <CardHeader className="gap-1.5">
         <CardTitle>{label} settings</CardTitle>
         <CardDescription>
-          Per-instance settings, stored as JSON on the widget. Box:{' '}
-          {widget.box.x}, {widget.box.y} · {widget.box.w}×{widget.box.h}
+          Box: {widget.box.x}, {widget.box.y} · {widget.box.w}×{widget.box.h}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Label htmlFor="widget-settings">Settings (JSON)</Label>
-        <textarea
-          id="widget-settings"
-          rows={5}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          spellCheck={false}
-          className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        />
-        {parseError === null ? null : (
-          <p className="text-sm text-destructive">{parseError}</p>
+      <CardContent className="flex flex-col gap-4">
+        {fields.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{help}</p>
+        ) : (
+          fields.map((field) => (
+            <div key={field.name} className="flex flex-col gap-2">
+              <Label htmlFor={`widget-setting-${field.name}`}>
+                {field.label}
+              </Label>
+              <select
+                id={`widget-setting-${field.name}`}
+                value={values[field.name] ?? ''}
+                onChange={(event) =>
+                  setValues((current) => ({
+                    ...current,
+                    [field.name]: event.target.value,
+                  }))
+                }
+                className="flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm"
+              >
+                {field.choices.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+              {field.help === undefined ? null : (
+                <p className="text-sm text-muted-foreground">{field.help}</p>
+              )}
+            </div>
+          ))
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={save} disabled={busy}>
-            Save settings
-          </Button>
+          {fields.length === 0 ? null : (
+            <Button type="button" size="sm" onClick={save} disabled={busy}>
+              Save settings
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

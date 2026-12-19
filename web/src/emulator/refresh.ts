@@ -11,15 +11,14 @@
  *   over ~1.5 s, and a `partial` never flashes — it redraws only its window in
  *   ~0.3 s. Timings scale with the debug speed, so a 60× tab does not wait in
  *   real time.
- * - {@link shouldForceFull}: after five non-full refreshes the device turns the
- *   next one into a full by fetching `GET /frame?full=1` (protocol/SPEC.md →
- *   Refresh policy).
- *
- * The device module ({@link ./device}) uses the rule to build its poll path; the
- * panel ({@link ../../app/emulator/emulator-panel}) uses the animation.
+ * - the panel-health rule (`shouldForceFull`, `NON_FULL_REFRESH_LIMIT`) lives
+ *   in the shared browser-device core ({@link ../browser-device/core}); the
+ *   panel ({@link ../../app/emulator/emulator-panel}) and tests import it there.
  */
 
 import type { RefreshKind } from 'protocol';
+
+import { normaliseSpeed } from '../browser-device/core';
 
 /**
  * How long each refresh takes on the panel, in real milliseconds, at normal
@@ -31,12 +30,6 @@ export const REFRESH_DURATIONS_MS: Readonly<Record<RefreshKind, number>> = {
   fast: 1_500,
   partial: 300,
 };
-
-/**
- * Consecutive non-full refreshes the device draws before it forces the next one
- * full (protocol/SPEC.md → Refresh policy: "after 5 non-full refreshes").
- */
-export const NON_FULL_REFRESH_LIMIT = 5;
 
 /** Where a step of a refresh paints. */
 export type RefreshRegion = 'panel' | 'window';
@@ -91,11 +84,6 @@ const ANIMATIONS: Readonly<
   },
 };
 
-/** A positive, finite speed, or the real-time default (as the device uses). */
-function normaliseSpeed(speed: number): number {
-  return Number.isFinite(speed) && speed > 0 ? speed : 1;
-}
-
 /**
  * The animation a refresh of `kind` plays, with its timings divided by `speed`
  * so a sped-up tab refreshes in proportionally less real time.
@@ -113,12 +101,4 @@ export function refreshAnimation(
       atMs: Math.round(step.atMs / scale),
     })),
   };
-}
-
-/**
- * Whether a device that has drawn `nonFullRefreshes` frames since its last full
- * must turn the next refresh into a full (`GET /frame?full=1`).
- */
-export function shouldForceFull(nonFullRefreshes: number): boolean {
-  return nonFullRefreshes >= NON_FULL_REFRESH_LIMIT;
 }

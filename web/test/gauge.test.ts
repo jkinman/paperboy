@@ -4,8 +4,9 @@
  *
  * Two deterministic, offline seams:
  * - the **source fetcher**, with `fetch` injected, parses a *recorded*
- *   `GET /api/v1/key` response (the fixture under `test/fixtures/`) into the
- *   balance reading the gauge model stores, which the device then renders;
+ *   `GET /api/v1/credits` response (the fixture under `test/fixtures/`) into the
+ *   whole account's balance reading the gauge model stores, which the device
+ *   then renders;
  * - the **golden frame**, which renders the gauge layout for a healthy week, a
  *   week projected to run out before its reset, and a week with a shorter
  *   secondary window.
@@ -16,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { Gauge, Reading } from '../src/gauges';
+import { computeGauge, type Gauge, type Reading } from '../src/gauges';
 import {
   render,
   gaugesFrom,
@@ -31,9 +32,10 @@ import { gaugesLayout } from '../src/rendering/layouts/gauges';
 import { DEFAULT_SETTINGS } from '../src/settings/settings';
 import {
   createOpenRouterFetcher,
+  openRouterReadings,
   openRouterSource,
   OPENROUTER_SOURCE_ID,
-  parseOpenRouterKey,
+  parseOpenRouterCredits,
 } from '../src/sources/openrouter';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { expectGoldenFrame } from './golden-frame';
@@ -49,7 +51,7 @@ afterEach(async () => {
 });
 
 async function loadFixture(): Promise<unknown> {
-  const path = fileURLToPath(new URL('./fixtures/openrouter-key.json', import.meta.url));
+  const path = fileURLToPath(new URL('./fixtures/openrouter-credits.json', import.meta.url));
   return JSON.parse(await readFile(path, 'utf8')) as unknown;
 }
 
@@ -60,29 +62,37 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
-describe('parsing a recorded OpenRouter key response', () => {
-  it("takes the key's remaining credit as the gauge, never its usage", async () => {
-    const balance = parseOpenRouterKey(await loadFixture());
+describe('parsing a recorded OpenRouter credits response', () => {
+  it('reads the whole account balance, never its usage', async () => {
+    const balance = parseOpenRouterCredits(await loadFixture());
 
-    // `limit` is the gauge's size and `limit_remaining` is what is left. The
-    // response's `usage` (420.01) and `usage_weekly` (18.75) are never shown.
-    expect(balance).toEqual({
-      balance: 31.25,
-      topUp: 50,
-      resetsAt: new Date('2026-12-21T00:00:00.000Z'),
+    // `total_credits` (610) less `total_usage` (532.909090099) is what the
+    // account has left. The usage is never shown, and the account's total
+    // credit is the gauge's fallback size. Prepaid credit has no reset.
+    expect(balance.balance).toBeCloseTo(77.090909901, 9);
+    expect(balance.topUp).toBe(610);
+    expect(balance.resetsAt).toBeNull();
+  });
+
+  it('adds an optional grant to the balance and its size', () => {
+    const balance = parseOpenRouterCredits({
+      data: {
+        total_credits: 100,
+        total_usage: 60,
+        grant_credits: 5,
+        grant_usage: 2,
+      },
     });
+
+    // 100 - 60 + (5 - 2) = 43, measured against 105 of credit made available.
+    expect(balance.balance).toBe(43);
+    expect(balance.topUp).toBe(105);
   });
 
-  it('rejects a response that is not a key description', () => {
+  it('rejects a response that is not a credits description', () => {
     expect(() =>
-      parseOpenRouterKey({ error: { code: 401, message: 'No auth credentials found' } }),
+      parseOpenRouterCredits({ error: { code: 401, message: 'No auth credentials found' } }),
     ).toThrow();
-  });
-
-  it('explains an unlimited key, which reports no balance to gauge', () => {
-    expect(() =>
-      parseOpenRouterKey({ data: { limit: null, limit_remaining: null, usage: 3 } }),
-    ).toThrow(/limit/i);
   });
 });
 
@@ -93,7 +103,7 @@ describe('the OpenRouter source through the server', () => {
     expect(openRouterSource.credentials).toContain('OPENROUTER_API_KEY');
   });
 
-  it('records the balance on the cron tick, and the gauge reaches the device next poll', async () => {
+  it('records the account balance on the cron tick, and the gauge reaches the device next poll', async () => {
     const api = await createApiHarness({
       now: AT,
       sources: [openRouterSource],
@@ -117,14 +127,62 @@ describe('the OpenRouter source through the server', () => {
     const balance = (await api.gauges.read()).find(
       (gauge) => gauge.id === 'openrouter.balance',
     );
-    expect(balance?.capacity).toBe(50);
-    expect(balance?.remaining).toBe(31.25);
-    expect(balance?.resetsAt?.toISOString()).toBe('2026-12-21T00:00:00.000Z');
+    // The whole account: 610 - 532.909090099, with no reset of its own.
+    expect(balance?.remaining).toBeCloseTo(77.090909901, 9);
+    expect(balance?.resetsAt).toBeNull();
+    // No budget and no history yet, so the account's total credits is the size.
+    expect(balance?.capacity).toBe(610);
 
     // A new reading is a new frame input, so the next poll is not a 304.
     const second = await api.device().getFrame({ ifNoneMatch: first.etag! });
     expect(second.status).toBe(200);
     expect(second.etag).not.toBe(first.etag);
+  });
+
+  it('measures the account against the Settings weekly budget when one is set', async () => {
+    const api = await createApiHarness({
+      now: AT,
+      sources: [openRouterSource],
+    });
+    open.push(api);
+    await api.settings.write({ budgets: { openrouter: 100 } });
+    api.fetchers.set(
+      OPENROUTER_SOURCE_ID,
+      createOpenRouterFetcher({
+        apiKey: 'test-key',
+        fetchImpl: async () => jsonResponse(await loadFixture()),
+      }),
+    );
+
+    await api.runCron();
+
+    const balance = (await api.gauges.read()).find(
+      (gauge) => gauge.id === 'openrouter.balance',
+    );
+    expect(balance?.capacity).toBe(100);
+    expect(balance?.remaining).toBeCloseTo(77.090909901, 9);
+    // A budget makes the balance reset on Monday, like an allowance.
+    expect(balance?.resetsAt?.toISOString()).toBe('2026-12-21T00:00:00.000Z');
+  });
+
+  it('measures the account against the last top-up the history shows', () => {
+    // The account rises from 10 to 25 when the owner tops up, so the gauge is
+    // sized to the 25 after that rise, not the account's 620 total credit.
+    const readings = [
+      ...openRouterReadings(
+        parseOpenRouterCredits({ data: { total_credits: 600, total_usage: 590 } }),
+        new Date('2026-12-01T00:00:00.000Z'),
+      ),
+      ...openRouterReadings(
+        parseOpenRouterCredits({ data: { total_credits: 620, total_usage: 595 } }),
+        new Date('2026-12-15T00:00:00.000Z'),
+      ),
+    ];
+
+    const gauge = computeGauge(readings, { now: AT, timezone: 'UTC' });
+    expect(gauge?.capacity).toBe(25);
+    expect(gauge?.remaining).toBe(25);
+    expect(gauge?.resetsAt).toBeNull();
   });
 
   it('reports a clear error when the key is not configured', async () => {
@@ -141,7 +199,7 @@ describe('the OpenRouter source through the server', () => {
   });
 });
 
-/** A prepaid balance reading (OpenRouter's shape). */
+/** A prepaid account balance reading (OpenRouter's shape: no reset of its own). */
 function balance(at: string, remaining: number): Reading {
   return {
     kind: 'balance',
@@ -151,7 +209,7 @@ function balance(at: string, remaining: number): Reading {
     at: new Date(at),
     balance: remaining,
     topUp: 50,
-    resetsAt: new Date('2026-12-21T09:00:00.000Z'),
+    resetsAt: null,
   };
 }
 
@@ -185,7 +243,7 @@ function gaugeData(
   };
 }
 
-/** A balance with plenty left; empty is projected after the next reset. */
+/** The account balance with plenty left; prepaid credit has no reset. */
 const healthy: Gauge = {
   id: 'openrouter.balance',
   provider: 'openrouter',
@@ -194,17 +252,21 @@ const healthy: Gauge = {
   kind: 'balance',
   capacity: 50,
   remaining: 31.25,
-  resetsAt: new Date('2026-12-21T09:00:00.000Z'),
+  resetsAt: null,
   burnRate: 0.35,
   projection: new Date('2026-12-22T05:17:00.000Z'),
   warning: false,
   at: AT,
 };
 
-/** A balance nearly spent; empty is projected before the next reset. */
+/**
+ * A balance nearly spent, measured against the Settings weekly budget: the
+ * budget is what gives a balance a reset (Monday), so empty can land before it.
+ */
 const warning: Gauge = {
   ...healthy,
   remaining: 6.1,
+  resetsAt: new Date('2026-12-21T09:00:00.000Z'),
   burnRate: 2.4,
   projection: new Date('2026-12-20T11:26:00.000Z'),
   warning: true,
@@ -300,9 +362,9 @@ describe('the gauge, never usage', () => {
   });
 
   it('writes the projection line as the ticket shows it', () => {
-    expect(projectionLine(healthy, 'Europe/London')).toBe(
-      'empty Tue 05:17 · reset Mon 09:00',
-    );
+    // The account balance has no reset of its own, so no reset is shown.
+    expect(projectionLine(healthy, 'Europe/London')).toBe('empty Tue 05:17');
+    // A budgeted balance resets on Monday and can warn before it.
     expect(projectionLine(warning, 'Europe/London')).toBe(
       'empty Sun 11:26 · reset Mon 09:00',
     );

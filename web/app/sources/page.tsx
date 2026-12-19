@@ -3,8 +3,10 @@
  *
  * One screen of the dashboard: every source the server knows about, its last
  * fetch and last error, a sample of the data it last returned, and which of its
- * credentials are missing — so a feed can be fixed without reading logs. It
- * reads through the source status module; there is nothing to edit here yet.
+ * credentials are missing — so a feed can be fixed without reading logs. The
+ * OpenRouter activity source (#85) gets a per-model spend table where the raw
+ * sample would be. It reads through the source status module; there is nothing
+ * to edit here yet.
  */
 
 import { DashboardShell } from '@/components/dashboard-shell';
@@ -16,6 +18,11 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { runtimeDeps } from '@/api/runtime';
+import {
+  isOpenRouterActivity,
+  OPENROUTER_ACTIVITY_SOURCE_ID,
+  type OpenRouterActivity,
+} from '@/sources/openrouter-activity';
 import { listSourceStatuses, type SourceStatus } from '@/sources/status';
 
 export const dynamic = 'force-dynamic';
@@ -87,16 +94,71 @@ function SourceRow({ status }: { readonly status: SourceStatus }) {
         </p>
       )}
 
-      <div className="flex flex-col gap-1">
-        <span className="text-sm text-muted-foreground">Sample</span>
-        <pre className="max-h-40 overflow-auto rounded-md bg-muted px-3 py-2 text-xs">
-          {status.sample === null
-            ? 'no data yet'
-            : JSON.stringify(status.sample, null, 2)}
-        </pre>
-      </div>
+      {isOpenRouterActivity(status.sample) ? (
+        <OpenRouterModelsTable activity={status.sample} />
+      ) : (
+        <div className="flex flex-col gap-1">
+          <span className="text-sm text-muted-foreground">Sample</span>
+          <pre className="max-h-40 overflow-auto rounded-md bg-muted px-3 py-2 text-xs">
+            {status.sample === null
+              ? 'no data yet'
+              : JSON.stringify(status.sample, null, 2)}
+          </pre>
+        </div>
+      )}
     </li>
   );
+}
+
+/** The per-model spend table: one row per model, under OpenRouter. */
+function OpenRouterModelsTable({
+  activity,
+}: {
+  readonly activity: OpenRouterActivity;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm text-muted-foreground">
+        Per-model spend · this week {formatUsd(activity.totalThisWeek)} (
+        {activity.models.length} models)
+      </span>
+      <div className="overflow-auto rounded-md border">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-muted text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 font-medium">Model</th>
+              <th className="px-3 py-2 font-medium">Provider</th>
+              <th className="px-3 py-2 text-right font-medium">Share</th>
+              <th className="px-3 py-2 text-right font-medium">This week</th>
+              <th className="px-3 py-2 text-right font-medium">30-day</th>
+              <th className="px-3 py-2 text-right font-medium">Requests</th>
+            </tr>
+          </thead>
+          <tbody>
+            {activity.models.map((model) => (
+              <tr key={model.model} className="border-t">
+                <td className="px-3 py-2 font-mono">{model.model}</td>
+                <td className="px-3 py-2">{model.provider}</td>
+                <td className="px-3 py-2 text-right">
+                  {Math.round(model.share * 100)}%
+                </td>
+                <td className="px-3 py-2 text-right">
+                  {formatUsd(model.spendThisWeek)}
+                </td>
+                <td className="px-3 py-2 text-right">{formatUsd(model.spend)}</td>
+                <td className="px-3 py-2 text-right">{model.requests}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** `12.3` → `$12.30`. */
+function formatUsd(value: number): string {
+  return `$${value.toFixed(2)}`;
 }
 
 /** `push-fed`, or the refresh cadence in words. */

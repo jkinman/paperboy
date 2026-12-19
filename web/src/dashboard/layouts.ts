@@ -28,6 +28,7 @@ import {
 } from '../layouts';
 import type { StoredWidgetInstance } from '../layouts/types';
 import { WIDGETS, render, type RenderedFrame } from '../rendering';
+import { parseWidgetSettings } from '../rendering/widget-settings';
 
 import { conflictingIds, snapBox } from './layout-grid';
 
@@ -61,13 +62,19 @@ export type SaveLayoutResult =
       readonly reason: 'overlap';
       readonly conflicts: readonly string[];
     }
+  | {
+      readonly ok: false;
+      readonly reason: 'invalidSettings';
+      readonly id: string;
+      readonly message: string;
+    }
   | { readonly ok: false; readonly reason: 'notFound' };
 
 /**
  * Saves an edited layout's widget instances, snapping every box and refusing the
- * write when two instances would overlap — so a stored layout is always a legal
- * grid. A device resolves the layout fresh on each poll, so its next poll draws
- * the saved widgets.
+ * write when a widget's settings are invalid or two instances would overlap — so
+ * a stored layout is always a legal grid with typed settings. A device resolves
+ * the layout fresh on each poll, so its next poll draws the saved widgets.
  */
 export async function saveLayout(
   db: Db,
@@ -75,13 +82,39 @@ export async function saveLayout(
   widgets: readonly StoredWidgetInstance[],
   now: Date,
 ): Promise<SaveLayoutResult> {
-  const snapped = widgets.map((widget) => ({ ...widget, box: snapBox(widget.box) }));
-  const conflicts = conflictingIds(snapped);
+  const snapped = widgets.map((widget) => {
+    const parsed = parseWidgetSettings(widget.type, widget.settings);
+    if (!parsed.ok) {
+      return { ok: false as const, id: widget.id, message: parsed.message };
+    }
+    return {
+      ok: true as const,
+      widget: { ...widget, settings: parsed.settings, box: snapBox(widget.box) },
+    };
+  });
+  const invalid = snapped.find((result) => !result.ok);
+  if (invalid !== undefined && !invalid.ok) {
+    return {
+      ok: false,
+      reason: 'invalidSettings',
+      id: invalid.id,
+      message: invalid.message,
+    };
+  }
+  const normalized = snapped.flatMap((result) =>
+    result.ok ? [result.widget] : [],
+  );
+  const conflicts = conflictingIds(normalized);
   if (conflicts.length > 0) {
     return { ok: false, reason: 'overlap', conflicts };
   }
 
-  const layout = await updateLayout(db, layoutId, { widgets: snapped }, now);
+  const layout = await updateLayout(
+    db,
+    layoutId,
+    { widgets: normalized },
+    now,
+  );
   if (layout === null) {
     return { ok: false, reason: 'notFound' };
   }
@@ -168,6 +201,24 @@ export async function renameLayoutForEditor(
   return updated !== null;
 }
 
+/** One choice in a structured widget-settings dropdown. */
+export interface WidgetSettingChoice {
+  /** The stored value; the empty string means "leave unset". */
+  readonly value: string;
+  /** What the editor shows for this choice. */
+  readonly label: string;
+}
+
+/** A structured control the editor renders for one per-widget setting. */
+export interface WidgetSettingField {
+  readonly kind: 'select';
+  /** The key stored in the instance's `settings` object. */
+  readonly name: string;
+  readonly label: string;
+  readonly help?: string;
+  readonly choices: readonly WidgetSettingChoice[];
+}
+
 /** A widget type the owner can add to a layout, from the registry. */
 export interface WidgetOption {
   /** The registry key stored on the instance, e.g. `weather-precipitation`. */
@@ -178,21 +229,86 @@ export interface WidgetOption {
   readonly defaultCols: number;
   /** How many grid rows a fresh instance takes. */
   readonly defaultRows: number;
+  /** Structured controls for this widget's per-instance settings. */
+  readonly settingsFields: readonly WidgetSettingField[];
+  /** What to show when the widget has no per-instance options. */
+  readonly settingsHelp: string;
 }
 
+/** The source selector shared by the gauge and its sparkline. */
+const GAUGE_SOURCE_FIELD: WidgetSettingField = {
+  kind: 'select',
+  name: 'provider',
+  label: 'Source',
+  help: 'Pin this widget to one provider, or leave it on Auto to follow all available gauges.',
+  choices: [
+    { value: '', label: 'Auto (all sources)' },
+    { value: 'openrouter', label: 'OpenRouter' },
+    { value: 'anthropic', label: 'Claude Code' },
+  ],
+};
+
 /**
- * Add-menu metadata for each registered widget type. Kept beside the editor
- * because it is presentational: every {@link WIDGETS} key gets an entry, and a
- * new widget appears here as soon as it is registered, with a derived label and
- * a two-by-one default until this table names it.
+ * Add-menu and settings metadata for each registered widget type. Kept beside
+ * the editor because it is presentational: every {@link WIDGETS} key gets an
+ * entry, and a new widget appears here as soon as it is registered, with a
+ * derived label and a two-by-one default until this table names it.
  */
 const WIDGET_METADATA: Readonly<
-  Record<string, { readonly label: string; readonly cols: number; readonly rows: number }>
+  Record<
+    string,
+    {
+      readonly label: string;
+      readonly cols: number;
+      readonly rows: number;
+      readonly settingsFields?: readonly WidgetSettingField[];
+      readonly settingsHelp: string;
+    }
+  >
 > = {
-  hello: { label: 'Hello', cols: 2, rows: 1 },
-  calendar: { label: 'Calendar', cols: 2, rows: 3 },
-  weather: { label: 'Weather', cols: 2, rows: 2 },
-  'weather-precipitation': { label: 'Precipitation', cols: 2, rows: 1 },
+  hello: {
+    label: 'Hello',
+    cols: 2,
+    rows: 1,
+    settingsHelp: 'This is the built-in test widget. It has no settings.',
+  },
+  calendar: {
+    label: 'Calendar',
+    cols: 2,
+    rows: 3,
+    settingsHelp:
+      'Calendar feeds are configured with PAPERBOY_ICS_URLS. There are no per-widget options yet.',
+  },
+  weather: {
+    label: 'Weather',
+    cols: 4,
+    rows: 3,
+    settingsHelp:
+      'Location and units are set on the Settings page. This widget has no per-widget options.',
+  },
+  gauge: {
+    label: 'Gauge',
+    cols: 4,
+    rows: 2,
+    settingsFields: [GAUGE_SOURCE_FIELD],
+    settingsHelp:
+      'Choose which provider’s readings this gauge shows, so two gauges can show different sources.',
+  },
+  'gauge-sparkline': {
+    label: 'Gauge sparkline',
+    cols: 4,
+    rows: 1,
+    settingsFields: [GAUGE_SOURCE_FIELD],
+    settingsHelp:
+      'Choose which provider’s weekly drain this sparkline plots.',
+  },
+  'openrouter-models': {
+    label: 'OpenRouter models',
+    cols: 4,
+    rows: 3,
+    settingsHelp:
+      'Spend data comes from the OpenRouter activity source. This widget has no per-widget options.',
+  },
 };
 
 /** Every widget type the owner can add, in registry order. */
@@ -204,6 +320,9 @@ export function widgetOptions(): readonly WidgetOption[] {
       label: meta?.label ?? humanise(type),
       defaultCols: meta?.cols ?? 2,
       defaultRows: meta?.rows ?? 1,
+      settingsFields: meta?.settingsFields ?? [],
+      settingsHelp:
+        meta?.settingsHelp ?? 'This widget has no per-widget settings.',
     };
   });
 }

@@ -5,8 +5,16 @@ A desk e-ink display that shows server-rendered information (calendar, AI usage,
 ## Hardware and delivery
 
 **Device**:
-One physical paperboy unit: an EE05 board and its e-ink panel.
+One paperboy unit: either physical hardware (an EE05 board and its e-ink panel), a browser display, or an emulator.
 _Avoid_: display, screen, client
+
+**Browser display**:
+A Device that pairs and runs full-screen in a tablet browser, standing in for the hardware on a desk.
+_Avoid_: iPad app, kiosk mode, mirror
+
+**Emulator**:
+A Device that runs in a dashboard browser tab for development and testing.
+_Avoid_: simulator, fake device
 
 **Frame**:
 The finished bitmap the server produces for one device, ready to put on the panel as-is.

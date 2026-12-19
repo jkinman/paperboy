@@ -1,17 +1,21 @@
 /**
  * The OpenRouter balance source (web/SPEC.md → v1 sources and widgets → AI
- * gauges; ticket #24).
+ * gauges; ticket #24, follow-up #1).
  *
- * OpenRouter's `GET /api/v1/key` reports the key's own credit cap: its `limit`,
- * how much of it is left (`limit_remaining`), and the window it resets in. That
- * is exactly the **balance** the gauge model understands — prepaid credit
- * measured against a weekly budget the owner sets, or against the key's limit —
- * so this source normalises it into the small {@link OpenRouterBalance} the
- * source stores and maps onto a balance reading the model records.
+ * OpenRouter's `GET /api/v1/credits` reports the whole **account**: the credit
+ * bought (`total_credits`) and the usage spent (`total_usage`), so the balance
+ * is the difference. That is the balance the owner cares about, and it is not
+ * one key's `limit` — a fresh key with its own cap would read as if the account
+ * held a different amount. An optional grant of extra credit (`grant_credits`
+ * less `grant_usage`) is added when present. A prepaid account has no reset of
+ * its own, so the balance carries no `resetsAt`; it is measured against the
+ * owner's Settings weekly budget, or the last top-up the gauge model infers
+ * (web/SPEC.md → Gauges).
  *
  * The fetch is injected ({@link createOpenRouterFetcher}) and the parse is a
  * pure function of a recorded response, so tests run with no network and no
- * clock. The key comes from Doppler ({@link OPENROUTER_API_KEY}).
+ * clock. The key comes from Doppler ({@link OPENROUTER_API_KEY}); any normal
+ * API key works.
  */
 
 import { z } from 'zod';
@@ -30,16 +34,19 @@ export const OPENROUTER_INTERVAL_MS = 15 * 60_000;
 /** The Doppler secret holding the OpenRouter API key. */
 export const OPENROUTER_API_KEY = 'OPENROUTER_API_KEY';
 
-/** The endpoint that describes the calling key. */
-export const OPENROUTER_KEY_URL = 'https://openrouter.ai/api/v1/key';
+/** The endpoint that describes the whole account's credits. */
+export const OPENROUTER_CREDITS_URL = 'https://openrouter.ai/api/v1/credits';
 
-/** The normalised value the source stores: the key's balance, in USD. */
+/** The normalised value the source stores: the account's balance, in USD. */
 export interface OpenRouterBalance {
-  /** Credit remaining on the key (`limit_remaining`). */
+  /** Credit remaining on the account (credits bought less usage, plus any grant). */
   readonly balance: number;
-  /** The key's credit cap (`limit`), the gauge's size. */
+  /**
+   * The account's total credit (`total_credits`, plus any grant), the gauge's
+   * size only when the reading history shows no top-up to measure against.
+   */
   readonly topUp: number;
-  /** When the key's window resets, or null when it never does. */
+  /** A prepaid account has no reset of its own, so this is always null. */
   readonly resetsAt: Date | null;
 }
 
@@ -50,52 +57,32 @@ export const openRouterBalanceSchema: SourceSchema = z.object({
   resetsAt: z.date().nullable(),
 });
 
-/** The subset of a `GET /api/v1/key` response this source reads. */
-const openRouterKeySchema = z.object({
+/** The subset of a `GET /api/v1/credits` response this source reads. */
+const openRouterCreditsSchema = z.object({
   data: z.object({
-    limit: z.number().nullable(),
-    limit_remaining: z.number().nullable(),
-    usage: z.number(),
-    effective_budget: z
-      .object({ resets_at: z.string().nullable().optional() })
-      .nullable()
-      .optional(),
+    total_credits: z.number(),
+    total_usage: z.number(),
+    grant_credits: z.number().nullable().optional(),
+    grant_usage: z.number().nullable().optional(),
   }),
 });
 
 /**
- * Normalises a recorded `GET /api/v1/key` response. The key's `limit` is the
- * gauge's size and its `limit_remaining` is what is left; `usage` is never the
- * balance. An unlimited key (no `limit`) reports nothing to gauge, so this
- * throws with a message the Sources page can show.
+ * Normalises a recorded `GET /api/v1/credits` response into the account's
+ * balance: `total_credits` less `total_usage`, plus any grant. The usage is
+ * never the balance, and a prepaid account has no reset, so `resetsAt` is null.
  */
-export function parseOpenRouterKey(raw: unknown): OpenRouterBalance {
-  const { data } = openRouterKeySchema.parse(raw);
-  const limit = data.limit;
-  const remaining = data.limit_remaining ?? (limit === null ? null : limit - data.usage);
-  if (limit === null || remaining === null) {
-    throw new Error(
-      'the OpenRouter key has no credit limit to gauge (set one at ' +
-        'openrouter.ai/settings/keys, or use a management key with /api/v1/credits)',
-    );
-  }
+export function parseOpenRouterCredits(raw: unknown): OpenRouterBalance {
+  const { data } = openRouterCreditsSchema.parse(raw);
+  const grantCredits = data.grant_credits ?? 0;
+  const grantUsage = data.grant_usage ?? 0;
+  const topUp = data.total_credits + grantCredits;
+  const remaining = data.total_credits - data.total_usage + grantCredits - grantUsage;
   return {
-    balance: clamp(remaining, 0, limit),
-    topUp: limit,
-    resetsAt: resetInstant(data.effective_budget ?? null),
+    balance: clamp(remaining, 0, topUp),
+    topUp,
+    resetsAt: null,
   };
-}
-
-/** The reset instant a key's effective budget reports, if any. */
-function resetInstant(
-  budget: { readonly resets_at?: string | null } | null,
-): Date | null {
-  const text = budget?.resets_at ?? null;
-  if (text === null) {
-    return null;
-  }
-  const date = new Date(text);
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /**
@@ -160,14 +147,14 @@ export function createOpenRouterFetcher(
         `OpenRouter is not configured: set ${OPENROUTER_API_KEY} in Doppler`,
       );
     }
-    const response = await fetchImpl(OPENROUTER_KEY_URL, {
+    const response = await fetchImpl(OPENROUTER_CREDITS_URL, {
       headers: { authorization: `Bearer ${apiKey}` },
       signal,
     });
     if (!response.ok) {
       throw new Error(`openrouter responded ${response.status}`);
     }
-    return parseOpenRouterKey(await response.json());
+    return parseOpenRouterCredits(await response.json());
   };
 }
 

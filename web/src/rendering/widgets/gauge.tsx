@@ -19,6 +19,7 @@
 import { gaugeIdOf } from '../../gauges';
 import type { Gauge, Reading } from '../../gauges';
 import { clamp } from '../../lib/clamp';
+import { readGaugeSettings } from '../widget-settings';
 import type { Widget, WidgetData, WidgetSize } from '../types';
 
 /** The muted gray the 4-gray panel resolves to level 1, not level 3. */
@@ -69,80 +70,139 @@ export function secondaryGauge(gauges: readonly Gauge[]): Gauge | null {
   return shorter.length === 0 ? null : shorter[shorter.length - 1]!;
 }
 
+/** The gauges this instance shows: all, or just the selected provider's. */
+function gaugesForInstance(
+  data: WidgetData,
+  settings: Readonly<Record<string, unknown>> | undefined,
+): Gauge[] {
+  const gauges = gaugesFrom(data);
+  const provider = readGaugeSettings(settings).provider;
+  return provider === undefined
+    ? gauges
+    : gauges.filter((gauge) => gauge.provider === provider);
+}
+
 /** The words and bars: the main gauge, and a shorter window beside it. */
-export const gaugeWidget: Widget = (data) => {
-  const primary = primaryGauge(gaugesFrom(data));
+export const gaugeWidget: Widget = (data, size, settings) => {
+  const gauges = gaugesForInstance(data, settings);
+  const primary = primaryGauge(gauges);
   if (primary === null) {
     return <Placeholder />;
   }
   const timezone = timezoneFrom(data);
-  const secondary = secondaryGauge(gaugesFrom(data));
+  const secondary = secondaryGauge(gauges);
+  // A one-grid-row box (160 px) is shorter than the regular figures and bar;
+  // fall back to a compact scale so the content stays inside its cell instead
+  // of spilling over the widget below it.
+  const compact = size.height < COMPACT_BELOW;
   if (secondary === null) {
     return (
-      <div style={frame}>
-        <MainGauge gauge={primary} timezone={timezone} />
+      <div style={compact ? compactFrame : frame}>
+        <MainGauge gauge={primary} timezone={timezone} compact={compact} />
       </div>
     );
   }
   return (
-    <div style={{ ...frame, flexDirection: 'row', gap: 36 }}>
+    <div
+      style={{
+        ...(compact ? compactFrame : frame),
+        flexDirection: 'row',
+        gap: compact ? 28 : 36,
+      }}
+    >
       <div style={primaryColumn}>
-        <MainGauge gauge={primary} timezone={timezone} />
+        <MainGauge gauge={primary} timezone={timezone} compact={compact} />
       </div>
       <div style={secondaryColumn}>
-        <SecondaryGauge gauge={secondary} timezone={timezone} />
+        <SecondaryGauge gauge={secondary} timezone={timezone} compact={compact} />
       </div>
     </div>
   );
 };
 
 /** The main gauge: label, a big remaining figure, its bar, the projection line. */
-function MainGauge({ gauge, timezone }: { gauge: Gauge; timezone: string }) {
+function MainGauge({
+  gauge,
+  timezone,
+  compact,
+}: {
+  gauge: Gauge;
+  timezone: string;
+  compact: boolean;
+}) {
   const percent = percentLeft(gauge);
   return (
-    <div style={block}>
+    <div style={{ ...block, gap: compact ? 4 : 14 }}>
       <div style={titleRow}>
-        <div style={{ fontSize: 30, fontWeight: 600 }}>{gaugeTitle(gauge)}</div>
-        <div style={{ fontSize: 26, color: MUTED }}>{percent}% left</div>
+        <div style={{ fontSize: compact ? 22 : 30, fontWeight: 600 }}>
+          {gaugeTitle(gauge)}
+        </div>
+        <div style={{ fontSize: compact ? 18 : 26, color: MUTED }}>
+          {percent}% left
+        </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-        <div style={{ fontSize: 66, fontWeight: 600, lineHeight: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: compact ? 8 : 12 }}>
+        <div
+          style={{
+            fontSize: compact ? 42 : 66,
+            fontWeight: 600,
+            lineHeight: 1,
+          }}
+        >
           {formatAmount(gauge.remaining)}
         </div>
-        <div style={{ fontSize: 26, color: MUTED }}>
+        <div style={{ fontSize: compact ? 18 : 26, color: MUTED }}>
           of {formatAmount(gauge.capacity)}
         </div>
       </div>
-      <Bar fraction={percent / 100} height={26} />
+      <Bar fraction={percent / 100} height={compact ? 16 : 26} />
       <ProjectionLine
         text={projectionLine(gauge, timezone)}
         warning={gauge.warning}
-        fontSize={23}
+        fontSize={compact ? 16 : 23}
       />
     </div>
   );
 }
 
 /** A shorter window, a smaller gauge beside the main one. */
-function SecondaryGauge({ gauge, timezone }: { gauge: Gauge; timezone: string }) {
+function SecondaryGauge({
+  gauge,
+  timezone,
+  compact,
+}: {
+  gauge: Gauge;
+  timezone: string;
+  compact: boolean;
+}) {
   const percent = percentLeft(gauge);
   return (
-    <div style={{ ...block, gap: 10 }}>
-      <div style={{ fontSize: 24, fontWeight: 600 }}>{gaugeTitle(gauge)}</div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <div style={{ fontSize: 40, fontWeight: 600, lineHeight: 1 }}>
+    <div style={{ ...block, gap: compact ? 3 : 10 }}>
+      <div style={{ fontSize: compact ? 18 : 24, fontWeight: 600 }}>
+        {gaugeTitle(gauge)}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: compact ? 5 : 8 }}>
+        <div
+          style={{
+            fontSize: compact ? 30 : 40,
+            fontWeight: 600,
+            lineHeight: 1,
+          }}
+        >
           {formatAmount(gauge.remaining)}
         </div>
-        <div style={{ fontSize: 20, color: MUTED }}>
+        <div style={{ fontSize: compact ? 15 : 20, color: MUTED }}>
           of {formatAmount(gauge.capacity)}
         </div>
       </div>
-      <div style={{ fontSize: 20, color: MUTED }}>{percent}% left</div>
-      <Bar fraction={percent / 100} height={16} />
+      <div style={{ fontSize: compact ? 15 : 20, color: MUTED }}>
+        {percent}% left
+      </div>
+      <Bar fraction={percent / 100} height={compact ? 12 : 16} />
       <ProjectionLine
         text={projectionLine(gauge, timezone)}
         warning={gauge.warning}
-        fontSize={18}
+        fontSize={compact ? 14 : 18}
       />
     </div>
   );
@@ -195,8 +255,8 @@ function ProjectionLine({
 }
 
 /** This week's drain: the main gauge's remaining over its recent readings. */
-export const gaugeSparklineWidget: Widget = (data, size) => {
-  const primary = primaryGauge(gaugesFrom(data));
+export const gaugeSparklineWidget: Widget = (data, size, settings) => {
+  const primary = primaryGauge(gaugesForInstance(data, settings));
   if (primary === null) {
     return <Placeholder />;
   }
@@ -429,6 +489,9 @@ const SPARK_PAD_X = 28;
 const SPARK_PAD_Y = 20;
 const SPARK_TITLE = 40;
 
+/** Below this height the gauge uses its compact (one-grid-row) scale. */
+const COMPACT_BELOW = 220;
+
 const frame = {
   display: 'flex',
   flexDirection: 'column',
@@ -437,6 +500,11 @@ const frame = {
   boxSizing: 'border-box',
   padding: `${PAD}px`,
   color: '#000000',
+} as const;
+
+const compactFrame = {
+  ...frame,
+  padding: '12px 24px',
 } as const;
 
 const column = {

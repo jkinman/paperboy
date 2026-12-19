@@ -3,16 +3,22 @@
 /**
  * The emulator's panel (web/SPEC.md → Device emulator).
  *
- * A client component: it creates one tab's device ({@link createEmulator}) and
- * renders what that device sees — its fake panel (the pairing code it shows, or
- * the frame it last decoded at 800×480), its state, and the request log of every
- * call it made. The device itself knows nothing about React; this component is
- * only the view onto it.
+ * A client component: it creates the device for the addressable id
+ * ({@link createEmulator}) and renders what that device sees — its fake panel
+ * (the pairing code it shows, or the frame it last decoded at 800×480), its
+ * state, and the request log of every call it made. The device itself knows
+ * nothing about React; this component is only the view onto it.
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
-import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
+import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import {
   Card,
@@ -23,107 +29,184 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  createEmulator,
-  FACTORY_RESET_HOLD_MS,
-  tabStorage,
-  type Emulator,
-  type EmulatorFrame,
-  type EmulatorState,
-} from '@/emulator/device';
+import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
   NON_FULL_REFRESH_LIMIT,
-  refreshAnimation,
   shouldForceFull,
-  type RefreshStep,
-} from '@/emulator/refresh';
-
-/** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
-const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
-
-/** The pixel zooms offered for the 800×480 panel. */
-const ZOOMS = [1, 2] as const;
+} from '@/browser-device/core';
+import { drawFrame, paintStep } from '@/display/paint';
+import {
+  browserStorage,
+  createEmulator,
+  emulatorEntryState,
+  FACTORY_RESET_HOLD_MS,
+  type Emulator,
+  type EmulatorState,
+} from '@/emulator/device';
+import { refreshAnimation } from '@/emulator/refresh';
+import { PANEL_ZOOMS, panelSize, zoomLabel } from '@/lib/panel-zoom';
 
 /** How much faster than real time the debug controls can run the tab. */
 const SPEEDS = [1, 60, 600] as const;
 
-export function EmulatorPanel() {
+export function EmulatorPanel({ hwId }: { readonly hwId: string }) {
   const emulator = useMemo(
     () =>
       createEmulator({
         fetch: (input, init) => fetch(input, init),
-        storage: tabStorage(),
+        storage: browserStorage(),
+        hwId,
       }),
-    [],
+    [hwId],
   );
   const state = useSyncExternalStore(
     emulator.subscribe,
     emulator.getState,
-    emulator.getState,
+    // The store's server snapshot is the storage-free state before the tab
+    // starts, so the server render and the first client render agree; the
+    // effect below then checks this browser's record and starts the device.
+    emulator.getServerSnapshot,
+  );
+  // Read storage only after mount: the server cannot know whether this browser
+  // has a record for the addressable id, so its first render stays neutral.
+  const [entry, setEntry] = useState<'checking' | 'stored' | 'unstored'>(
+    'checking',
+  );
+  const tab = useSyncExternalStore(
+    emulator.subscribeTab,
+    emulator.getTabState,
+    emulator.getServerTabState,
   );
 
   useEffect(() => {
-    void emulator.start();
+    if (emulatorEntryState(browserStorage(), hwId) === 'unstored') {
+      setEntry('unstored');
+    } else {
+      setEntry('stored');
+      void emulator.start();
+    }
     return () => emulator.stop();
-  }, [emulator]);
+  }, [emulator, hwId]);
+
+  const pairAgain = () => {
+    setEntry('stored');
+    void emulator.start();
+  };
+
+  if (entry === 'unstored') {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>This emulator is not stored in this browser</CardTitle>
+          <CardDescription>
+            This browser has no saved pairing for this emulator URL. Pair again
+            to link the same device again; its name, rotation and settings stay
+            as they are.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start gap-4">
+          <p className="font-mono text-sm text-muted-foreground">{hwId}</p>
+          <Button type="button" onClick={pairAgain}>
+            Pair again
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const waiting = tab.status === 'waiting';
+  const paused = tab.status === 'passive';
+  const blocked = waiting || paused;
 
   return (
     <>
-      <Panel state={state} />
+      {blocked ? (
+        <AlreadyOpen onTakeover={() => void emulator.takeover()} />
+      ) : null}
 
-      <Keys emulator={emulator} />
+      {waiting ? null : <Panel state={state} />}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>This tab's device</CardTitle>
-          <CardDescription>
-            Each tab is its own device, with its own token, so two tabs can be
-            paired as two units.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-            <Fact label="State" value={state.phase} />
-            <Fact label="Device" value={state.deviceId ?? '—'} />
-            <Fact label="Hardware id" value={state.hwId} />
-            <Fact
-              label="Next poll"
-              value={
-                state.nextPollSeconds === null
-                  ? '—'
-                  : `${state.nextPollSeconds} s`
-              }
-            />
-            <Fact label="Wakes" value={String(state.wakes)} />
-            <Fact
-              label="Refreshes"
-              value={`${state.refreshCounts.full} full · ${state.refreshCounts.fast} fast · ${state.refreshCounts.partial} partial`}
-            />
-            <Fact
-              label="Since full"
-              value={
-                shouldForceFull(state.nonFullRefreshes)
-                  ? `${state.nonFullRefreshes} → full`
-                  : `${state.nonFullRefreshes}/${NON_FULL_REFRESH_LIMIT}`
-              }
-            />
-            <Fact
-              label="Failed attempts"
-              value={String(state.failedAttempts)}
-            />
-          </dl>
-          {state.lastError === null ? null : (
-            <p className="mt-4 text-sm text-destructive">
-              Last error: {state.lastError}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {blocked ? null : (
+        <>
+          <Keys emulator={emulator} />
 
-      <Controls emulator={emulator} state={state} />
+          <Card>
+            <CardHeader>
+              <CardTitle>This emulator&apos;s device</CardTitle>
+              <CardDescription>
+                Each emulator URL keeps its own device id and token in this
+                browser. Only one tab polls a given emulator id at a time.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+                <Fact label="State" value={state.phase} />
+                <Fact label="Device" value={state.deviceId ?? '—'} />
+                <Fact label="Hardware id" value={state.hwId} />
+                <Fact
+                  label="Next poll"
+                  value={
+                    state.nextPollSeconds === null
+                      ? '—'
+                      : `${state.nextPollSeconds} s`
+                  }
+                />
+                <Fact label="Wakes" value={String(state.wakes)} />
+                <Fact
+                  label="Refreshes"
+                  value={`${state.refreshCounts.full} full · ${state.refreshCounts.fast} fast · ${state.refreshCounts.partial} partial`}
+                />
+                <Fact
+                  label="Since full"
+                  value={
+                    shouldForceFull(state.nonFullRefreshes)
+                      ? `${state.nonFullRefreshes} → full`
+                      : `${state.nonFullRefreshes}/${NON_FULL_REFRESH_LIMIT}`
+                  }
+                />
+                <Fact
+                  label="Failed attempts"
+                  value={String(state.failedAttempts)}
+                />
+              </dl>
+              {state.lastError === null ? null : (
+                <p className="mt-4 text-sm text-destructive">
+                  Last error: {state.lastError}
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
-      <RequestLog state={state} />
+          <Controls emulator={emulator} state={state} />
+
+          <RequestLog state={state} />
+        </>
+      )}
     </>
+  );
+}
+
+/**
+ * Shown when another tab holds this emulator id's single active lease. The
+ * waiting (and, after a takeover, the paused) tab can claim the lease here;
+ * the other tab then pauses in turn.
+ */
+function AlreadyOpen({ onTakeover }: { readonly onTakeover: () => void }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>This emulator is already open in another tab</CardTitle>
+        <CardDescription>
+          Only one tab polls an emulator id at a time. Use this tab to take it
+          over; the other tab will pause.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button type="button" onClick={onTakeover}>
+          Use this tab
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -298,14 +381,14 @@ function Controls({
   );
 }
 
-/** The fake panel: the pairing code, or the last frame, with pixel zoom. */
+/** The fake panel: the pairing code, or the last frame, fitted by default, with pixel zoom. */
 function Panel({ state }: { readonly state: EmulatorState }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const speedRef = useRef(state.speed);
   useEffect(() => {
     speedRef.current = state.speed;
   }, [state.speed]);
-  const [zoom, setZoom] = useState<number>(ZOOMS[0]);
+  const [zoom, chooseZoom] = usePanelZoom();
 
   // Play each refresh as the real panel would: a full flashes black then white
   // before the frame appears, a fast flashes once, and a partial redraws only
@@ -335,9 +418,10 @@ function Panel({ state }: { readonly state: EmulatorState }) {
     };
   }, [state.frame]);
 
+  const size = zoom === 'fit' ? null : panelSize(zoom);
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-1.5">
           <CardTitle>Panel</CardTitle>
           <CardDescription>
@@ -346,30 +430,41 @@ function Panel({ state }: { readonly state: EmulatorState }) {
           </CardDescription>
         </div>
         <div className="flex gap-1">
-          {ZOOMS.map((option) => (
+          {PANEL_ZOOMS.map((option) => (
             <Button
-              key={option}
+              key={String(option)}
               type="button"
               size="sm"
               variant={option === zoom ? 'default' : 'outline'}
-              onClick={() => setZoom(option)}
+              onClick={() => chooseZoom(option)}
             >
-              {option}×
+              {zoomLabel(option)}
             </Button>
           ))}
         </div>
       </CardHeader>
       <CardContent>
-        <div className="relative overflow-auto rounded-md border bg-white">
+        <div
+          className={
+            size === null
+              ? 'relative overflow-hidden rounded-md border bg-white'
+              : 'relative overflow-auto rounded-md border bg-white'
+          }
+        >
           <canvas
             ref={canvasRef}
             width={PANEL_WIDTH}
             height={PANEL_HEIGHT}
             style={{
               display: 'block',
-              width: PANEL_WIDTH * zoom,
-              height: PANEL_HEIGHT * zoom,
               imageRendering: 'pixelated',
+              ...(size === null
+                ? {
+                    width: '100%',
+                    height: 'auto',
+                    aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
+                  }
+                : { width: size.width, height: size.height }),
             }}
           />
           {state.phase === 'pairing' ? <PairingCode state={state} /> : null}
@@ -487,74 +582,6 @@ function Fact({
       </dd>
     </div>
   );
-}
-
-/** The rectangle a refresh touches: a partial's window, or the whole panel. */
-function regionOf(window: FrameWindow | undefined): FrameWindow {
-  return window ?? { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT };
-}
-
-/** Paints one step of a refresh onto the canvas. */
-function paintStep(
-  canvas: HTMLCanvasElement,
-  step: RefreshStep,
-  frame: EmulatorFrame,
-): void {
-  const region = regionOf(step.region === 'window' ? frame.window : undefined);
-  if (step.look === 'frame') {
-    drawFrame(canvas, frame, region);
-    return;
-  }
-  fillRegion(canvas, step.look === 'flash-black' ? 0x00 : 0xff, region);
-}
-
-/** Paints a decoded frame onto the canvas, whole or only a partial's window. */
-function drawFrame(
-  canvas: HTMLCanvasElement | null,
-  frame: EmulatorFrame | null,
-  window?: FrameWindow,
-): void {
-  if (canvas === null) {
-    return;
-  }
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return;
-  }
-
-  const region = regionOf(window);
-  const image = context.createImageData(region.w, region.h);
-  if (frame === null) {
-    image.data.fill(0xff);
-  } else {
-    for (let row = 0; row < region.h; row += 1) {
-      for (let column = 0; column < region.w; column += 1) {
-        const level =
-          frame.pixels[(region.y + row) * PANEL_WIDTH + region.x + column];
-        const shade = PANEL_SHADES[level] ?? 0xff;
-        const offset = (row * region.w + column) * 4;
-        image.data[offset] = shade;
-        image.data[offset + 1] = shade;
-        image.data[offset + 2] = shade;
-        image.data[offset + 3] = 0xff;
-      }
-    }
-  }
-  context.putImageData(image, region.x, region.y);
-}
-
-/** Fills one rectangle with a solid gray, for a refresh's flash. */
-function fillRegion(
-  canvas: HTMLCanvasElement,
-  shade: number,
-  region: FrameWindow,
-): void {
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return;
-  }
-  context.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
-  context.fillRect(region.x, region.y, region.w, region.h);
 }
 
 /** A colour for the log's status, so a failure stands out. */

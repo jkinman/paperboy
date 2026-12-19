@@ -1,22 +1,34 @@
 /**
- * The emulator's page (web/SPEC.md → Device emulator).
+ * The emulator chooser (web/SPEC.md → Device emulator; ticket #103).
  *
- * A browser device for working without the hardware: it pairs with a code, keeps
- * its token per tab and draws the frames the server sends. It sits behind the
- * dashboard sign-in (the dashboard proxy guards every page). The device's
- * behaviour lives in `@/emulator/device`; the panel renders it.
+ * Bare `/emulator` lists the emulators saved in this browser with their
+ * dashboard Device name, hardware id and paired/unpaired state, and starts a
+ * fresh emulator at `/emulator/<emu-hwId>` on demand. It sits behind the
+ * dashboard sign-in (the dashboard proxy guards every page). The saved records
+ * live in browser storage, so the chooser reads them on the client; this
+ * protected server page supplies the owner's dashboard Device names.
  */
 
+import { runtimeDeps } from '@/api/runtime';
 import { DashboardShell } from '@/components/dashboard-shell';
+import { listDevices } from '@/dashboard/devices';
 
-import { EmulatorPanel } from './emulator-panel';
+import { EmulatorChooser } from './emulator-chooser';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Emulator · paperboy' };
 
-export default function EmulatorPage() {
+export default async function EmulatorPage() {
+  const { db, clock } = await runtimeDeps();
+  const devices = await listDevices(db, clock.now());
+  const names = devices.flatMap(({ hwId, name, kind }) =>
+    hwId !== null && kind === 'emulator' ? [{ hwId, name }] : [],
+  );
+
   return (
     <DashboardShell title="Emulator">
-      <EmulatorPanel />
+      <EmulatorChooser devices={names} />
     </DashboardShell>
   );
 }

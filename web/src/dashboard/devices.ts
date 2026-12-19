@@ -24,14 +24,33 @@ import { isPairingCode, type Status } from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices, frames, type DeviceMode } from '../db/schema';
+import {
+  deviceKind,
+  type DeviceKind,
+} from '../device/kind';
 import { claimPairingCode } from '../device/pairing';
 import {
   renameDevice as renameDeviceRow,
   requestForceFull,
 } from '../device/devices';
 
+export { deviceKind, type DeviceKind };
+
 /** The longest name the owner can give a device, so the list stays readable. */
 export const MAX_DEVICE_NAME_LENGTH = 60;
+
+/**
+ * The compact pairing guide's copy on the Devices page: where to open the
+ * browser display, how to install it on the home screen and how pairing works.
+ */
+export const BROWSER_DISPLAY_PAIRING_GUIDE = {
+  path: '/display',
+  steps: [
+    'Open /display on the iPad in Safari.',
+    'Tap Share, then Add to Home Screen, and open paperboy from the home screen.',
+    'Type the pairing code shown on the Browser display into Pair a device above.',
+  ],
+} as const;
 
 /** A device is marked offline once it has missed three of its own polls. */
 export const OFFLINE_AFTER_MISSED_POLLS = 3;
@@ -59,6 +78,18 @@ export interface DeviceSummary {
   readonly id: string;
   readonly name: string;
   readonly hwId: string | null;
+  /** Derived from the hwId and firmware prefixes, never stored. */
+  readonly kind: DeviceKind;
+  /** The row's kind label; null for hardware, which needs none. */
+  readonly kindLabel: string | null;
+  /**
+   * Whether this Device reports real hardware telemetry. Browser displays and
+   * emulators send fake signal, awake, wakes, reset reason, heap and battery
+   * values, which the page hides.
+   */
+  readonly showsHardwareTelemetry: boolean;
+  /** The addressable emulator page; null for hardware and browser displays. */
+  readonly emulatorHref: string | null;
   readonly createdAt: Date;
   /** The last poll; null until the device has fetched a frame. */
   readonly lastSeenAt: Date | null;
@@ -154,11 +185,32 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
     .leftJoin(frames, eq(frames.deviceId, devices.id))
     .orderBy(desc(devices.createdAt));
 
-  return rows.map((row) => ({
-    ...row,
-    thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
-    online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
-  }));
+  return rows.map((row) => {
+    const kind = deviceKind(row.hwId, row.status?.fw);
+    return {
+      ...row,
+      kind,
+      kindLabel: kindLabel(kind),
+      showsHardwareTelemetry: kind === 'hardware',
+      emulatorHref:
+        kind === 'emulator' && row.hwId !== null
+          ? `/emulator/${encodeURIComponent(row.hwId)}`
+          : null,
+      thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
+      online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
+    };
+  });
+}
+
+function kindLabel(kind: DeviceKind): string | null {
+  switch (kind) {
+    case 'browser-display':
+      return 'Browser display';
+    case 'emulator':
+      return 'Emulator';
+    case 'hardware':
+      return null;
+  }
 }
 
 /**

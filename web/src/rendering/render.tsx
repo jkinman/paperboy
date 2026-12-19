@@ -111,9 +111,10 @@ function placeWidget(instance: WidgetInstance, data: WidgetData) {
         width: box.w,
         height: box.h,
         display: 'flex',
+        overflow: 'hidden',
       }}
     >
-      {instance.widget(data, { width: box.w, height: box.h })}
+      {instance.widget(data, { width: box.w, height: box.h }, instance.settings)}
     </div>
   );
 }

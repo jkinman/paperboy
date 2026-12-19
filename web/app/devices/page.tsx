@@ -4,16 +4,19 @@
  * One screen of the dashboard: pair a device by typing the code off its panel,
  * and the list of devices already paired with the status each one last
  * reported (online or offline, last seen, RSSI, firmware, awake time, wakes,
- * reset reason, memory, battery, refresh counts and its recent log lines). It
- * reads the database directly through the dashboard's device module; the pair
- * form's work happens in the `pairDeviceAction` server action.
+ * reset reason, memory, battery, refresh counts and its recent log lines).
+ * Browser displays and emulators are labelled and hide their fake hardware
+ * telemetry; emulator rows link to `/emulator/<hwId>`, and a compact card
+ * gives the browser display pairing guide. It reads the database directly through the
+ * dashboard's device module; the pair form's work happens in the
+ * `pairDeviceAction` server action.
  */
 
 import type { ReactNode } from 'react';
 import type { Status } from 'protocol';
 
 import { DashboardShell } from '@/components/dashboard-shell';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -25,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { runtimeDeps } from '@/api/runtime';
 import {
+  BROWSER_DISPLAY_PAIRING_GUIDE,
   listDevices,
   MAX_DEVICE_NAME_LENGTH,
   type DeviceSummary,
@@ -61,6 +65,26 @@ export default async function DevicesPage() {
         </CardHeader>
         <CardContent>
           <PairDeviceForm />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Browser display</CardTitle>
+          <CardDescription>
+            Open{' '}
+            <code className="font-mono">
+              {BROWSER_DISPLAY_PAIRING_GUIDE.path}
+            </code>{' '}
+            on the iPad to pair it as a Browser display.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            {BROWSER_DISPLAY_PAIRING_GUIDE.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
         </CardContent>
       </Card>
 
@@ -103,7 +127,14 @@ function DeviceRow({
             <div className="flex items-start gap-3">
               <Thumbnail device={device} />
               <div className="flex flex-col gap-0.5">
-                <span className="font-medium">{device.name}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{device.name}</span>
+                  {device.kindLabel ? (
+                    <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+                      {device.kindLabel}
+                    </span>
+                  ) : null}
+                </div>
                 <span className="text-sm text-muted-foreground">
                   {device.hwId ?? 'no hardware id'}
                 </span>
@@ -119,7 +150,10 @@ function DeviceRow({
             </div>
           </div>
           {device.status ? (
-            <DeviceStatus status={device.status} />
+            <DeviceStatus
+              status={device.status}
+              showHardwareTelemetry={device.showsHardwareTelemetry}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">
               Paired {formatDay(device.createdAt)} · no status reported yet
@@ -137,7 +171,7 @@ function DeviceRow({
 function Thumbnail({ device }: { readonly device: DeviceSummary }) {
   if (device.thumbnail === null) {
     return (
-      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground">
+      <div className="flex h-20 w-32 max-w-full shrink-0 items-center justify-center rounded-md border text-xs text-muted-foreground">
         No frame yet
       </div>
     );
@@ -150,7 +184,7 @@ function Thumbnail({ device }: { readonly device: DeviceSummary }) {
       alt={`Last frame on ${device.name}`}
       width={160}
       height={96}
-      className="h-auto w-32 shrink-0 rounded-md border"
+      className="h-auto w-32 max-w-full shrink-0 rounded-md border"
     />
   );
 }
@@ -180,7 +214,15 @@ function DeviceActions({ device }: { readonly device: DeviceSummary }) {
           Rename
         </Button>
       </form>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {device.emulatorHref ? (
+          <a
+            href={device.emulatorHref}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Open emulator
+          </a>
+        ) : null}
         <form action={forceFullRefreshAction}>
           <input type="hidden" name="id" value={device.id} />
           <Button type="submit" variant="outline" size="sm">
@@ -229,18 +271,28 @@ function StateBadge({
 }
 
 /** The fields of a device's last status report, laid out for a phone. */
-function DeviceStatus({ status }: { readonly status: Status }) {
+function DeviceStatus({
+  status,
+  showHardwareTelemetry,
+}: {
+  readonly status: Status;
+  readonly showHardwareTelemetry: boolean;
+}) {
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
         <Field label="Firmware">{status.fw}</Field>
-        <Field label="Signal">{status.rssi} dBm</Field>
-        <Field label="Awake">{formatAwake(status.awakeMs)}</Field>
-        <Field label="Wakes">{status.wakes}</Field>
-        <Field label="Reset">{status.resetReason}</Field>
-        <Field label="Heap free">{formatBytes(status.heapFree)}</Field>
-        {status.batteryMv !== undefined ? (
-          <Field label="Battery">{formatBattery(status.batteryMv)}</Field>
+        {showHardwareTelemetry ? (
+          <>
+            <Field label="Signal">{status.rssi} dBm</Field>
+            <Field label="Awake">{formatAwake(status.awakeMs)}</Field>
+            <Field label="Wakes">{status.wakes}</Field>
+            <Field label="Reset">{status.resetReason}</Field>
+            <Field label="Heap free">{formatBytes(status.heapFree)}</Field>
+            {status.batteryMv !== undefined ? (
+              <Field label="Battery">{formatBattery(status.batteryMv)}</Field>
+            ) : null}
+          </>
         ) : null}
         <Field label="Refreshes">
           {status.refreshCounts.full} full · {status.refreshCounts.fast} fast ·{' '}

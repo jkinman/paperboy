@@ -292,22 +292,78 @@ describe('settings', () => {
     });
   });
 
-  it('saves what the Settings form was given', async () => {
+  it('looks up the weather coordinates from the city name on save', async () => {
     const api = await harness();
     const form = new FormData();
     form.set('timezone', 'Europe/London');
     form.set('units', 'imperial');
     form.set('weatherLocationName', 'London');
-    form.set('weatherLocationLatitude', '51.5');
-    form.set('weatherLocationLongitude', '-0.12');
     form.set('budgets', 'openrouter = 20\nanthropic = 100.5');
 
-    const result = await api.settings.saveForm(form);
+    let lookedUp: string | undefined;
+    const result = await api.settings.saveForm(form, async (name) => {
+      lookedUp = name;
+      return { name: 'London', latitude: 51.5072, longitude: -0.1276 };
+    });
     expect(result.ok).toBe(true);
 
+    expect(lookedUp).toBe('London');
     const saved = await api.settings.read();
     expect(saved.budgets).toEqual({ openrouter: 20, anthropic: 100.5 });
-    expect(saved.weatherLocation?.name).toBe('London');
+    expect(saved.weatherLocation).toEqual({
+      name: 'London',
+      latitude: 51.5072,
+      longitude: -0.1276,
+    });
+  });
+
+  it('keeps the stored coordinates when the city name is unchanged', async () => {
+    const api = await harness();
+    await api.settings.write({
+      weatherLocation: { name: 'London', latitude: 51.5072, longitude: -0.1276 },
+    });
+    const form = new FormData();
+    form.set('timezone', 'Europe/London');
+    form.set('units', 'metric');
+    form.set('weatherLocationName', 'London');
+    form.set('budgets', '');
+
+    const result = await api.settings.saveForm(form, async () => {
+      throw new Error('the unchanged city must not be looked up again');
+    });
+    expect(result.ok).toBe(true);
+    expect((await api.settings.read()).weatherLocation).toEqual({
+      name: 'London',
+      latitude: 51.5072,
+      longitude: -0.1276,
+    });
+  });
+
+  it('turns weather off when the city is blank and reports an unknown city', async () => {
+    const api = await harness();
+    await api.settings.write({
+      weatherLocation: { name: 'London', latitude: 51.5072, longitude: -0.1276 },
+    });
+    const unknown = new FormData();
+    unknown.set('timezone', 'UTC');
+    unknown.set('units', 'metric');
+    unknown.set('weatherLocationName', 'Nowhereville');
+    unknown.set('budgets', '');
+    const failed = await api.settings.saveForm(unknown, async () => null);
+    expect(failed.ok).toBe(false);
+    expect(failed.message).toContain('Nowhereville');
+    expect((await api.settings.read()).weatherLocation?.name).toBe('London');
+
+    const blank = new FormData();
+    blank.set('timezone', 'UTC');
+    blank.set('units', 'metric');
+    blank.set('weatherLocationName', '');
+    blank.set('budgets', '');
+    const cleared = await api.settings.saveForm(blank, async () => {
+      throw new Error('a blank city must not be looked up');
+    });
+    expect(cleared.ok).toBe(true);
+    expect((await api.settings.read()).weatherLocation).toBeNull();
   });
 
   it('refuses a malformed budget line instead of storing it', async () => {

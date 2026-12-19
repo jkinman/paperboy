@@ -101,6 +101,24 @@ describe('the Layout editor screen', () => {
       // A default placement always fits on the 4x3 grid.
       expect(option.defaultCols).toBeLessThanOrEqual(4);
       expect(option.defaultRows).toBeLessThanOrEqual(3);
+      expect(Array.isArray(option.settingsFields)).toBe(true);
+      expect(option.settingsHelp).not.toBe('');
+    }
+
+    // Both gauge widgets expose a structured source selector; the others say
+    // plainly that they have no per-widget options.
+    for (const type of ['gauge', 'gauge-sparkline']) {
+      const gauge = options.find((option) => option.type === type);
+      expect(gauge?.settingsFields).toEqual([
+        expect.objectContaining({
+          kind: 'select',
+          name: 'provider',
+          choices: expect.arrayContaining([
+            expect.objectContaining({ value: 'openrouter' }),
+            expect.objectContaining({ value: 'anthropic' }),
+          ]),
+        }),
+      ]);
     }
   });
 
@@ -186,8 +204,9 @@ describe('the Layout editor screen', () => {
       id: 'full',
       name: 'Full',
       widgets: [
-        widget('hello', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }, {
-          settings: { days: 3 },
+        widget('gauge', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }, {
+          type: 'gauge',
+          settings: { provider: 'openrouter' },
         }),
       ],
     });
@@ -196,8 +215,9 @@ describe('the Layout editor screen', () => {
     const before = await api.device().getFrame();
 
     const saved = await api.dashboard.layouts.save(layout.id, [
-      widget('hello', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }, {
-        settings: { days: 7 },
+      widget('gauge', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }, {
+        type: 'gauge',
+        settings: { provider: 'anthropic' },
       }),
     ]);
     expect(saved.ok).toBe(true);
@@ -207,5 +227,38 @@ describe('the Layout editor screen', () => {
     const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
     expect(after.status).toBe(200);
     expect(after.etag).not.toBe(before.etag);
+  });
+
+  it('refuses invalid per-widget settings before writing anything', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'full',
+      name: 'Full',
+      widgets: [
+        widget('gauge', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }, {
+          type: 'gauge',
+          settings: { provider: 'openrouter' },
+        }),
+      ],
+    });
+    await deviceOn(api, layout.id);
+    const before = await api.device().getFrame();
+
+    const rejected = await api.dashboard.layouts.save(layout.id, [
+      widget('gauge', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }, {
+        type: 'gauge',
+        settings: { provider: 'clog' },
+      }),
+    ]);
+    expect(rejected).toEqual(
+      expect.objectContaining({
+        ok: false,
+        reason: 'invalidSettings',
+        id: 'gauge',
+      }),
+    );
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(304);
   });
 });
