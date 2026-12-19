@@ -94,7 +94,6 @@ import {
 import type { RenderedFrame } from '../src/rendering';
 import {
   readGauges,
-  readReadings,
   recordReadings,
   type Gauge,
   type Reading,
@@ -268,9 +267,8 @@ export interface SettingsClient extends QuietHoursActions {
 }
 
 export interface GaugesClient {
-  record(readings: readonly Reading[], now?: Date): Promise<void>;
+  record(readings: readonly Reading[]): Promise<void>;
   read(): Promise<Gauge[]>;
-  readings(gaugeId?: string): Promise<Reading[]>;
 }
 
 export interface IngestClient {
@@ -502,14 +500,11 @@ export async function createApiHarness(
       ...quietHoursActions,
     },
     gauges: {
-      record(readings, now) {
-        return recordReadings(db, readings, now ?? clock.now());
+      record(readings) {
+        return recordReadings(db, readings);
       },
       async read() {
         return readGauges(db, await readSettings(db), clock.now());
-      },
-      readings(gaugeId) {
-        return readReadings(db, gaugeId === undefined ? {} : { gaugeId });
       },
     },
     ingest: {

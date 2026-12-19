@@ -5,13 +5,11 @@ export { gaugesLayout } from './layouts/gauges';
 export { weatherLayout } from './layouts/weather';
 export { openRouterModelsLayout } from './layouts/openrouter-models';
 export {
-  formatInstant,
-  gaugeSparklineWidget,
   gaugeWidget,
   gaugesFrom,
   percentLeft,
   primaryGauge,
-  projectionLine,
+  resetLine,
   secondaryGauge,
 } from './widgets/gauge';
 export { helloWidget } from './widgets/hello';

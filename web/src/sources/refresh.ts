@@ -55,7 +55,7 @@ export async function refreshDueSources(
       await recordSourceSuccess(db, id, value, now);
       const readings = definition.readings?.(value, now) ?? [];
       if (readings.length > 0) {
-        await recordReadings(db, readings, now);
+        await recordReadings(db, readings);
       }
       results.push({ id, status: 'fetched' });
     } catch (cause) {

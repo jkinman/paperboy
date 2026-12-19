@@ -3,13 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { computeGauge, type Gauge, type Reading } from '../src/gauges';
+import type { Gauge } from '../src/gauges';
 import {
   render,
   gaugesFrom,
   percentLeft,
   primaryGauge,
-  projectionLine,
+  resetLine,
   secondaryGauge,
   widgetFor,
   type WidgetData,
@@ -18,7 +18,6 @@ import { gaugesLayout } from '../src/rendering/layouts/gauges';
 import { DEFAULT_SETTINGS } from '../src/settings/settings';
 import {
   createOpenRouterFetcher,
-  openRouterReadings,
   openRouterSource,
   OPENROUTER_SOURCE_ID,
   parseOpenRouterCredits,
@@ -143,24 +142,6 @@ describe('the OpenRouter source through the server', () => {
     expect(balance?.resetsAt?.toISOString()).toBe('2026-12-21T00:00:00.000Z');
   });
 
-  it('measures the account against the last top-up the history shows', () => {
-    const readings = [
-      ...openRouterReadings(
-        parseOpenRouterCredits({ data: { total_credits: 600, total_usage: 590 } }),
-        new Date('2026-12-01T00:00:00.000Z'),
-      ),
-      ...openRouterReadings(
-        parseOpenRouterCredits({ data: { total_credits: 620, total_usage: 595 } }),
-        new Date('2026-12-15T00:00:00.000Z'),
-      ),
-    ];
-
-    const gauge = computeGauge(readings, { now: AT, timezone: 'UTC' });
-    expect(gauge?.capacity).toBe(25);
-    expect(gauge?.remaining).toBe(25);
-    expect(gauge?.resetsAt).toBeNull();
-  });
-
   it('reports a clear error when the key is not configured', async () => {
     const fetcher = createOpenRouterFetcher({
       apiKey: undefined,
@@ -175,43 +156,9 @@ describe('the OpenRouter source through the server', () => {
   });
 });
 
-function balance(at: string, remaining: number): Reading {
-  return {
-    kind: 'balance',
-    provider: 'openrouter',
-    window: 'balance',
-    label: 'Balance',
-    at: new Date(at),
-    balance: remaining,
-    topUp: 50,
-    resetsAt: null,
-  };
-}
-
-function allowance(
-  at: string,
-  used: number,
-  overrides: { readonly window?: string; readonly label?: string; readonly resetsAt?: string } = {},
-): Reading {
-  return {
-    kind: 'allowance',
-    provider: 'anthropic',
-    window: overrides.window ?? 'week',
-    label: overrides.label ?? 'Weekly',
-    at: new Date(at),
-    limit: 100,
-    used,
-    resetsAt: new Date(overrides.resetsAt ?? '2026-12-21T00:00:00.000Z'),
-  };
-}
-
-function gaugeData(
-  gauges: readonly Gauge[],
-  readings: readonly Reading[] = [],
-): WidgetData {
+function gaugeData(gauges: readonly Gauge[]): WidgetData {
   return {
     gauges,
-    gaugeReadings: readings,
     settings: { ...DEFAULT_SETTINGS, timezone: 'Europe/London' },
   };
 }
@@ -225,19 +172,7 @@ const healthy: Gauge = {
   capacity: 50,
   remaining: 31.25,
   resetsAt: null,
-  burnRate: 0.35,
-  projection: new Date('2026-12-22T05:17:00.000Z'),
-  warning: false,
   at: AT,
-};
-
-const warning: Gauge = {
-  ...healthy,
-  remaining: 6.1,
-  resetsAt: new Date('2026-12-21T09:00:00.000Z'),
-  burnRate: 2.4,
-  projection: new Date('2026-12-20T11:26:00.000Z'),
-  warning: true,
 };
 
 const weekly: Gauge = {
@@ -249,9 +184,6 @@ const weekly: Gauge = {
   capacity: 100,
   remaining: 62,
   resetsAt: new Date('2026-12-21T00:00:00.000Z'),
-  burnRate: 0.5,
-  projection: new Date('2026-12-23T16:00:00.000Z'),
-  warning: false,
   at: AT,
 };
 
@@ -264,51 +196,21 @@ const fiveHour: Gauge = {
   capacity: 100,
   remaining: 41,
   resetsAt: new Date('2026-12-18T15:00:00.000Z'),
-  burnRate: 8,
-  projection: new Date('2026-12-18T17:08:00.000Z'),
-  warning: false,
   at: AT,
 };
 
-const healthyReadings: Reading[] = [
-  balance('2026-12-14T09:00:00.000Z', 50),
-  balance('2026-12-15T09:00:00.000Z', 46),
-  balance('2026-12-16T09:00:00.000Z', 42),
-  balance('2026-12-17T09:00:00.000Z', 37.5),
-  balance('2026-12-18T09:00:00.000Z', 33.5),
-  balance('2026-12-18T12:00:00.000Z', 31.25),
-];
-
-const warningReadings: Reading[] = [
-  balance('2026-12-17T12:00:00.000Z', 22),
-  balance('2026-12-18T00:00:00.000Z', 16),
-  balance('2026-12-18T06:00:00.000Z', 10.5),
-  balance('2026-12-18T12:00:00.000Z', 6.1),
-];
-
-const weekReadings: Reading[] = [
-  allowance('2026-12-14T00:00:00.000Z', 0),
-  allowance('2026-12-15T00:00:00.000Z', 8),
-  allowance('2026-12-16T00:00:00.000Z', 16),
-  allowance('2026-12-17T00:00:00.000Z', 24),
-  allowance('2026-12-18T00:00:00.000Z', 31),
-  allowance('2026-12-18T12:00:00.000Z', 38),
-  allowance('2026-12-18T12:00:00.000Z', 20, { window: '5h', label: '5-hour' }),
-];
-
 describe('the gauge widget is registered', () => {
-  it('maps the stored type names to the gauge and its sparkline', () => {
+  it('maps the stored type name to the gauge', () => {
     expect(widgetFor('gauge')).not.toBeNull();
-    expect(widgetFor('gauge-sparkline')).not.toBeNull();
   });
 });
 
 describe('the gauge, never usage', () => {
   it('reads remaining, so a nearly-spent gauge shows a small share left', () => {
-    expect('used' in warning).toBe(false);
+    expect('used' in fiveHour).toBe(false);
     expect(percentLeft(healthy)).toBe(63);
-    expect(percentLeft(warning)).toBe(12);
     expect(percentLeft(weekly)).toBe(62);
+    expect(percentLeft(fiveHour)).toBe(41);
   });
 
   it('keeps a slot for the balance beside a weekly and a short-window gauge', () => {
@@ -321,46 +223,42 @@ describe('the gauge, never usage', () => {
     expect(secondaryGauge(gaugesFrom(gaugeData([healthy])))).toBeNull();
   });
 
-  it('writes the projection line as the ticket shows it', () => {
-    expect(projectionLine(healthy, 'Europe/London')).toBe('empty Tue 05:17');
-    expect(projectionLine(warning, 'Europe/London')).toBe(
-      'empty Sun 11:26 · reset Mon 09:00',
-    );
+  it('writes the reset line from the latest reading only', () => {
+    expect(resetLine(weekly, 'Europe/London')).toBe('resets Mon 00:00');
+    expect(resetLine(fiveHour, 'Europe/London')).toBe('resets Fri 15:00');
+    expect(resetLine(healthy, 'Europe/London')).toBe('');
   });
 });
 
 describe('the gauge layout golden frames', () => {
-  it('renders a healthy week to committed bytes and a reviewable PNG', async () => {
-    const frame = await render(gaugesLayout, gaugeData([healthy], healthyReadings));
+  it('renders a healthy balance to committed bytes and a reviewable PNG', async () => {
+    const frame = await render(gaugesLayout, gaugeData([healthy]));
 
     expect(frame.gray2).toHaveLength(96_000);
     expect(frame.bw1).toHaveLength(48_000);
     await expectGoldenFrame('gauge-healthy', frame);
   });
 
-  it('renders a week projected to run out before its reset in the warning style', async () => {
-    const frame = await render(gaugesLayout, gaugeData([warning], warningReadings));
+  it('renders a weekly allowance with its reset', async () => {
+    const frame = await render(gaugesLayout, gaugeData([weekly]));
 
-    await expectGoldenFrame('gauge-warning', frame);
+    await expectGoldenFrame('gauge-weekly', frame);
   });
 
   it('renders a weekly gauge with a smaller secondary short-window gauge', async () => {
-    const frame = await render(gaugesLayout, gaugeData([weekly, fiveHour], weekReadings));
+    const frame = await render(gaugesLayout, gaugeData([weekly, fiveHour]));
 
     await expectGoldenFrame('gauge-secondary', frame);
   });
 
   it('renders the balance beside a weekly and a short-window gauge (story 55)', async () => {
-    const frame = await render(
-      gaugesLayout,
-      gaugeData([fiveHour, weekly, healthy], weekReadings),
-    );
+    const frame = await render(gaugesLayout, gaugeData([fiveHour, weekly, healthy]));
 
     await expectGoldenFrame('gauge-balance-secondary', frame);
   });
 
   it('renders the same bytes on every run, from bundled fonts and no network', async () => {
-    const data = gaugeData([weekly, fiveHour], weekReadings);
+    const data = gaugeData([weekly, fiveHour]);
     const first = await render(gaugesLayout, data);
     const second = await render(gaugesLayout, data);
 

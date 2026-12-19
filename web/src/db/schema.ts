@@ -134,15 +134,11 @@ export const sourceStates = sqliteTable('source_states', {
 
 export type SourceStateRow = typeof sourceStates.$inferSelect;
 
-export const gaugeReadings = sqliteTable(
-  'gauge_readings',
-  {
-    gaugeId: text('gauge_id').notNull(),
-    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
-    reading: text('reading').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.gaugeId, table.at] })],
-);
+export const gaugeReadings = sqliteTable('gauge_readings', {
+  gaugeId: text('gauge_id').primaryKey(),
+  at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+  reading: text('reading').notNull(),
+});
 
 export type GaugeReadingRow = typeof gaugeReadings.$inferSelect;
 

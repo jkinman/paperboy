@@ -43,7 +43,7 @@ One Next.js app does all the server-side work:
 - **Cron, every minute** (Vercel Pro allows this): refresh each source that is due, then mark affected frames stale.
 - **Device poll:** if the frame is stale, render it and cache it, otherwise return `304`. Rendering happens on demand, never on a timer.
 - **Reporter push or attention request:** mark affected frames stale. The next poll (≤ 60 s) picks up the change.
-- **Readings history:** gauge readings are stored at most once every 5 minutes per allowance, and pruned after **90 days**.
+- **Latest gauge reading:** each gauge stores only its latest reading, upserted on every reporter push or source fetch.
 
 ## v1 sources and widgets
 
@@ -55,9 +55,9 @@ One Next.js app does all the server-side work:
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 
 ### Gauges
-- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the last top-up.
-- **Gauge** = remaining (never used). Show **burn rate** and a **projection**, for example "empty Thu 14:00 · reset Fri 09:00". Switch to a warning style when the projection lands before the reset.
-- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge. A small sparkline shows this week's drain.
+- Every usage source maps onto **allowances** (which reset) and **balances** (which don't). A balance with a weekly **budget** behaves like an allowance that resets on Monday; without one, it's measured against the top-up in its latest reading.
+- **Gauge** = remaining (never used) plus the reset time from the latest reading, for example "resets Mon 00:00".
+- The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge.
 - Adding a provider means adding one source module; no widget changes.
 - **Claude plan usage** is fetched by the server, with nothing running on the owner's computers. Anthropic has no public API for plan limits, and a `claude setup-token` token lacks the scope the `/api/oauth/usage` endpoint needs. Instead, every 5 minutes the server sends a 1-token Haiku request with that token (Doppler: `CLAUDE_CODE_OAUTH_TOKEN`, valid a year) and reads the account's usage from the undocumented `anthropic-ratelimit-unified-{5h,7d}-{utilization,reset}` response headers. The usage is account-wide, so it covers every machine, the web and the phone. A `429` still carries the headers and reads as 100%.
 

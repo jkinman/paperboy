@@ -310,15 +310,6 @@ const WIDGET_METADATA: Readonly<
     settingsHelp:
       'Choose which provider’s readings this gauge shows, so two gauges can show different sources.',
   },
-  'gauge-sparkline': {
-    label: 'Gauge sparkline',
-    cols: 4,
-    rows: 1,
-    quantise: 'dither',
-    settingsFields: [GAUGE_SOURCE_FIELD],
-    settingsHelp:
-      'Choose which provider’s weekly drain this sparkline plots.',
-  },
   'openrouter-models': {
     label: 'OpenRouter models',
     cols: 4,
