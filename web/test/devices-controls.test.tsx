@@ -32,6 +32,7 @@ function summary(overrides: Partial<DeviceSummary> = {}): DeviceSummary {
     lastStatusAt: null,
     online: false,
     thumbnail: null,
+    viewLinks: [],
     ...overrides,
   };
 }

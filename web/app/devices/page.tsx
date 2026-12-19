@@ -6,17 +6,19 @@
  * reported (online or offline, last seen, RSSI, firmware, awake time, wakes,
  * reset reason, memory, battery, refresh counts and its recent log lines).
  * Browser displays and emulators are labelled and hide their fake hardware
- * telemetry; emulator rows link to `/emulator/<hwId>`, and a compact card
- * launches the browser display and gives its pairing guide. It reads the
- * database directly through the dashboard's device module; the pair form's
- * work happens in the `pairDeviceAction` server action.
+ * telemetry; emulator rows link to `/emulator/<hwId>`, and every row has an
+ * **Open in browser** action that mints a view link and opens
+ * `/display/<deviceId>#k=<token>` (ADR 0013) and lists the device's view links
+ * with **Revoke**. It reads the database directly through the dashboard's
+ * device module; the pair form's work happens in the `pairDeviceAction` server
+ * action.
  */
 
 import type { ReactNode } from 'react';
 import type { Status } from 'protocol';
 
 import { DashboardShell } from '@/components/dashboard-shell';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -28,18 +30,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { runtimeDeps } from '@/api/runtime';
 import {
-  BROWSER_DISPLAY_PAIRING_GUIDE,
   listDevices,
   MAX_DEVICE_NAME_LENGTH,
   type DeviceSummary,
+  type DeviceViewLinkSummary,
 } from '@/dashboard/devices';
 import { listLayoutOptions, type LayoutOption } from '@/dashboard/layouts';
 
 import {
   forceFullRefreshAction,
   openEmulatorAction,
+  openInBrowserAction,
   removeDeviceAction,
   renameDeviceAction,
+  revokeViewLinkAction,
 } from './actions';
 import { DeviceControls } from './device-controls';
 import { PairDeviceForm } from './pair-device-form';
@@ -66,34 +70,6 @@ export default async function DevicesPage() {
         </CardHeader>
         <CardContent>
           <PairDeviceForm />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Browser display</CardTitle>
-          <CardDescription>
-            Run{' '}
-            <code className="font-mono">
-              {BROWSER_DISPLAY_PAIRING_GUIDE.path}
-            </code>{' '}
-            in a tablet browser as a desk display. Opens in a new tab.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-start gap-4">
-          <a
-            href={BROWSER_DISPLAY_PAIRING_GUIDE.path}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonVariants({ variant: 'default' })}
-          >
-            Open browser display
-          </a>
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-            {BROWSER_DISPLAY_PAIRING_GUIDE.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
         </CardContent>
       </Card>
 
@@ -169,6 +145,7 @@ function DeviceRow({
             </p>
           )}
           <DeviceControls device={device} layouts={layouts} />
+          <DeviceViewLinks links={device.viewLinks} />
           <DeviceActions device={device} />
         </CardContent>
       </Card>
@@ -198,7 +175,49 @@ function Thumbnail({ device }: { readonly device: DeviceSummary }) {
   );
 }
 
-/** Rename, force a full refresh and remove, as the owner does from the list. */
+/** One device's view links, with a Revoke per link (ADR 0013, #128). */
+function DeviceViewLinks({
+  links,
+}: {
+  readonly links: readonly DeviceViewLinkSummary[];
+}) {
+  if (links.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <span className="text-xs uppercase tracking-wide text-muted-foreground">
+        View links
+      </span>
+      <ul className="flex flex-col gap-1 text-sm">
+        {links.map((link) => (
+          <li
+            key={link.id}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <span className="text-muted-foreground">
+              Created {formatDay(link.createdAt)} ·{' '}
+              {link.lastUsedAt
+                ? `Last used ${formatDateTime(link.lastUsedAt)}`
+                : 'never used'}
+            </span>
+            <form action={revokeViewLinkAction}>
+              <input type="hidden" name="id" value={link.id} />
+              <Button type="submit" variant="outline" size="sm">
+                Revoke
+              </Button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Rename, open in a browser view, force a full refresh and remove, as the owner
+ * does from the list.
+ */
 function DeviceActions({ device }: { readonly device: DeviceSummary }) {
   return (
     <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-end sm:justify-between">
@@ -232,6 +251,12 @@ function DeviceActions({ device }: { readonly device: DeviceSummary }) {
             </Button>
           </form>
         ) : null}
+        <form action={openInBrowserAction}>
+          <input type="hidden" name="id" value={device.id} />
+          <Button type="submit" variant="outline" size="sm">
+            Open in browser
+          </Button>
+        </form>
         <form action={forceFullRefreshAction}>
           <input type="hidden" name="id" value={device.id} />
           <Button type="submit" variant="outline" size="sm">
