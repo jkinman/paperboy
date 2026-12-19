@@ -311,7 +311,7 @@ export interface BrowserDevice {
 export { memoryStorage } from '../lib/browser-storage';
 
 /** The backoff before the attempt after `failures` consecutive failures. */
-function backoffSeconds(failures: number): number {
+export function backoffSeconds(failures: number): number {
   const index = Math.min(
     Math.max(failures - 1, 0),
     OFFLINE_BACKOFF_SECONDS.length - 1,
@@ -926,7 +926,7 @@ export function createBrowserDevice(
 }
 
 /** Decodes a `200` frame body into full-panel pixels using the shared codec. */
-function decodeFrame(
+export function decodeFrame(
   response: Response,
   bytes: Uint8Array,
   previous: BrowserDeviceFrame | null,
@@ -980,7 +980,7 @@ function parseWindow(value: string | null): FrameWindow | undefined {
 }
 
 /** Seconds until the next poll, from `X-Paperboy-Next`. */
-function nextPollSeconds(response: Response): number {
+export function nextPollSeconds(response: Response): number {
   const value = Number(response.headers.get(HEADERS.next));
   return Number.isFinite(value) && value > 0
     ? Math.floor(value)
@@ -993,6 +993,6 @@ function parseJson(bytes: Uint8Array): unknown {
 }
 
 /** A one-line description of an unknown thrown value. */
-function describeError(error: unknown): string {
+export function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

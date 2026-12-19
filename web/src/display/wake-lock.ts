@@ -13,7 +13,6 @@
 
 import { DEFAULT_NEXT_POLL_SECONDS } from '../browser-device/core';
 import type { TabGuardStatus } from '../lib/tab-guard';
-import type { DisplaySession } from './session';
 
 /** Whether the document is visible ('visible') or hidden ('hidden'). */
 export type DisplayVisibility = 'visible' | 'hidden';
@@ -83,6 +82,22 @@ export interface DisplayWakeLock {
   close(): void;
 }
 
+/**
+ * The slice of a tab session the wake lock drives. Both the browser display's
+ * session and a view's session satisfy it, so one policy serves both.
+ */
+export interface WakeLockSession {
+  /** The tab's guard state and the next poll it is waiting for. */
+  getState(): {
+    readonly tabStatus: TabGuardStatus;
+    readonly display: { readonly nextPollSeconds: number | null };
+  };
+  /** Calls `listener` on every state change; returns an unsubscribe. */
+  subscribe(listener: () => void): () => void;
+  /** Wakes the session to poll at once (e.g. on return to view). */
+  wake(): Promise<void>;
+}
+
 /** The browser's Screen Wake Lock environment, or null during server rendering. */
 function browserWakeLockEnvironment(): WakeLockEnvironment | null {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -117,7 +132,7 @@ function browserWakeLockEnvironment(): WakeLockEnvironment | null {
  * a rejected request. The returned `close` releases the lock and listeners.
  */
 export function createDisplayWakeLock(
-  session: DisplaySession,
+  session: WakeLockSession,
   environment?: WakeLockEnvironment | null,
 ): DisplayWakeLock {
   if (environment === null) {
