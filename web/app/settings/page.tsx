@@ -1,12 +1,15 @@
 /**
  * The Settings page (web/SPEC.md → Dashboard screens → Settings).
  *
- * One screen of the dashboard: timezone, units, weather location and weekly
- * budgets. It reads the stored settings and hands them to the form, whose save
- * runs in the `saveSettingsAction` server action; sources and widgets read the
- * same values through the settings store.
+ * One screen of the dashboard: timezone, units, weather location, weekly
+ * budgets and quiet hours. It reads the stored settings and hands them to the
+ * form, whose save runs in the `saveSettingsAction` server action; sources and
+ * widgets read the same values through the settings store. Quiet hours are
+ * server-rendered cards and forms beside the form, backed by the dashboard's
+ * quiet-hours module and the Settings page's server actions.
  */
 
+import { runtimeDeps } from '@/api/runtime';
 import { DashboardShell } from '@/components/dashboard-shell';
 import {
   Card,
@@ -15,9 +18,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { runtimeDeps } from '@/api/runtime';
+import { listLayoutOptions } from '@/dashboard/rotations';
+import { listQuietHoursViews } from '@/dashboard/schedules';
 import { readSettings } from '@/settings/settings';
 
+import { QuietHoursSection } from './quiet-hours';
 import { SettingsForm } from './settings-form';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +31,11 @@ export const metadata = { title: 'Settings · paperboy' };
 
 export default async function SettingsPage() {
   const { db } = await runtimeDeps();
-  const settings = await readSettings(db);
+  const [settings, quietHours, layouts] = await Promise.all([
+    readSettings(db),
+    listQuietHoursViews(db),
+    listLayoutOptions(db),
+  ]);
 
   return (
     <DashboardShell title="Settings">
@@ -42,6 +51,8 @@ export default async function SettingsPage() {
           <SettingsForm settings={settings} />
         </CardContent>
       </Card>
+
+      <QuietHoursSection quietHours={quietHours} layouts={layouts} />
     </DashboardShell>
   );
 }

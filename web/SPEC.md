@@ -34,7 +34,7 @@ One Next.js app does all the server-side work:
 - **Rotation:** an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout).
 - **Cycling / pinned:** per-device state, stored on the server. New devices start pinned.
 - **Schedule:** chooses the active rotation by time or day. A switch starts on the first layout and keeps cycling or pinned.
-- **Quiet hours:** a night layout, plus a long `X-Paperboy-Next`. No attention requests are shown. The previous state resumes afterwards.
+- **Quiet hours:** a night layout that overlays the device without changing its layouts, current layout or mode, plus a long `X-Paperboy-Next`. No attention requests are shown. Buttons still work, and the previous layout and mode resume afterwards.
 - **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.
 - **Frame:** cached per device and keyed by a hash of its inputs (layout, widget data, badge, attention state). The server picks `full`, `fast` or `partial` by diffing against the device's last frame ([protocol](../protocol/SPEC.md#refresh-policy)).
 
@@ -79,9 +79,9 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
 | **Rotations** | Ordered lists of layouts with a dwell time each |
-| **Schedules** | Rules such as "weekdays 08–18 → Work rotation", plus **quiet hours** with a night layout |
+| **Schedules** | Rules such as "weekdays 08–18 → Work rotation" |
 | **Reporters** | Create or revoke reporter tokens; the last push per machine |
-| **Settings** | Timezone, units, weather location, weekly budgets |
+| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** with a night layout |
 
 Mobile-friendly, so pairing and tweaks work from a phone.
 

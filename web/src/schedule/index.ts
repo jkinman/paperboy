@@ -5,7 +5,8 @@
  * `store.ts` is the deep module over the two tables; `evaluate.ts` answers the
  * device's questions — which rotation is active, whether quiet hours are open
  * and when they end — in the owner's timezone. The device state machine and the
- * Schedules screen import from `../schedule` rather than reaching inside.
+ * Schedules and Settings screens import from `../schedule` rather than reaching
+ * inside.
  */
 
 export {
