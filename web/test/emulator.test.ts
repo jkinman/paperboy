@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { HEADERS, statusSchema, unpackGray2 } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { EMULATOR_OPEN_TTL_MS } from '../src/device/pairing';
 import {
   EMULATOR_FW,
   BUTTON_PATH,
@@ -768,6 +769,119 @@ describe('recovering an emulator URL not stored in this browser', () => {
       hwId,
     });
     expect(createEmulatorRegistry(storage).get(hwId)?.createdAt).toBe(12_345);
+  });
+});
+
+describe('opening an emulator from the Devices page', () => {
+  /** Opens, pairs and polls one emulator, returning its Device id. */
+  async function pairedDevice(
+    api: ApiHarness,
+    storage: EmulatorStorage,
+    hwId: string,
+  ) {
+    const tab = openTab(api, { storage, hwId });
+    await tab.emulator.start();
+    await api.dashboard.pairByCode(tab.emulator.getState().pairingCode!);
+    await tab.timers.fire();
+    return { tab, deviceId: tab.emulator.getState().deviceId! };
+  }
+
+  it('resumes the same Device in a browser with no saved record, without a pairing code', async () => {
+    const api = await harness();
+    const hwId = 'emu-open';
+    const { tab: original, deviceId } = await pairedDevice(
+      api,
+      memoryStorage(),
+      hwId,
+    );
+    expect(await api.dashboard.rename(deviceId, 'Kitchen')).toBe(true);
+    original.emulator.stop();
+
+    // A browser that has never saved this emulator (another origin/profile):
+    // the dashboard action pre-authorizes the same hwId and asks the page to
+    // resume at once, so the first pairing post already returns the token.
+    const freshStorage = memoryStorage();
+    expect(emulatorEntryState(freshStorage, hwId)).toBe('unstored');
+    expect(await api.dashboard.openEmulator(deviceId)).toBe(
+      `/emulator/${hwId}?resume=1`,
+    );
+
+    const reopened = openTab(api, { storage: freshStorage, hwId });
+    await reopened.emulator.start();
+
+    const state = reopened.emulator.getState();
+    expect(state.phase).toBe('ready');
+    expect(state.pairingCode).toBeNull();
+    expect(state.deviceId).toBe(deviceId);
+    expect(state.frame).not.toBeNull();
+    expect(
+      state.log.map((entry) => `${entry.method} ${entry.path} ${entry.status}`),
+    ).toEqual([
+      'GET /api/v1/frame 200',
+      'POST /api/v1/devices/pair 200',
+    ]);
+    expect(emulatorEntryState(freshStorage, hwId)).toBe('stored');
+    expect(createEmulatorRegistry(freshStorage).get(hwId)).toMatchObject({
+      hwId,
+      deviceId,
+    });
+
+    const row = (await api.dashboard.listDevices()).find(
+      (device) => device.id === deviceId,
+    );
+    expect(row?.name).toBe('Kitchen');
+  });
+
+  it('keeps the token when the browser already has a valid record, and does not leave a live auto-pair', async () => {
+    const api = await harness();
+    const hwId = 'emu-open-stored';
+    const storage = memoryStorage();
+    const { tab: original, deviceId } = await pairedDevice(api, storage, hwId);
+    const originalToken = createEmulatorRegistry(storage).get(hwId)!.token!;
+    original.emulator.stop();
+
+    expect(await api.dashboard.openEmulator(deviceId)).toBe(
+      `/emulator/${hwId}?resume=1`,
+    );
+
+    const reopened = openTab(api, { storage, hwId });
+    await reopened.emulator.start();
+    expect(reopened.emulator.getState().phase).toBe('ready');
+    expect(reopened.requests.map((request) => request.url)).toEqual([
+      '/api/v1/frame',
+    ]);
+    expect(createEmulatorRegistry(storage).get(hwId)?.token).toBe(
+      originalToken,
+    );
+
+    // Once the short open window has lapsed, factory reset still requires a
+    // real claim and shows a fresh pairing code.
+    api.clock.advance(EMULATOR_OPEN_TTL_MS + 1_000);
+    await reopened.emulator.factoryReset();
+    const reset = reopened.emulator.getState();
+    expect(reset.phase).toBe('pairing');
+    expect(reset.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
+    expect(reset.log[0]).toMatchObject({
+      method: 'POST',
+      path: PAIR_PATH,
+      status: 202,
+    });
+  });
+
+  it('returns no emulator href for hardware and browser display rows', async () => {
+    const api = await harness();
+    const dev = await api.deviceRecord(api.devToken);
+    expect(await api.dashboard.openEmulator(dev!.id)).toBeNull();
+
+    const display = {
+      hwId: 'display-not-emulator',
+      fw: 'display/0.1.0',
+      panel: 'uc8179-800x480',
+    } as const;
+    const attempt = await api.pair(display);
+    await api.dashboard.pairByCode(attempt.pairingCode!);
+    const paired = await api.pair(display);
+    expect(await api.dashboard.openEmulator(paired.deviceId!)).toBeNull();
   });
 });
 

@@ -11,10 +11,12 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 
 import { runtimeDeps } from '@/api/runtime';
 import {
   forceFullRefresh,
+  openEmulator,
   pairDeviceByCode,
   renameDevice,
   type PairByCodeResult,
@@ -44,6 +46,14 @@ export async function renameDeviceAction(formData: FormData): Promise<void> {
   const deps = await runtimeDeps();
   await renameDevice(deps.db, id, name);
   revalidatePath('/devices');
+}
+
+/** Opens an emulator's own page, pre-authorized to resume its existing Device. */
+export async function openEmulatorAction(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const { db, clock } = await runtimeDeps();
+  const href = await openEmulator(db, id, clock.now());
+  redirect(href ?? '/devices');
 }
 
 /** Asks for the device's next poll to be a full refresh. */

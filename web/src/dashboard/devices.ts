@@ -20,16 +20,22 @@
  */
 
 import { desc, eq } from 'drizzle-orm';
-import { isPairingCode, type Status } from 'protocol';
+import { isPairingCode, PANEL_ID, type Status } from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices, frames, type DeviceMode } from '../db/schema';
 import {
   deviceKind,
+  EMULATOR_FW_PREFIX,
+  isEmulatorHwId,
   type DeviceKind,
 } from '../device/kind';
-import { claimPairingCode } from '../device/pairing';
 import {
+  authorizeEmulatorOpen,
+  claimPairingCode,
+} from '../device/pairing';
+import {
+  findDeviceById,
   renameDevice as renameDeviceRow,
   requestForceFull,
 } from '../device/devices';
@@ -37,6 +43,7 @@ import {
   listAllDeviceLayouts,
   type DeviceLayoutEntry,
 } from '../device/layouts';
+import { emulatorPath } from '../emulator/registry';
 
 export { deviceKind, type DeviceKind };
 
@@ -162,6 +169,41 @@ export async function pairDeviceByCode(
     reason: outcome.reason,
     message: messageFor(outcome.reason),
   };
+}
+
+/**
+ * Prepares the dashboard's Open emulator action for one Device. The owner is
+ * signed in to the dashboard, so an emulator may resume its existing Device
+ * without showing a new pairing code: the pairing service is pre-authorized for
+ * a short window, and the returned href asks the emulator page to start
+ * immediately even when this browser has no saved record. Returns null when the
+ * id is not an emulator.
+ */
+export async function openEmulator(
+  db: Db,
+  deviceId: string,
+  now: Date,
+): Promise<string | null> {
+  const device = await findDeviceById(db, deviceId);
+  if (device === null || device.hwId === null) {
+    return null;
+  }
+  if (
+    !isEmulatorHwId(device.hwId) ||
+    deviceKind(device.hwId, device.lastStatus?.fw) !== 'emulator'
+  ) {
+    return null;
+  }
+  await authorizeEmulatorOpen(
+    db,
+    {
+      hwId: device.hwId,
+      fw: device.lastStatus?.fw ?? `${EMULATOR_FW_PREFIX}0.1.0`,
+      panel: PANEL_ID,
+    },
+    now,
+  );
+  return `${emulatorPath(device.hwId)}?resume=1`;
 }
 
 /**

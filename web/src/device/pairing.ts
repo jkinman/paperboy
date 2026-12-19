@@ -34,6 +34,13 @@ import { hashToken } from './tokens';
 /** How long a pairing code stays valid (protocol v1: 15 minutes). */
 export const PAIRING_TTL_MS = 15 * 60 * 1000;
 
+/**
+ * How long an owner-authorized emulator reopen waits for the device's next
+ * pairing post. Short so an unused authorization lapses instead of letting a
+ * later factory reset silently reclaim the device.
+ */
+export const EMULATOR_OPEN_TTL_MS = 30 * 1000;
+
 /** What the device is told when it posts a pairing request. */
 export type PairingResolution =
   | {
@@ -64,7 +71,7 @@ export async function resolvePairRequest(
 ): Promise<PairingResolution> {
   const waiting = await findPairingForHwId(db, request.hwId);
 
-  if (waiting !== null && isClaimed(waiting)) {
+  if (waiting !== null && isClaimed(waiting) && !isExpired(waiting, now)) {
     return deliverToken(db, waiting, now);
   }
 
@@ -72,8 +79,23 @@ export async function resolvePairRequest(
     return pending(waiting, now);
   }
 
-  // No open pairing, or an expired one the owner never claimed: issue a code.
+  // No open pairing, or an expired one: issue a code.
   return pending(await issueCode(db, request, now), now);
+}
+
+/**
+ * Authorizes an existing emulator to collect a fresh token without the owner
+ * typing a code. The dashboard's Open emulator action pre-claims a short-lived
+ * pairing for its hardware id, so the device's next pairing post is answered
+ * with `200` and the token instead of a new code. The existing Device row keeps
+ * its identity, name and settings; only its token rotates when collected.
+ */
+export async function authorizeEmulatorOpen(
+  db: Db,
+  request: PairRequest,
+  now: Date,
+): Promise<void> {
+  await insertPairing(db, request, now, EMULATOR_OPEN_TTL_MS, now);
 }
 
 /**
@@ -132,9 +154,20 @@ async function issueCode(
   request: PairRequest,
   now: Date,
 ): Promise<PairingCodeRow> {
+  return insertPairing(db, request, now, PAIRING_TTL_MS, null);
+}
+
+/** Inserts a fresh pairing row for a hardware id, replacing any previous one. */
+async function insertPairing(
+  db: Db,
+  request: PairRequest,
+  now: Date,
+  ttlMs: number,
+  claimedAt: Date | null,
+): Promise<PairingCodeRow> {
   await db.delete(pairingCodes).where(eq(pairingCodes.hwId, request.hwId));
 
-  const expiresAt = new Date(now.getTime() + PAIRING_TTL_MS);
+  const expiresAt = new Date(now.getTime() + ttlMs);
   // Six characters from a 32-letter alphabet: a collision is astronomically
   // unlikely, but the primary key would reject it, so retry rather than fail.
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -147,7 +180,7 @@ async function issueCode(
         panel: request.panel,
         createdAt: now,
         expiresAt,
-        claimedAt: null,
+        claimedAt,
       })
       .onConflictDoNothing()
       .returning();

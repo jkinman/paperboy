@@ -49,7 +49,18 @@ import { PANEL_ZOOMS, panelSize, zoomLabel } from '@/lib/panel-zoom';
 /** How much faster than real time the debug controls can run the tab. */
 const SPEEDS = [1, 60, 600] as const;
 
-export function EmulatorPanel({ hwId }: { readonly hwId: string }) {
+export function EmulatorPanel({
+  hwId,
+  resumeOnOpen = false,
+}: {
+  readonly hwId: string;
+  /**
+   * Set when the dashboard's Open emulator action comes here: the server has
+   * already authorized this hwId to collect a token, so the page starts even
+   * without a saved record in this browser and skips the Pair again explainer.
+   */
+  readonly resumeOnOpen?: boolean;
+}) {
   const emulator = useMemo(
     () =>
       createEmulator({
@@ -79,14 +90,17 @@ export function EmulatorPanel({ hwId }: { readonly hwId: string }) {
   );
 
   useEffect(() => {
-    if (emulatorEntryState(browserStorage(), hwId) === 'unstored') {
+    if (
+      emulatorEntryState(browserStorage(), hwId) === 'unstored' &&
+      !resumeOnOpen
+    ) {
       setEntry('unstored');
     } else {
       setEntry('stored');
       void emulator.start();
     }
     return () => emulator.stop();
-  }, [emulator, hwId]);
+  }, [emulator, hwId, resumeOnOpen]);
 
   const pairAgain = () => {
     setEntry('stored');

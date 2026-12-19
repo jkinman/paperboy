@@ -33,6 +33,7 @@ import { applySettingsForm, type SettingsFormState } from '../src/dashboard/sett
 import {
   forceFullRefresh,
   listDevices,
+  openEmulator,
   pairDeviceByCode,
   renameDevice,
   type DeviceSummary,
@@ -263,6 +264,8 @@ export interface DashboardActions {
   pairByCode(code: string): Promise<PairByCodeResult>;
   /** The Devices page's list, newest first (each with its last frame thumbnail). */
   listDevices(): Promise<DeviceSummary[]>;
+  /** The Devices page's Open emulator action: the href, or null if not an emulator. */
+  openEmulator(deviceId: string): Promise<string | null>;
   /** Renames a device the way the Devices page's rename form does. */
   rename(deviceId: string, name: string): Promise<boolean>;
   /** Forces the device's next poll to be a full `gray2` refresh (ticket #14). */
@@ -608,6 +611,9 @@ export async function createApiHarness(
       },
       listDevices() {
         return listDevices(db, clock.now());
+      },
+      openEmulator(deviceId) {
+        return openEmulator(db, deviceId, clock.now());
       },
       rename(deviceId, name) {
         return renameDevice(db, deviceId, name);
