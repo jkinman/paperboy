@@ -22,6 +22,13 @@ import {
   type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
+import {
+  browserInstallHintStorage,
+  browserStandalone,
+  readInstallHintDismissed,
+  shouldShowInstallHint,
+  writeInstallHintDismissed,
+} from '@/display/install';
 import { repaintRegion } from '@/display/paint';
 
 /** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
@@ -108,7 +115,51 @@ function Stage({ state }: { readonly state: DisplayState }) {
         ) : null}
         {state.offlineBadge ? <OfflineBadge /> : null}
       </div>
+      <InstallHint />
     </main>
+  );
+}
+
+/**
+ * The dismissible Add to Home Screen hint for normal browser tabs. Detection
+ * and the local dismissal preference are read only after mount, so the server
+ * render and first client render agree and installed standalone launches never
+ * see the hint.
+ */
+function InstallHint() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    setVisible(
+      shouldShowInstallHint({
+        standalone: browserStandalone(),
+        dismissed: readInstallHintDismissed(browserInstallHintStorage()),
+      }),
+    );
+  }, []);
+
+  if (!visible) {
+    return null;
+  }
+
+  return (
+    <div
+      className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-black/85 px-3 py-1.5 text-xs text-white shadow-lg"
+      role="status"
+    >
+      <span>Add to Home Screen for full-screen</span>
+      <button
+        type="button"
+        aria-label="Dismiss Add to Home Screen hint"
+        className="rounded-full px-1 text-sm leading-none text-white/70 hover:text-white"
+        onClick={() => {
+          writeInstallHintDismissed(browserInstallHintStorage());
+          setVisible(false);
+        }}
+      >
+        ×
+      </button>
+    </div>
   );
 }
 
