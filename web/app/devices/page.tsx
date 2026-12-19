@@ -7,9 +7,9 @@
  * reset reason, memory, battery, refresh counts and its recent log lines).
  * Browser displays and emulators are labelled and hide their fake hardware
  * telemetry; emulator rows link to `/emulator/<hwId>`, and a compact card
- * gives the browser display pairing guide. It reads the database directly through the
- * dashboard's device module; the pair form's work happens in the
- * `pairDeviceAction` server action.
+ * launches the browser display and gives its pairing guide. It reads the
+ * database directly through the dashboard's device module; the pair form's
+ * work happens in the `pairDeviceAction` server action.
  */
 
 import type { ReactNode } from 'react';
@@ -72,14 +72,22 @@ export default async function DevicesPage() {
         <CardHeader>
           <CardTitle>Browser display</CardTitle>
           <CardDescription>
-            Open{' '}
+            Run{' '}
             <code className="font-mono">
               {BROWSER_DISPLAY_PAIRING_GUIDE.path}
             </code>{' '}
-            on the iPad to pair it as a Browser display.
+            in a tablet browser as a desk display. Opens in a new tab.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col items-start gap-4">
+          <a
+            href={BROWSER_DISPLAY_PAIRING_GUIDE.path}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: 'default' })}
+          >
+            Open browser display
+          </a>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
             {BROWSER_DISPLAY_PAIRING_GUIDE.steps.map((step) => (
               <li key={step}>{step}</li>

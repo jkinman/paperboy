@@ -75,7 +75,7 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 
 | Screen | What it does |
 |---|---|
-| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Browser displays and emulators carry their kind label and hide fake hardware telemetry; emulator rows link to `/emulator/<hwId>`. A compact setup card explains `/display` (open on the iPad, Add to Home Screen, type the pairing code) |
+| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Browser displays and emulators carry their kind label and hide fake hardware telemetry; emulator rows link to `/emulator/<hwId>`. A compact Browser display setup card has an **Open browser display** primary button that launches `/display` in a new tab, with condensed Add to Home Screen and pairing-code steps |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
 | **Rotations** | Ordered lists of layouts with a dwell time each |

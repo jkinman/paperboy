@@ -44,13 +44,12 @@ export { deviceKind, type DeviceKind };
 export const MAX_DEVICE_NAME_LENGTH = 60;
 
 /**
- * The compact pairing guide's copy on the Devices page: where to open the
- * browser display, how to install it on the home screen and how pairing works.
+ * The compact setup card's copy on the Devices page: where the browser
+ * display lives, how to install it on the home screen and how pairing works.
  */
 export const BROWSER_DISPLAY_PAIRING_GUIDE = {
   path: '/display',
   steps: [
-    'Open /display on the iPad in Safari.',
     'Tap Share, then Add to Home Screen, and open paperboy from the home screen.',
     'Type the pairing code shown on the Browser display into Pair a device above.',
   ],
