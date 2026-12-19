@@ -360,11 +360,8 @@ function SnowMark({ x, y }: { x: number; y: number }) {
   );
 }
 
-/** Vertical padding of the chart widget; the chart height is measured against it. */
 const CHART_PAD_Y = 16;
 const CHART_PAD_X = 28;
-const TITLE_HEIGHT = 34;
-const LABEL_HEIGHT = 44;
 
 function Precipitation({
   weather,
@@ -377,10 +374,7 @@ function Precipitation({
 }) {
   const hours = weather.hours;
   const contentWidth = size.width - CHART_PAD_X * 2;
-  const chartHeight = Math.max(
-    40,
-    size.height - CHART_PAD_Y * 2 - TITLE_HEIGHT - LABEL_HEIGHT,
-  );
+  const chartHeight = Math.max(40, size.height - CHART_PAD_Y * 2);
   const columnWidth = contentWidth / Math.max(1, hours.length);
   const chanceBar = Math.min(18, columnWidth * 0.56);
   const dry = hours.every((hour) => hour.probability === 0);
@@ -394,14 +388,6 @@ function Precipitation({
 
   return (
     <div style={chartFrame}>
-      <div style={{ ...spreadBaseline, height: TITLE_HEIGHT }}>
-        <div style={{ fontSize: 26, fontWeight: 600 }}>
-          Precipitation · next 24 hours
-        </div>
-        <div style={{ fontSize: 19, color: '#3a3a3a' }}>
-          chance of precipitation (%)
-        </div>
-      </div>
       <div style={{ position: 'relative', display: 'flex' }}>
         <svg
           width={contentWidth}
@@ -460,31 +446,8 @@ function Precipitation({
           </div>
         ) : null}
       </div>
-      <div style={{ display: 'flex', height: LABEL_HEIGHT }}>
-        {hours.map((hour) => (
-          <div
-            key={hour.time}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              width: columnWidth,
-            }}
-          >
-            <div style={{ fontSize: 16 }}>{hourLabel(hour.time)}</div>
-            <div style={{ fontSize: 12, color: '#333333' }}>
-              {hour.probability > 0 ? `${Math.round(hour.probability)}%` : ''}
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   );
-}
-
-/** `2026-12-18T22:00` → `22`, the hour of the day. */
-function hourLabel(time: string): string {
-  return time.slice(11, 13);
 }
 
 function Placeholder() {
