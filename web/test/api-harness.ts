@@ -36,6 +36,7 @@ import {
   forceFullRefresh,
   listDevices,
   openEmulator,
+  openInBrowser,
   pairDeviceByCode,
   renameDevice,
   type DeviceSummary,
@@ -302,6 +303,11 @@ export interface DashboardActions {
   listDevices(): Promise<DeviceSummary[]>;
   /** The Devices page's Open emulator action: the href, or null if not an emulator. */
   openEmulator(deviceId: string): Promise<string | null>;
+  /**
+   * The Devices page's Open in browser action: mints a view link and returns
+   * the `/display/<id>#k=<token>` href, or null when the Device is gone (#128).
+   */
+  openInBrowser(deviceId: string): Promise<string | null>;
   /** Renames a device the way the Devices page's rename form does. */
   rename(deviceId: string, name: string): Promise<boolean>;
   /** Forces the device's next poll to be a full `gray2` refresh (ticket #14). */
@@ -693,6 +699,9 @@ export async function createApiHarness(
       },
       openEmulator(deviceId) {
         return openEmulator(db, deviceId, clock.now());
+      },
+      openInBrowser(deviceId) {
+        return openInBrowser(db, deviceId, clock.now());
       },
       rename(deviceId, name) {
         return renameDevice(db, deviceId, name);
