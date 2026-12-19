@@ -1,21 +1,23 @@
 'use client';
 
 /**
- * The browser display's panel (web/SPEC.md → Browser display; ticket #98,
- * keys #101, E-ink flash #102).
+ * The browser display's panel (web/SPEC.md → Browser display; tickets #98,
+ * #101 keys, #102 E-ink flash, #105 single-tab guard).
  *
- * A public client component: it creates the profile's Device
- * ({@link createBrowserDisplay}) and renders what that Device sees full-screen
+ * A public client component: it creates the profile's tab-coordinated session
+ * ({@link createDisplaySession}) and renders what that Device sees full-screen
  * — the pairing code or the current Frame at 800×480, fitted at 5:3, centered
- * and letterboxed on black. Frames repaint quietly and immediately by default:
- * a full or fast Refresh draws the whole panel, a partial Refresh only its
- * window. An **E-ink flash** toggle in the key strip plays the emulator's
- * refresh animation at 1× when on; its preference is remembered in the browser
- * profile. Tapping the panel toggles a small auto-hiding key strip (Next, Mode,
- * Full, E-ink flash); holding Full for ten seconds factory-resets it. This
- * component is the thin view onto the shared core; the device knows nothing
- * about React, the strip/hold timings are the pure policies in
- * `@/display/key-strip`, and the flash policy is in `@/display/flash`.
+ * and letterboxed on black. Only the active tab polls and draws; a waiting or
+ * paused tab shows the "already open" message with **Use this tab**. Frames
+ * repaint quietly and immediately by default: a full or fast Refresh draws the
+ * whole panel, a partial Refresh only its window. An **E-ink flash** toggle in
+ * the key strip plays the emulator's refresh animation at 1× when on; its
+ * preference is remembered in the browser profile. Tapping the panel toggles a
+ * small auto-hiding key strip (Next, Mode, Full, E-ink flash); holding Full for
+ * ten seconds factory-resets it. This component is the thin view onto the
+ * shared core; the device knows nothing about React, the strip/hold timings are
+ * the pure policies in `@/display/key-strip`, and the flash policy is in
+ * `@/display/flash`.
  */
 
 import {
@@ -31,9 +33,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 
 import {
   OFFLINE_BADGE_AFTER_FAILURES,
-  createBrowserDisplay,
   displayStorage,
-  type BrowserDisplay,
   type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
@@ -67,7 +67,18 @@ import {
   type FullHoldState,
   type KeyStripState,
 } from '@/display/key-strip';
+import {
+  createDisplaySession,
+  type DisplaySession,
+} from '@/display/session';
 import type { RefreshStep } from '@/emulator/refresh';
+
+/** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
+export const DISPLAY_ALREADY_OPEN_MESSAGE =
+  'This browser display is already open in another tab';
+/** The message a tab paused by a takeover shows. */
+export const DISPLAY_PAUSED_MESSAGE =
+  'This browser display is paused while another tab is active';
 
 /** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
 const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
@@ -76,36 +87,73 @@ const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 const HOLD_TICK_MS = 100;
 
 export function DisplayPanel() {
-  const display = useMemo(
+  const session = useMemo(
     () =>
-      createBrowserDisplay({
+      createDisplaySession({
         fetch: (input, init) => fetch(input, init),
         storage: displayStorage(),
       }),
     [],
   );
   const state = useSyncExternalStore(
-    display.subscribe,
-    display.getState,
+    session.subscribe,
+    session.getState,
     // The server snapshot is storage-free and deterministic: no hardware id is
     // minted and no credential is read until the effect below starts the device.
-    display.getServerSnapshot,
+    session.getServerSnapshot,
   );
 
   useEffect(() => {
-    void display.start();
-    return () => display.stop();
-  }, [display]);
+    void session.start();
+    return () => session.stop();
+  }, [session]);
 
-  return <Stage display={display} state={state} />;
+  if (state.tabStatus === 'waiting' || state.tabStatus === 'passive') {
+    return (
+      <InactiveDisplay
+        passive={state.tabStatus === 'passive'}
+        onUseThisTab={() => {
+          void session.takeover();
+        }}
+      />
+    );
+  }
+  return <Stage session={session} state={state.display} />;
+}
+
+/**
+ * What a non-active `/display` tab shows: why it is not running, and the
+ * **Use this tab** action that takes the lease over from the other tab.
+ */
+export function InactiveDisplay({
+  passive,
+  onUseThisTab,
+}: {
+  readonly passive: boolean;
+  readonly onUseThisTab: () => void;
+}) {
+  return (
+    <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-4 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
+      <p className="max-w-md text-lg font-medium">
+        {passive ? DISPLAY_PAUSED_MESSAGE : DISPLAY_ALREADY_OPEN_MESSAGE}
+      </p>
+      <button
+        type="button"
+        onClick={onUseThisTab}
+        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+      >
+        Use this tab
+      </button>
+    </main>
+  );
 }
 
 /** The black full-viewport stage with the 5:3 panel centered in it. */
 function Stage({
-  display,
+  session,
   state,
 }: {
-  readonly display: BrowserDisplay;
+  readonly session: DisplaySession;
   readonly state: DisplayState;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -191,8 +239,8 @@ function Stage({
     setStrip(hiddenKeyStrip());
     holdRef.current = idleFullHold();
     setHold(holdRef.current);
-    void display.factoryReset();
-  }, [hold.phase, display]);
+    void session.factoryReset();
+  }, [hold.phase, session]);
 
   useEffect(
     () => () => {
@@ -253,7 +301,7 @@ function Stage({
       current.visible ? touchKeyStrip(current) : current,
     );
     if (released.shortPress) {
-      void display.pressKey('full');
+      void session.pressKey('full');
     }
   };
 
@@ -264,7 +312,7 @@ function Stage({
     if (state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES) {
       return;
     }
-    void display.pressKey(key);
+    void session.pressKey(key);
   };
 
   const toggleEinkFlash = () => {

@@ -675,7 +675,10 @@ export function createBrowserDevice(
 
     publish({ wakes: state.wakes + 1 });
 
-    const etag = storage.get(keys.etag);
+    // Only offer the stored ETag once this tab has a Frame on the panel. A
+    // reloaded page or a tab taking over from another has no pixels yet, so it
+    // must fetch the current Frame rather than accept a blank `304`.
+    const etag = state.frame === null ? null : storage.get(keys.etag);
     let response: Response;
     let bytes: Uint8Array;
     try {
