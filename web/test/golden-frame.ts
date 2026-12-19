@@ -9,7 +9,7 @@ const GOLDEN_DIR = fileURLToPath(new URL('./golden-frames/', import.meta.url));
 const PARTS = ['png', 'gray2', 'bw1'] as const;
 type GoldenPart = (typeof PARTS)[number];
 
-export const updateGoldens = ['1', 'true', 'yes'].includes(
+const updateGoldens = ['1', 'true', 'yes'].includes(
   (process.env.UPDATE_GOLDENS ?? '').toLowerCase(),
 );
 
@@ -24,7 +24,7 @@ export async function expectGoldenFrame(
   await compareGoldenFrame(name, frame);
 }
 
-export async function writeGoldenFrame(
+async function writeGoldenFrame(
   name: string,
   frame: RenderedFrame,
 ): Promise<void> {
@@ -34,7 +34,7 @@ export async function writeGoldenFrame(
   }
 }
 
-export async function compareGoldenFrame(
+async function compareGoldenFrame(
   name: string,
   frame: RenderedFrame,
 ): Promise<void> {

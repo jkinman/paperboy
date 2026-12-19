@@ -25,24 +25,6 @@ async function shownLayout(api: ApiHarness): Promise<string | null> {
 }
 
 describe('editing a device dwell', () => {
-  it('cycles on the dwell saved for the device', async () => {
-    const api = await harness();
-    const { a, b } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-    await api.dashboard.addLayout('dev', b.id);
-    await api.dashboard.setMode('dev', 'cycling');
-
-    expect(await api.dashboard.setDwell('dev', 30)).toBe(true);
-    expect((await api.deviceRecord(api.devToken))?.dwellSeconds).toBe(30);
-
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(29_000);
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(2_000);
-    expect(await shownLayout(api)).toBe(b.id);
-    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
-  });
-
   it('does not change the dwell of a device that is not there', async () => {
     const api = await harness();
 

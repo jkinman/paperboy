@@ -101,7 +101,6 @@ import { readSettings, writeSettings, type Settings } from '../src/settings/sett
 import {
   createSourceRegistry,
   type SourceDefinition,
-  type SourceRegistry,
 } from '../src/sources/registry';
 import { listSourceStatuses, type SourceStatus } from '../src/sources/status';
 import type { Geocoder } from '../src/sources/weather';
@@ -146,7 +145,7 @@ const DYNAMIC_ROUTES: ReadonlyArray<{
   },
 ];
 
-export interface ApiHarnessOptions {
+interface ApiHarnessOptions {
   readonly now?: Date | string | number;
   readonly devToken?: string;
   readonly fetchers?: FakeFetchers;
@@ -157,20 +156,20 @@ export interface ApiHarnessOptions {
   readonly firmwareRelease?: FirmwareRelease | null;
 }
 
-export interface SeedDeviceOptions {
+interface SeedDeviceOptions {
   readonly token: string;
   readonly id?: string;
   readonly name?: string;
   readonly hwId?: string | null;
 }
 
-export interface SeedLayoutOptions {
+interface SeedLayoutOptions {
   readonly id?: string;
   readonly name: string;
   readonly widgets: readonly StoredWidgetInstance[];
 }
 
-export interface LayoutActions {
+interface LayoutActions {
   list(): Promise<LayoutSummary[]>;
   get(layoutId: string): Promise<LayoutRecord | null>;
   create(name: string): Promise<LayoutRecord>;
@@ -184,7 +183,7 @@ export interface LayoutActions {
   previewPng(widgets: readonly StoredWidgetInstance[]): Promise<string>;
 }
 
-export interface DeviceClient {
+interface DeviceClient {
   readonly token: string;
   getFrame(options?: {
     readonly full?: boolean;
@@ -195,19 +194,19 @@ export interface DeviceClient {
   checkFirmware(current: string): Promise<Response>;
 }
 
-export interface ViewClient {
+interface ViewClient {
   readonly token: string;
   getFrame(options?: { readonly ifNoneMatch?: string }): Promise<DeviceFrame>;
   pressButton(key: ButtonKey): Promise<DeviceFrame>;
 }
 
-export interface ViewLinkActions {
+interface ViewLinkActions {
   mint(deviceId: string): Promise<MintedViewLink>;
   list(deviceId: string): Promise<DeviceViewLinkRow[]>;
   revoke(id: string): Promise<boolean>;
 }
 
-export interface PairAttempt {
+interface PairAttempt {
   readonly status: number;
   readonly pairingCode?: string;
   readonly expiresS?: number;
@@ -215,7 +214,7 @@ export interface PairAttempt {
   readonly token?: string;
 }
 
-export interface DashboardActions {
+interface DashboardActions {
   claim(code: string): Promise<ClaimOutcome>;
   pairByCode(code: string): Promise<PairByCodeResult>;
   listDevices(): Promise<DeviceSummary[]>;
@@ -237,18 +236,18 @@ export interface DashboardActions {
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
 
-export interface SettingsClient {
+interface SettingsClient {
   read(): Promise<Settings>;
   write(patch: Partial<Settings>): Promise<Settings>;
   saveForm(form: FormData, geocode?: Geocoder): Promise<SettingsFormState>;
 }
 
-export interface GaugesClient {
+interface GaugesClient {
   record(readings: readonly Reading[]): Promise<void>;
   read(): Promise<Gauge[]>;
 }
 
-export interface IngestClient {
+interface IngestClient {
   push(
     source: string,
     body: unknown,
@@ -259,7 +258,7 @@ export interface IngestClient {
   revokeReporter(id: string): Promise<boolean>;
 }
 
-export interface CronRun {
+interface CronRun {
   readonly status: number;
   readonly body: CronRunResponse | null;
 }
@@ -268,8 +267,6 @@ export interface ApiHarness {
   readonly deps: ApiDeps;
   readonly clock: FakeClock;
   readonly fetchers: FakeFetchers;
-  readonly sources: SourceRegistry;
-  readonly env: Readonly<Record<string, string | undefined>>;
   readonly frameInputs: FakeFrameInputs;
   readonly devToken: string;
   request(input: string | URL | Request, init?: RequestInit): Promise<Response>;
@@ -421,8 +418,6 @@ export async function createApiHarness(
     deps,
     clock,
     fetchers,
-    sources,
-    env,
     frameInputs,
     devToken,
     request,

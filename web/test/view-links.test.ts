@@ -1,4 +1,3 @@
-import { sql } from 'drizzle-orm';
 import { PANEL_HEIGHT, PANEL_WIDTH, statusSchema, type Status } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -61,18 +60,8 @@ async function twoLayouts(
   return { full: full.id, half: half.id };
 }
 
-describe('the device_view_links migration', () => {
-  it('adds the device_view_links table', async () => {
-    const api = await harness();
-
-    const rows = await api.deps.db.all<{ name: string }>(
-      sql`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
-    );
-
-    expect(rows.map((row) => row.name)).toContain('device_view_links');
-  });
-
-  it('deletes a Device\u2019s view links when the Device is removed', async () => {
+describe('removing a Device', () => {
+  it('deletes the Device\u2019s view links', async () => {
     const api = await harness();
     await api.viewLinks.mint('dev');
     expect(await api.viewLinks.list('dev')).toHaveLength(1);

@@ -2,7 +2,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import type { Layout, Widget, WidgetBox } from '../src/rendering';
 
-export const gradientWidget: Widget = () => (
+const gradientWidget: Widget = () => (
   <div
     style={{
       display: 'flex',
@@ -31,7 +31,7 @@ export const gradientLayout: Layout = {
   ],
 };
 
-export const valueWidget: Widget = (data) => (
+const valueWidget: Widget = (data) => (
   <div
     style={{
       display: 'flex',
@@ -59,7 +59,7 @@ export const valueLayout: Layout = {
   ],
 };
 
-export const blockWidget: Widget = (data) => (
+const blockWidget: Widget = (data) => (
   <div
     style={{
       display: 'flex',
@@ -76,20 +76,3 @@ export function blockLayout(id: string, box: WidgetBox): Layout {
     widgets: [{ id: 'block', widget: blockWidget, box }],
   };
 }
-
-export const goodbyeWidget: Widget = () => (
-  <div
-    style={{
-      display: 'flex',
-      width: '100%',
-      height: '100%',
-      justifyContent: 'center',
-      alignItems: 'center',
-      fontSize: 72,
-      fontWeight: 600,
-      color: '#000000',
-    }}
-  >
-    goodbye
-  </div>
-);

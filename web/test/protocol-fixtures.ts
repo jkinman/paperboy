@@ -25,33 +25,26 @@ import { createFakeFrameInputs } from './fake-frame-inputs';
 import { blockLayout } from './fixtures';
 import { decodeFrameResponse } from './frame-decoder';
 
-export const FIXTURE_DIR = fileURLToPath(
+const FIXTURE_DIR = fileURLToPath(
   new URL('../../protocol/fixtures/', import.meta.url),
 );
 
-export const updateFixtures = ['1', 'true', 'yes'].includes(
+const updateFixtures = ['1', 'true', 'yes'].includes(
   (process.env.UPDATE_FIXTURES ?? '').toLowerCase(),
 );
 
-export interface GeneratedFixture {
+interface GeneratedFixture {
   readonly name: string;
   readonly bytes: Uint8Array;
 }
 
-export interface PendingFixture {
-  readonly name: string;
-  readonly todo: string;
-}
-
-export const PENDING_FIXTURES: readonly PendingFixture[] = [];
-
-export const PAIR_REQUEST: PairRequest = pairRequestSchema.parse({
+const PAIR_REQUEST: PairRequest = pairRequestSchema.parse({
   hwId: 'hw-00aa11bb',
   fw: '0.1.0',
   panel: 'uc8179-800x480',
 });
 
-export const STATUS_REPORT: Status = statusSchema.parse({
+const STATUS_REPORT: Status = statusSchema.parse({
   fw: '0.1.0',
   awakeMs: 4200,
   wakes: 137,
@@ -64,7 +57,7 @@ export const STATUS_REPORT: Status = statusSchema.parse({
   log: ['wake: timer 60s', 'frame: 304 untouched'],
 });
 
-export const BUTTON_REQUEST: ButtonRequest = buttonRequestSchema.parse({
+const BUTTON_REQUEST: ButtonRequest = buttonRequestSchema.parse({
   key: 'next',
 });
 
@@ -72,7 +65,7 @@ const PLACEHOLDER_PAIRING_CODE = 'K7PM2Q';
 const PLACEHOLDER_DEVICE_ID = 'device_00000000-0000-4000-8000-000000000000';
 const PLACEHOLDER_TOKEN = 'A'.repeat(43);
 
-export async function buildProtocolFixtures(
+async function buildProtocolFixtures(
   api: ApiHarness,
 ): Promise<GeneratedFixture[]> {
   return [
@@ -85,20 +78,8 @@ export async function buildProtocolFixtures(
   ];
 }
 
-export async function protocolFixtures(
-  api: ApiHarness,
-): Promise<GeneratedFixture[]> {
-  return [...(await buildProtocolFixtures(api)), ...stubFixtureFiles()];
-}
-
-export function stubFixtureFiles(): GeneratedFixture[] {
-  return PENDING_FIXTURES.map((pending) =>
-    jsonFile(pending.name, { stub: true, todo: pending.todo }),
-  );
-}
-
 export async function expectCommittedFixtures(api: ApiHarness): Promise<void> {
-  const generated = await protocolFixtures(api);
+  const generated = await buildProtocolFixtures(api);
 
   if (updateFixtures) {
     await mkdir(FIXTURE_DIR, { recursive: true });
@@ -142,7 +123,7 @@ export interface FrameFixtureMeta {
   readonly body: string;
 }
 
-export interface FrameFixture {
+interface FrameFixture {
   readonly name: string;
   readonly meta: FrameFixtureMeta;
 }
@@ -161,9 +142,6 @@ export async function readFrameFixtures(): Promise<FrameFixture[]> {
     const value: unknown = JSON.parse(
       new TextDecoder().decode(await readCommittedFixture(name)),
     );
-    if (isStub(value)) {
-      continue;
-    }
     fixtures.push({ name, meta: parseFrameFixtureMeta(name, value) });
   }
   return fixtures;
@@ -398,14 +376,6 @@ function jsonFile(name: string, value: unknown): GeneratedFixture {
     name,
     bytes: new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`),
   };
-}
-
-function isStub(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { stub?: unknown }).stub === true
-  );
 }
 
 function parseFrameFixtureMeta(
