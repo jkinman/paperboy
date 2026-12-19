@@ -168,8 +168,10 @@ export async function showDeviceLayout(
  * Removes one layout from a device's own list. Removing the layout the device
  * is currently showing (resolved at `now`, ignoring the quiet-hours overlay)
  * falls back to the first remaining layout and restarts its dwell; removing
- * any other layout leaves the current layout and dwell alone. Removing the last
- * layout leaves the device with no layouts (Hello). Mode is never changed.
+ * any other layout leaves the current layout and dwell alone. If the removed
+ * layout was the cycling anchor, the anchor is rebased onto the currently
+ * resolved layout so its remaining dwell is preserved. Removing the last layout
+ * leaves the device with no layouts (Hello). Mode is never changed.
  */
 export async function removeDeviceLayout(
   db: Db,
@@ -185,8 +187,9 @@ export async function removeDeviceLayout(
     return false;
   }
 
-  const current =
-    entries[resolveDeviceLayoutIndex(device, entries, now)]?.layoutId ?? null;
+  const anchorId = device.activeLayoutId ?? entries[0]?.layoutId ?? null;
+  const position = resolveDeviceLayoutPosition(device, entries, now);
+  const current = entries[position.index]?.layoutId ?? null;
   await db
     .delete(deviceLayouts)
     .where(
@@ -197,19 +200,11 @@ export async function removeDeviceLayout(
     );
 
   const remaining = entries.filter((entry) => entry.layoutId !== layoutId);
-  for (const [position, entry] of remaining.entries()) {
-    if (entry.position !== position) {
-      await db
-        .update(deviceLayouts)
-        .set({ position })
-        .where(
-          and(
-            eq(deviceLayouts.deviceId, deviceId),
-            eq(deviceLayouts.layoutId, entry.layoutId),
-          ),
-        );
-    }
-  }
+  await writeLayoutPositions(
+    db,
+    deviceId,
+    remaining.map((entry) => entry.layoutId),
+  );
 
   if (current === layoutId) {
     const first = remaining[0] ?? null;
@@ -218,6 +213,17 @@ export async function removeDeviceLayout(
       .set({
         activeLayoutId: first?.layoutId ?? null,
         dwellStartedAt: first === null ? null : now,
+      })
+      .where(eq(devices.id, deviceId));
+  } else if (anchorId === layoutId && current !== null) {
+    // The removed layout was only the cycling anchor (the device had moved on
+    // to `current`): keep that layout and its remaining dwell rather than
+    // leaving a dangling anchor that would restart from the list's first entry.
+    await db
+      .update(devices)
+      .set({
+        activeLayoutId: current,
+        dwellStartedAt: new Date(now.getTime() - position.elapsedMs),
       })
       .where(eq(devices.id, deviceId));
   }
@@ -233,8 +239,22 @@ export function resolveDeviceLayoutIndex(
   entries: readonly DeviceLayoutEntry[],
   now: Date,
 ): number {
+  return resolveDeviceLayoutPosition(device, entries, now).index;
+}
+
+interface DeviceLayoutPosition {
+  readonly index: number;
+  /** Milliseconds elapsed within the resolved layout's own dwell. */
+  readonly elapsedMs: number;
+}
+
+function resolveDeviceLayoutPosition(
+  device: Pick<DeviceRow, 'activeLayoutId' | 'dwellStartedAt' | 'mode'>,
+  entries: readonly DeviceLayoutEntry[],
+  now: Date,
+): DeviceLayoutPosition {
   if (entries.length === 0) {
-    return 0;
+    return { index: 0, elapsedMs: 0 };
   }
   const found = entries.findIndex(
     (entry) => entry.layoutId === device.activeLayoutId,
@@ -242,13 +262,13 @@ export function resolveDeviceLayoutIndex(
   const start = found === -1 ? 0 : found;
 
   if (device.mode === 'pinned') {
-    return start;
+    return { index: start, elapsedMs: 0 };
   }
 
   const anchor = device.dwellStartedAt ?? now;
   let elapsedMs = now.getTime() - anchor.getTime();
   if (elapsedMs <= 0) {
-    return start;
+    return { index: start, elapsedMs: 0 };
   }
 
   // Skip whole cycles first, so a device that has been away a long time lands in
@@ -274,7 +294,7 @@ export function resolveDeviceLayoutIndex(
     index = (index + 1) % entries.length;
     guard += 1;
   }
-  return index;
+  return { index, elapsedMs };
 }
 
 /**
@@ -302,6 +322,27 @@ export async function setDeviceLayoutDwell(
 }
 
 /**
+ * Moves one layout one place up or down in a device's own list. Returns false
+ * at the ends of the list or when the layout is not on the device.
+ */
+export async function moveDeviceLayout(
+  db: Db,
+  deviceId: string,
+  layoutId: string,
+  direction: 'up' | 'down',
+): Promise<boolean> {
+  const entries = await listDeviceLayouts(db, deviceId);
+  const order = entries.map((entry) => entry.layoutId);
+  const index = order.indexOf(layoutId);
+  const target = direction === 'up' ? index - 1 : index + 1;
+  if (index === -1 || target < 0 || target >= order.length) {
+    return false;
+  }
+  [order[index], order[target]] = [order[target], order[index]];
+  return reorderDeviceLayouts(db, deviceId, order);
+}
+
+/**
  * Sets a device's layouts to `orderedLayoutIds`, in that order. The order must
  * be exactly the device's current list (same ids, no duplicates), otherwise
  * nothing changes and it returns false.
@@ -311,12 +352,7 @@ export async function reorderDeviceLayouts(
   deviceId: string,
   orderedLayoutIds: readonly string[],
 ): Promise<boolean> {
-  const deviceRows = await db
-    .select({ id: devices.id })
-    .from(devices)
-    .where(eq(devices.id, deviceId))
-    .limit(1);
-  if (deviceRows.length === 0) {
+  if ((await findDeviceById(db, deviceId)) === null) {
     return false;
   }
 
@@ -332,6 +368,15 @@ export async function reorderDeviceLayouts(
     return false;
   }
 
+  await writeLayoutPositions(db, deviceId, orderedLayoutIds);
+  return true;
+}
+
+async function writeLayoutPositions(
+  db: Db,
+  deviceId: string,
+  orderedLayoutIds: readonly string[],
+): Promise<void> {
   for (const [position, layoutId] of orderedLayoutIds.entries()) {
     await db
       .update(deviceLayouts)
@@ -343,7 +388,6 @@ export async function reorderDeviceLayouts(
         ),
       );
   }
-  return true;
 }
 
 function toDeviceLayoutEntry(row: {

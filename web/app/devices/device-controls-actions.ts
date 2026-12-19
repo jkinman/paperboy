@@ -19,9 +19,8 @@ import { setDeviceBadge } from '@/device/devices';
 import { parseDwell } from '@/device/dwell';
 import {
   addDeviceLayout,
-  listDeviceLayouts,
+  moveDeviceLayout,
   removeDeviceLayout,
-  reorderDeviceLayouts,
   setDeviceLayoutDwell,
   showDeviceLayout,
 } from '@/device/layouts';
@@ -63,18 +62,11 @@ export async function moveLayoutAction(
   layoutId: string,
   direction: 'up' | 'down',
 ): Promise<void> {
-  if (deviceId === '' || layoutId === '') {
+  if (!hasDeviceLayout(deviceId, layoutId)) {
     return;
   }
   const { db } = await runtimeDeps();
-  const entries = await listDeviceLayouts(db, deviceId);
-  const order = entries.map((entry) => entry.layoutId);
-  const index = order.indexOf(layoutId);
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (index !== -1 && target >= 0 && target < order.length) {
-    [order[index], order[target]] = [order[target], order[index]];
-    await reorderDeviceLayouts(db, deviceId, order);
-  }
+  await moveDeviceLayout(db, deviceId, layoutId, direction);
   revalidatePath('/devices');
 }
 
@@ -84,7 +76,7 @@ export async function setLayoutDwellAction(
   layoutId: string,
   formData: FormData,
 ): Promise<void> {
-  if (deviceId === '' || layoutId === '') {
+  if (!hasDeviceLayout(deviceId, layoutId)) {
     return;
   }
   const raw = String(formData.get('dwellSeconds') ?? '');
@@ -98,7 +90,7 @@ export async function removeLayoutAction(
   deviceId: string,
   layoutId: string,
 ): Promise<void> {
-  if (deviceId === '' || layoutId === '') {
+  if (!hasDeviceLayout(deviceId, layoutId)) {
     return;
   }
   const { db, clock } = await runtimeDeps();
@@ -117,10 +109,14 @@ async function runLayoutAction(
 ): Promise<void> {
   const deviceId = String(formData.get('deviceId') ?? '');
   const layoutId = String(formData.get('layoutId') ?? '');
-  if (deviceId === '' || layoutId === '') {
+  if (!hasDeviceLayout(deviceId, layoutId)) {
     return;
   }
   const { db, clock } = await runtimeDeps();
   await apply(db, deviceId, layoutId, clock.now());
   revalidatePath('/devices');
+}
+
+function hasDeviceLayout(deviceId: string, layoutId: string): boolean {
+  return deviceId !== '' && layoutId !== '';
 }

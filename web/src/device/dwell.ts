@@ -4,6 +4,9 @@
  * Empty input clears the override back to the five-minute default; anything
  * unparseable or out of range also clears it. The Devices card's dwell form
  * uses these bounds, and the action parses the field through {@link parseDwell}.
+ *
+ * Mirrors the legacy rotation screen's rules so the device-owned layout list
+ * does not depend on a module scheduled for removal in #116.
  */
 
 export const MIN_DWELL_SECONDS = 10;

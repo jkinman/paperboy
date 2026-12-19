@@ -7,12 +7,16 @@
  * time — and observes which layout is shown and how the stored state changed.
  */
 
-import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
+import { PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { StoredWidgetInstance } from '../src/layouts/types';
 import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
+import {
+  deviceWithThreeLayouts,
+  helloWidgets,
+  threeLayouts,
+} from './device-layout-fixtures';
 
 const open: ApiHarness[] = [];
 
@@ -29,40 +33,6 @@ afterEach(async () => {
     await open.pop()?.close();
   }
 });
-
-/** A stored layout of the hello widget in a box, visibly different per box. */
-function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
-  return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
-}
-
-/** Three visibly different layouts: full, right half, left half. */
-async function threeLayouts(api: ApiHarness) {
-  const a = await api.seedLayout({
-    id: 'a',
-    name: 'Alpha',
-    widgets: helloWidgets(0, PANEL_WIDTH),
-  });
-  const b = await api.seedLayout({
-    id: 'b',
-    name: 'Beta',
-    widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-  });
-  const c = await api.seedLayout({
-    id: 'c',
-    name: 'Gamma',
-    widgets: helloWidgets(0, PANEL_WIDTH / 2),
-  });
-  return { a, b, c };
-}
-
-/** Adds the three layouts to the seeded device, in A, B, C order. */
-async function deviceWithThreeLayouts(api: ApiHarness) {
-  const layouts = await threeLayouts(api);
-  await api.dashboard.addLayout('dev', layouts.a.id);
-  await api.dashboard.addLayout('dev', layouts.b.id);
-  await api.dashboard.addLayout('dev', layouts.c.id);
-  return layouts;
-}
 
 async function shownLayout(api: ApiHarness): Promise<string | null> {
   await api.device().getFrame();
@@ -192,6 +162,35 @@ describe('removing a layout from a device', () => {
 
     // The original dwell was not restarted: 21 s later Alpha's 30 s is over.
     api.clock.advance(21_000);
+    expect(await shownLayout(api)).toBe(c.id);
+  });
+
+  it('keeps the current layout and its remaining dwell when removing the stored cycling anchor', async () => {
+    const api = await harness();
+    const { a, b, c } = await deviceWithThreeLayouts(api);
+    await api.dashboard.setLayoutDwell('dev', b.id, 30);
+    await api.dashboard.setMode('dev', 'cycling');
+
+    expect(await shownLayout(api)).toBe(a.id);
+    api.clock.advance(305_000);
+    // Alpha (300 s) has elapsed and Beta is 5 s into its 30 s dwell; the stored
+    // anchor is still Alpha.
+    expect(await shownLayout(api)).toBe(b.id);
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(a.id);
+
+    expect(await api.dashboard.removeLayout('dev', a.id)).toBe(true);
+    const device = await api.deviceRecord(api.devToken);
+    expect(device?.activeLayoutId).toBe(b.id);
+    expect(device?.dwellStartedAt).toEqual(
+      new Date('2026-01-01T00:05:00.000Z'),
+    );
+    expect(device?.mode).toBe('cycling');
+    expect(await shownLayout(api)).toBe(b.id);
+
+    // The remaining 25 s of Beta's dwell are preserved, then Gamma follows.
+    api.clock.advance(24_000);
+    expect(await shownLayout(api)).toBe(b.id);
+    api.clock.advance(2_000);
     expect(await shownLayout(api)).toBe(c.id);
   });
 

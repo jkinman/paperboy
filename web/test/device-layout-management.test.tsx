@@ -7,13 +7,15 @@
  * as the device.
  */
 
-import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApiDeps } from '../src/api/deps';
-import type { StoredWidgetInstance } from '../src/layouts/types';
 import { createApiHarness, type ApiHarness } from './api-harness';
+import {
+  threeLayouts,
+  deviceWithThreeLayouts,
+} from './device-layout-fixtures';
 
 const runtime = vi.hoisted(() => ({ deps: null as ApiDeps | null }));
 
@@ -58,37 +60,6 @@ afterEach(async () => {
     await open.pop()?.close();
   }
 });
-
-function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
-  return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
-}
-
-async function threeLayouts(api: ApiHarness) {
-  const a = await api.seedLayout({
-    id: 'a',
-    name: 'Alpha',
-    widgets: helloWidgets(0, PANEL_WIDTH),
-  });
-  const b = await api.seedLayout({
-    id: 'b',
-    name: 'Beta',
-    widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-  });
-  const c = await api.seedLayout({
-    id: 'c',
-    name: 'Gamma',
-    widgets: helloWidgets(0, PANEL_WIDTH / 2),
-  });
-  return { a, b, c };
-}
-
-async function deviceWithThreeLayouts(api: ApiHarness) {
-  const layouts = await threeLayouts(api);
-  await api.dashboard.addLayout('dev', layouts.a.id);
-  await api.dashboard.addLayout('dev', layouts.b.id);
-  await api.dashboard.addLayout('dev', layouts.c.id);
-  return layouts;
-}
 
 function dwellForm(raw: string): FormData {
   const form = new FormData();
