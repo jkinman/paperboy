@@ -37,6 +37,9 @@ describe('browser display panel server render', () => {
     expect(first).not.toContain('>Mode<');
     expect(first).not.toContain('>Full<');
     expect(first).not.toContain('Factory reset');
+    // E-ink flash is read from profile storage only after mount, so the server
+    // render never reads a preference or shows the toggle.
+    expect(first).not.toContain('E-ink flash');
   });
 
   it('starts from a storage-free snapshot that a first client render can match', () => {

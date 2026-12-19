@@ -2,19 +2,22 @@
 
 /**
  * The browser display's panel (web/SPEC.md → Browser display; tickets #98,
- * #101 keys, #105 single-tab guard).
+ * #101 keys, #102 E-ink flash, #105 single-tab guard).
  *
  * A public client component: it creates the profile's tab-coordinated session
  * ({@link createDisplaySession}) and renders what that Device sees full-screen
  * — the pairing code or the current Frame at 800×480, fitted at 5:3, centered
  * and letterboxed on black. Only the active tab polls and draws; a waiting or
  * paused tab shows the "already open" message with **Use this tab**. Frames
- * repaint quietly and immediately: a full or fast Refresh draws the whole panel,
- * a partial Refresh only its window. Tapping the panel toggles a small
- * auto-hiding key strip (Next, Mode, Full); holding Full for ten seconds
- * factory-resets it. This component is the thin view onto the shared core; the
- * device knows nothing about React, and the strip/hold timings are the pure
- * policies in `@/display/key-strip`.
+ * repaint quietly and immediately by default: a full or fast Refresh draws the
+ * whole panel, a partial Refresh only its window. An **E-ink flash** toggle in
+ * the key strip plays the emulator's refresh animation at 1× when on; its
+ * preference is remembered in the browser profile. Tapping the panel toggles a
+ * small auto-hiding key strip (Next, Mode, Full, E-ink flash); holding Full for
+ * ten seconds factory-resets it. This component is the thin view onto the
+ * shared core; the device knows nothing about React, the strip/hold timings are
+ * the pure policies in `@/display/key-strip`, and the flash policy is in
+ * `@/display/flash`.
  */
 
 import {
@@ -34,6 +37,15 @@ import {
   type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
+import {
+  DEFAULT_EINK_FLASH,
+  browserEinkFlashStorage,
+  framePaintPlan,
+  readEinkFlash,
+  scheduleRefresh,
+  stepRegion,
+  writeEinkFlash,
+} from '@/display/flash';
 import {
   browserInstallHintStorage,
   browserStandalone,
@@ -55,11 +67,11 @@ import {
   type FullHoldState,
   type KeyStripState,
 } from '@/display/key-strip';
-import { repaintRegion } from '@/display/paint';
 import {
   createDisplaySession,
   type DisplaySession,
 } from '@/display/session';
+import type { RefreshStep } from '@/emulator/refresh';
 
 /** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
 export const DISPLAY_ALREADY_OPEN_MESSAGE =
@@ -149,6 +161,8 @@ function Stage({
   const [origin, setOrigin] = useState<string | null>(null);
   const [strip, setStrip] = useState<KeyStripState>(hiddenKeyStrip);
   const [hold, setHold] = useState<FullHoldState>(idleFullHold);
+  const [einkFlash, setEinkFlash] = useState(DEFAULT_EINK_FLASH);
+  const einkFlashRef = useRef(DEFAULT_EINK_FLASH);
   const holdRef = useRef(hold);
   const holdTicker = useRef<number | null>(null);
   const lastHoldTick = useRef(0);
@@ -158,9 +172,20 @@ function Stage({
     setOrigin(window.location.origin);
   }, []);
 
-  // Quiet repaint: draw the Frame immediately, whole panel for full/fast and
-  // only its window for partial. A 304 leaves the frame object untouched, so
-  // nothing is repainted.
+  // Read the persisted E-ink flash preference only after mount so the server
+  // render and first client render agree (off, quiet repaint).
+  useEffect(() => {
+    const enabled = readEinkFlash(browserEinkFlashStorage());
+    einkFlashRef.current = enabled;
+    setEinkFlash(enabled);
+  }, []);
+
+  // Paint a new Frame when one arrives. Quiet repaint (the default) draws it
+  // immediately, whole panel for full/fast and only its window for partial.
+  // With E-ink flash on, the existing refresh animation plays at 1×. A 304
+  // leaves the frame object untouched, so nothing is replayed, and the cleanup
+  // cancels pending animation steps when the Frame is replaced or the panel
+  // unmounts, so no stale step paints.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) {
@@ -171,7 +196,19 @@ function Stage({
       drawFrame(canvas, null);
       return;
     }
-    drawFrame(canvas, frame, repaintRegion(frame));
+    const plan = framePaintPlan(frame, einkFlashRef.current);
+    if (plan.mode === 'immediate') {
+      drawFrame(canvas, frame, plan.region);
+      return;
+    }
+    return scheduleRefresh(
+      plan.animation,
+      {
+        setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
+        clearTimeout: (handle) => window.clearTimeout(handle),
+      },
+      (step) => paintStep(canvas, step, frame),
+    );
   }, [state.frame]);
 
   // Auto-hide the strip after five seconds without interaction. A held Full
@@ -278,6 +315,16 @@ function Stage({
     void session.pressKey(key);
   };
 
+  const toggleEinkFlash = () => {
+    const next = !einkFlashRef.current;
+    einkFlashRef.current = next;
+    setEinkFlash(next);
+    writeEinkFlash(browserEinkFlashStorage(), next);
+    setStrip((current) =>
+      current.visible ? touchKeyStrip(current) : current,
+    );
+  };
+
   const keysBlocked =
     state.offline || state.failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES;
 
@@ -327,10 +374,12 @@ function Stage({
           <KeyStrip
             hold={hold}
             keysBlocked={keysBlocked}
+            einkFlash={einkFlash}
             onNext={() => pressKey('next')}
             onMode={() => pressKey('mode')}
             onFullDown={startFullHold}
             onFullUp={endFullHold}
+            onToggleEinkFlash={toggleEinkFlash}
           />
         ) : null}
       </div>
@@ -340,25 +389,30 @@ function Stage({
 }
 
 /**
- * The touch key strip: Next (Key1), Mode (Key2) and Full (Key3 short press;
- * hold ten seconds to factory-reset). Next/Mode are disabled while offline or
- * after three failed attempts; Full stays accepted. Holding Full shows a reset
- * progress bar, and releasing early cancels the reset.
+ * The touch key strip: Next (Key1), Mode (Key2), Full (Key3 short press; hold
+ * ten seconds to factory-reset) and the E-ink flash toggle. Next/Mode are
+ * disabled while offline or after three failed attempts; Full and the local
+ * E-ink flash preference stay available. Holding Full shows a reset progress
+ * bar, and releasing early cancels the reset.
  */
 function KeyStrip({
   hold,
   keysBlocked,
+  einkFlash,
   onNext,
   onMode,
   onFullDown,
   onFullUp,
+  onToggleEinkFlash,
 }: {
   readonly hold: FullHoldState;
   readonly keysBlocked: boolean;
+  readonly einkFlash: boolean;
   readonly onNext: () => void;
   readonly onMode: () => void;
   readonly onFullDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   readonly onFullUp: (event?: ReactPointerEvent<HTMLButtonElement>) => void;
+  readonly onToggleEinkFlash: () => void;
 }) {
   const progress = fullHoldProgress(hold);
   const secondsLeft = Math.max(
@@ -408,6 +462,19 @@ function KeyStrip({
             style={{ width: `${Math.round(progress * 100)}%` }}
           />
           <span className="relative">Full</span>
+        </button>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={einkFlash}
+          className={`min-w-24 rounded-lg border px-3 py-2 text-sm font-medium tracking-wide uppercase active:bg-white/20 ${
+            einkFlash
+              ? 'border-sky-400 bg-sky-500/25'
+              : 'border-white/25'
+          }`}
+          onClick={onToggleEinkFlash}
+        >
+          E-ink flash {einkFlash ? 'on' : 'off'}
         </button>
       </div>
       {hold.phase === 'holding' ? (
@@ -515,6 +582,34 @@ function OfflineBadge() {
       Offline
     </div>
   );
+}
+
+/** Paints one step of a refresh onto the canvas. */
+function paintStep(
+  canvas: HTMLCanvasElement,
+  step: RefreshStep,
+  frame: DisplayFrame,
+): void {
+  const region = stepRegion(step, frame);
+  if (step.look === 'frame') {
+    drawFrame(canvas, frame, region);
+    return;
+  }
+  fillRegion(canvas, step.look === 'flash-black' ? 0x00 : 0xff, region);
+}
+
+/** Fills one rectangle with a solid gray, for a refresh's flash. */
+function fillRegion(
+  canvas: HTMLCanvasElement,
+  shade: number,
+  region: FrameWindow,
+): void {
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return;
+  }
+  context.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
+  context.fillRect(region.x, region.y, region.w, region.h);
 }
 
 /** Paints a decoded Frame onto the canvas, whole or only the Refresh's window. */
