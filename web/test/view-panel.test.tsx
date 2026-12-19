@@ -30,6 +30,14 @@ describe('view panel server render', () => {
     expect(first).not.toContain('Pairing code');
   });
 
+  it('renders the frame canvas at the full panel size on the black stage', () => {
+    const html = renderToString(<ViewPanel deviceId="dev_abc123" />);
+
+    expect(html).toContain('<canvas');
+    expect(html).toContain('width="800"');
+    expect(html).toContain('height="480"');
+  });
+
   it('starts from an idle, storage-free view snapshot', () => {
     const view = createBrowserView({
       timers: realTimers,
