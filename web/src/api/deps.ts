@@ -21,6 +21,7 @@ export interface SourceFetchContext {
   readonly signal?: AbortSignal;
   /** The tick's instant, from the injected clock, so a fetch is deterministic. */
   readonly now: Date;
+  readonly previous?: unknown;
   /**
    * The owner's settings (web/SPEC.md → Dashboard screens → Settings), so a
    * source can fetch for the configured location, in the configured units.

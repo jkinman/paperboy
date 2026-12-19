@@ -8,101 +8,135 @@ export const GROK_SOURCE_ID = 'grok';
 
 export const GROK_PROVIDER = 'grok';
 
-export const GROK_INTERVAL_MS = 15 * 60_000;
+export const GROK_INTERVAL_MS = 5 * 60_000;
 
 export const XAI_MANAGEMENT_KEY = 'XAI_MANAGEMENT_KEY';
 
-export const XAI_TEAM_ID = 'XAI_TEAM_ID';
-
 export const XAI_MANAGEMENT_BASE = 'https://management-api.x.ai';
+
+const CHECKPOINT_DAYS = 62;
+
+export interface GrokCheckpoint {
+  readonly date: string;
+  readonly spent: number;
+}
+
+export interface GrokTeam {
+  readonly id: string;
+  readonly balance: number;
+  readonly spent: number;
+  readonly checkpoints: readonly GrokCheckpoint[];
+}
 
 export interface GrokUsage {
   readonly balance: number | null;
   readonly today: number | null;
   readonly week: number | null;
   readonly month: number | null;
+  readonly trackedSince?: string | null;
+  readonly teams?: readonly GrokTeam[];
 }
 
-const nullableNumber = z.number().nullable();
+const checkpointSchema = z.object({ date: z.string(), spent: z.number() });
+
+const teamSchema = z.object({
+  id: z.string(),
+  balance: z.number(),
+  spent: z.number(),
+  checkpoints: z.array(checkpointSchema),
+});
 
 export const grokUsageSchema: SourceSchema = z.object({
-  balance: nullableNumber,
-  today: nullableNumber,
-  week: nullableNumber,
-  month: nullableNumber,
+  balance: z.number().nullable(),
+  today: z.number().nullable(),
+  week: z.number().nullable(),
+  month: z.number().nullable(),
+  trackedSince: z.string().nullable().optional(),
+  teams: z.array(teamSchema).optional(),
 });
 
 const centsSchema = z.object({ val: z.union([z.string(), z.number()]) });
 
-const balanceResponseSchema = z.object({ total: centsSchema });
-
-const validationResponseSchema = z.object({
-  teamId: z.string().optional(),
-  scopeId: z.string().optional(),
-  scope: z.string().optional(),
-});
-
-const usageResponseSchema = z.object({
-  timeSeries: z
+const balanceResponseSchema = z.object({
+  total: centsSchema,
+  changes: z
     .array(
       z.object({
-        dataPoints: z.array(
-          z.object({ timestamp: z.string(), values: z.array(z.number()) }),
-        ),
+        changeOrigin: z.string().optional(),
+        topupStatus: z.string().nullable().optional(),
+        amount: centsSchema.nullable().optional(),
       }),
     )
     .default([]),
 });
 
-export function parseGrokBalance(raw: unknown): number {
-  const { total } = balanceResponseSchema.parse(raw);
-  return -Number(total.val) / 100;
+const validationResponseSchema = z.object({
+  teamId: z.string().optional(),
+  scopeId: z.string().optional(),
+});
+
+export interface GrokLedger {
+  readonly balance: number;
+  readonly spent: number;
 }
 
-export function grokSpendWindows(
-  raw: unknown,
-  now: Date,
-): Pick<GrokUsage, 'today' | 'week' | 'month'> {
-  const { timeSeries } = usageResponseSchema.parse(raw);
-  const today = utcDay(now);
-  const weekStart = mondayOf(today);
-  const monthStart = `${today.slice(0, 8)}01`;
-  const totals = { today: 0, week: 0, month: 0 };
-  for (const series of timeSeries) {
-    for (const point of series.dataPoints) {
-      const day = point.timestamp.slice(0, 10);
-      const usd = point.values[0] ?? 0;
-      if (day === today) {
-        totals.today += usd;
-      }
-      if (day >= weekStart && day <= today) {
-        totals.week += usd;
-      }
-      if (day >= monthStart && day <= today) {
-        totals.month += usd;
-      }
+export function parseGrokLedger(raw: unknown): GrokLedger {
+  const { total, changes } = balanceResponseSchema.parse(raw);
+  const balance = -Number(total.val) / 100;
+  let credited = 0;
+  for (const change of changes) {
+    if (change.changeOrigin === 'SPEND' || change.amount == null) {
+      continue;
     }
+    if (change.topupStatus && change.topupStatus !== 'SUCCEEDED') {
+      continue;
+    }
+    credited += -Number(change.amount.val) / 100;
   }
-  return totals;
+  return { balance, spent: round(Math.max(0, credited - balance)) };
 }
 
-export function grokUsageRequest(now: Date): unknown {
+export function advanceTeam(
+  previous: GrokTeam | undefined,
+  id: string,
+  ledger: GrokLedger,
+  now: Date,
+): GrokTeam {
+  const today = utcDay(now);
+  const oldest = shiftDay(today, -CHECKPOINT_DAYS);
+  const kept = (previous?.checkpoints ?? []).filter(
+    (checkpoint) => checkpoint.date >= oldest && checkpoint.date <= today,
+  );
+  const checkpoints = kept.some((checkpoint) => checkpoint.date === today)
+    ? kept
+    : [...kept, { date: today, spent: ledger.spent }];
+  return { id, balance: ledger.balance, spent: ledger.spent, checkpoints };
+}
+
+export function spentSince(team: GrokTeam, from: string): number {
+  const baseline = team.checkpoints
+    .filter((checkpoint) => checkpoint.date >= from)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  return baseline === undefined ? 0 : round(Math.max(0, team.spent - baseline.spent));
+}
+
+export function summariseTeams(teams: readonly GrokTeam[], now: Date): GrokUsage {
   const today = utcDay(now);
   const weekStart = mondayOf(today);
   const monthStart = `${today.slice(0, 8)}01`;
-  const start = weekStart < monthStart ? weekStart : monthStart;
+  const sum = (pick: (team: GrokTeam) => number) =>
+    round(teams.reduce((total, team) => total + pick(team), 0));
+  const firstDates = teams
+    .map((team) => team.checkpoints.map((checkpoint) => checkpoint.date).sort()[0])
+    .filter((date): date is string => date !== undefined)
+    .sort();
   return {
-    analyticsRequest: {
-      timeRange: {
-        startTime: `${start} 00:00:00`,
-        endTime: `${shiftDay(today, 1)} 00:00:00`,
-        timezone: 'UTC',
-      },
-      timeUnit: 'TIME_UNIT_DAY',
-      values: [{ name: 'usd', aggregation: 'AGGREGATION_SUM' }],
-      groupBy: [],
-      filters: [],
-    },
+    balance: sum((team) => team.balance),
+    today: sum((team) => spentSince(team, today)),
+    week: sum((team) => spentSince(team, weekStart)),
+    month: sum((team) => spentSince(team, monthStart)),
+    trackedSince: trackedAfter(firstDates[firstDates.length - 1], monthStart),
+    teams,
   };
 }
 
@@ -136,21 +170,18 @@ export function isGrokUsage(value: unknown): value is GrokUsage {
 export type GrokFetcher = (context: SourceFetchContext) => Promise<GrokUsage>;
 
 export function createGrokFetcher(options: {
-  readonly managementKey?: string;
-  readonly teamId?: string;
+  readonly managementKeys?: readonly string[];
   readonly fetchImpl?: typeof globalThis.fetch;
 }): GrokFetcher {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  return async ({ signal, now }) => {
-    const key = options.managementKey;
-    if (key === undefined || key === '') {
+  return async ({ signal, now, previous }) => {
+    const keys = options.managementKeys ?? [];
+    if (keys.length === 0) {
       throw new Error(`Grok is not configured: set ${XAI_MANAGEMENT_KEY} in Doppler`);
     }
-    const headers = { authorization: `Bearer ${key}` };
-    const call = async (path: string, init: RequestInit = {}): Promise<unknown> => {
+    const call = async (key: string, path: string): Promise<unknown> => {
       const response = await fetchImpl(`${XAI_MANAGEMENT_BASE}${path}`, {
-        ...init,
-        headers: { ...headers, ...(init.headers ?? {}) },
+        headers: { authorization: `Bearer ${key}` },
         signal,
       });
       if (!response.ok) {
@@ -158,37 +189,25 @@ export function createGrokFetcher(options: {
       }
       return response.json();
     };
-
-    let teamId = options.teamId;
-    if (teamId === undefined || teamId === '') {
-      const validation = validationResponseSchema.parse(
-        await call('/auth/management-keys/validation'),
-      );
-      teamId = validation.teamId || validation.scopeId;
-      if (teamId === undefined || teamId === '') {
-        throw new Error(`Grok key has no team: set ${XAI_TEAM_ID} in Doppler`);
-      }
-    }
-    const team = encodeURIComponent(teamId);
-
-    const [balanceResult, usageResult] = await Promise.allSettled([
-      call(`/v1/billing/teams/${team}/prepaid/balance`),
-      call(`/v1/billing/teams/${team}/usage`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(grokUsageRequest(now)),
+    const earlier = new Map(
+      (isGrokUsage(previous) ? previous.teams ?? [] : []).map((team) => [team.id, team]),
+    );
+    const teams = await Promise.all(
+      keys.map(async (key) => {
+        const validation = validationResponseSchema.parse(
+          await call(key, '/auth/management-keys/validation'),
+        );
+        const id = validation.teamId || validation.scopeId;
+        if (id === undefined || id === '') {
+          throw new Error('xai management key is not scoped to a team');
+        }
+        const ledger = parseGrokLedger(
+          await call(key, `/v1/billing/teams/${encodeURIComponent(id)}/prepaid/balance`),
+        );
+        return advanceTeam(earlier.get(id), id, ledger, now);
       }),
-    ]);
-    if (balanceResult.status === 'rejected' && usageResult.status === 'rejected') {
-      throw balanceResult.reason;
-    }
-    const balance =
-      balanceResult.status === 'fulfilled' ? parseGrokBalance(balanceResult.value) : null;
-    const spend =
-      usageResult.status === 'fulfilled'
-        ? grokSpendWindows(usageResult.value, now)
-        : { today: null, week: null, month: null };
-    return { balance, ...spend };
+    );
+    return summariseTeams(teams, now);
   };
 }
 
@@ -199,6 +218,14 @@ export const grokSource: SourceDefinition = {
   schema: grokUsageSchema,
   readings: grokReadings,
 };
+
+function trackedAfter(first: string | undefined, monthStart: string): string | null {
+  return first !== undefined && first > monthStart ? first : null;
+}
+
+function round(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
 
 function utcDay(instant: Date): string {
   return instant.toISOString().slice(0, 10);

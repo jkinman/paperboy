@@ -69,7 +69,11 @@ export async function refreshDueSources(
     }
 
     try {
-      const value = await fetcher({ settings, now });
+      const value = await fetcher({
+        settings,
+        now,
+        previous: states.get(id)?.value ?? undefined,
+      });
       const validated = definition.schema?.safeParse(value);
       if (validated !== undefined && !validated.success) {
         await recordSourceFailure(db, id, validated.error.message, now);

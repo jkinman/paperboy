@@ -166,9 +166,18 @@ function GrokRow({ grok }: { grok: GrokUsage | null }) {
         ['This month', grok.month ?? undefined],
         ['Balance', grok.balance ?? undefined],
       ]}
-      missing={null}
+      missing={trackingNote(grok.trackedSince ?? null)}
     />
   );
+}
+
+export function trackingNote(trackedSince: string | null): string | null {
+  if (trackedSince === null) {
+    return null;
+  }
+  const date = new Date(`${trackedSince}T00:00:00Z`);
+  const label = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return `counting since ${label}`;
 }
 
 export function formatUsd(amount: number | undefined): string {

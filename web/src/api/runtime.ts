@@ -90,8 +90,7 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
         managementKey: config.openRouterManagementKey,
       }),
       [GROK_SOURCE_ID]: createGrokFetcher({
-        managementKey: config.xaiManagementKey,
-        teamId: config.xaiTeamId,
+        managementKeys: config.xaiManagementKeys,
       }),
     },
     // The frame's inputs: the device's active layout and playback state composed with
