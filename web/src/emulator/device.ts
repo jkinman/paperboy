@@ -234,6 +234,12 @@ export function createEmulator(options: EmulatorOptions): Emulator {
   return {
     start,
     stop,
+    wake: async () => {
+      if (guard?.getState().status !== 'active') {
+        return;
+      }
+      await device.wake();
+    },
     setOffline: (offline) => device.setOffline(offline),
     setBatteryMv: (millivolts) => device.setBatteryMv(millivolts),
     setSpeed: (speed) => device.setSpeed(speed),
