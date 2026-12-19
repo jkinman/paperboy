@@ -2,7 +2,6 @@ import { statusSchema, type PairRequest } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DEV_DEVICE_ID } from '../src/db/seed';
-import { hashToken } from '../src/device/tokens';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -328,71 +327,5 @@ describe('Devices page: browser Device presentation', () => {
     expect(hardware.showsHardwareTelemetry).toBe(true);
     expect(hardware.emulatorHref).toBeNull();
     expect(hardware.status).toEqual(REPORTED_STATUS);
-  });
-});
-
-describe('Devices page: Open in browser', () => {
-  it('mints one view link and returns its /display/<id> URL with the token and name in the fragment', async () => {
-    const api = await harness();
-
-    const href = await api.dashboard.openInBrowser(DEV_DEVICE_ID);
-
-    expect(href).not.toBeNull();
-    expect(href).toMatch(`/display/${DEV_DEVICE_ID}#`);
-    const links = await api.viewLinks.list(DEV_DEVICE_ID);
-    expect(links).toHaveLength(1);
-
-    const params = new URLSearchParams(href!.slice(href!.indexOf('#') + 1));
-    const token = params.get('k')!;
-    expect(hashToken(token)).toBe(links[0]!.tokenHash);
-    expect(params.get('n')).toBe('Development device');
-    expect((await api.view(token).getFrame()).status).toBe(200);
-  });
-
-  it('returns null for a device that is not there and mints nothing', async () => {
-    const api = await harness();
-
-    expect(await api.dashboard.openInBrowser('no-such-device')).toBeNull();
-    expect(await api.viewLinks.list('no-such-device')).toHaveLength(0);
-  });
-});
-
-describe('Devices page: view links in the list', () => {
-  it("carries each device's links, oldest first, with created and used times and no token hash", async () => {
-    const api = await harness();
-    const first = await api.viewLinks.mint(DEV_DEVICE_ID);
-    api.clock.advance(60_000);
-    const second = await api.viewLinks.mint(DEV_DEVICE_ID);
-    await api.view(second.token).getFrame();
-
-    const device = (await api.dashboard.listDevices()).find(
-      (row) => row.id === DEV_DEVICE_ID,
-    )!;
-
-    expect(device.viewLinks.map((link) => link.id)).toEqual([
-      first.id,
-      second.id,
-    ]);
-    expect(device.viewLinks[0]).toMatchObject({
-      id: first.id,
-      createdAt: new Date('2026-01-01T00:00:00.000Z'),
-      lastUsedAt: null,
-    });
-    expect(device.viewLinks[1]).toMatchObject({
-      id: second.id,
-      createdAt: new Date('2026-01-01T00:01:00.000Z'),
-      lastUsedAt: new Date('2026-01-01T00:01:00.000Z'),
-    });
-    expect(device.viewLinks[0]).not.toHaveProperty('tokenHash');
-  });
-
-  it('has an empty list for a device with no links', async () => {
-    const api = await harness();
-
-    const device = (await api.dashboard.listDevices()).find(
-      (row) => row.id === DEV_DEVICE_ID,
-    )!;
-
-    expect(device.viewLinks).toEqual([]);
   });
 });

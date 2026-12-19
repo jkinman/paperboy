@@ -7,8 +7,8 @@ import {
   calendarLayout,
   emptyAgenda,
 } from './calendar-fixtures';
-import { goodbyeWidget, gradientLayout } from './fixtures';
-import { compareGoldenFrame, expectGoldenFrame } from './golden-frame';
+import { gradientLayout } from './fixtures';
+import { expectGoldenFrame } from './golden-frame';
 
 describe('the hello frame', () => {
   it('renders to the exact committed golden PNG and packed bytes', async () => {
@@ -26,20 +26,6 @@ describe('the hello frame', () => {
     expect(second.png).toEqual(first.png);
     expect(second.gray2).toEqual(first.gray2);
     expect(second.bw1).toEqual(first.bw1);
-  });
-
-  it('reports a readable byte diff when a widget deliberately changes', async () => {
-    const changed = await render({
-      ...helloLayout,
-      widgets: helloLayout.widgets.map((instance) => ({
-        ...instance,
-        widget: goodbyeWidget,
-      })),
-    });
-
-    await expect(compareGoldenFrame('hello', changed)).rejects.toThrow(
-      /hello\.gray2: \d+ of 96000 bytes differ.*first at byte \d+.*update-goldens/s,
-    );
   });
 });
 

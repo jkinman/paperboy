@@ -83,6 +83,31 @@ describe('Devices card controls', () => {
     expect(html).not.toContain("Rotation's first");
   });
 
+  it('disables the reorder buttons at the ends of the list', () => {
+    const html = renderToString(
+      <DeviceControls
+        device={summary({
+          activeLayoutId: 'work',
+          layouts: [
+            { layoutId: 'work', layoutName: 'Work', position: 0 },
+            { layoutId: 'home', layoutName: 'Home', position: 1 },
+          ],
+        })}
+        layouts={layoutOptions}
+      />,
+    );
+
+    const button = (label: string) =>
+      new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(html)?.[0] ?? '';
+    const isDisabled = (label: string) =>
+      /\sdisabled(?:=""|\s|>)/.test(button(label));
+    expect(isDisabled('Move Work up')).toBe(true);
+    expect(isDisabled('Move Work down')).toBe(false);
+    expect(isDisabled('Move Home up')).toBe(false);
+    expect(isDisabled('Move Home down')).toBe(true);
+    expect(html.match(/>Remove</g)).toHaveLength(2);
+  });
+
   it('explains when every layout is already on the device', () => {
     const html = renderToString(
       <DeviceControls
