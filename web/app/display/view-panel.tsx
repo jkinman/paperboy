@@ -17,17 +17,14 @@ import {
 } from '@/browser-device/view';
 import { browserLocalStorage } from '@/lib/browser-storage';
 import {
-  EinkFlashButton,
   KeyStripShell,
   OfflineBadge,
   PanelStage,
   StripButton,
-  useEinkFlash,
   useFramePaint,
   useKeyStrip,
 } from '@/display/panel-parts';
 import { clearViewToken, resolveViewName, resolveViewToken } from '@/display/view-token';
-import { createDisplayWakeLock } from '@/display/wake-lock';
 
 export const VIEW_REVOKED_MESSAGE =
   'This view link was revoked or the device was removed. Open it again from the Devices page.';
@@ -73,8 +70,43 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
   }, [deviceId]);
 
   useEffect(() => {
-    const wakeLock = createDisplayWakeLock(view);
-    return () => wakeLock.close();
+    let sentinel: WakeLockSentinel | null = null;
+    let active = true;
+
+    async function acquire(): Promise<void> {
+      const api: WakeLock | undefined = navigator.wakeLock;
+      if (!active || api === undefined || document.visibilityState !== 'visible') {
+        return;
+      }
+      try {
+        const next = await api.request('screen');
+        if (active) {
+          sentinel = next;
+        } else {
+          await next.release();
+        }
+      } catch {
+      }
+    }
+
+    function onVisibilityChange(): void {
+      if (document.visibilityState === 'visible') {
+        void acquire();
+        void view.wake();
+      }
+    }
+
+    void acquire();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      const held = sentinel;
+      sentinel = null;
+      if (held !== null) {
+        void held.release().catch(() => {});
+      }
+    };
   }, [view]);
 
   if (state.status === 'revoked') {
@@ -110,29 +142,18 @@ function ViewStage({
   readonly state: BrowserViewState;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const {
-    enabled: einkFlash,
-    enabledRef,
-    toggle: toggleEinkFlash,
-  } = useEinkFlash();
-  const { strip, toggle: toggleStrip, touch: touchStrip } = useKeyStrip();
+  const { visible, toggle } = useKeyStrip();
 
-  useFramePaint(canvasRef, state.frame, enabledRef);
+  useFramePaint(canvasRef, state.frame);
 
   const pressKey = (key: 'next' | 'mode' | 'full') => {
-    touchStrip();
     void view.pressKey(key);
-  };
-
-  const toggleFlash = () => {
-    toggleEinkFlash();
-    touchStrip();
   };
 
   const keysBlocked = state.offlineBadge;
 
   return (
-    <PanelStage onTap={toggleStrip}>
+    <PanelStage onTap={toggle}>
       <canvas
         ref={canvasRef}
         width={PANEL_WIDTH}
@@ -146,14 +167,12 @@ function ViewStage({
         }}
       />
       {state.offlineBadge ? <OfflineBadge /> : null}
-      {strip.visible ? (
+      {visible ? (
         <KeyStrip
           keysBlocked={keysBlocked}
-          einkFlash={einkFlash}
           onNext={() => pressKey('next')}
           onMode={() => pressKey('mode')}
           onFull={() => pressKey('full')}
-          onToggleEinkFlash={toggleFlash}
         />
       ) : null}
     </PanelStage>
@@ -162,18 +181,14 @@ function ViewStage({
 
 function KeyStrip({
   keysBlocked,
-  einkFlash,
   onNext,
   onMode,
   onFull,
-  onToggleEinkFlash,
 }: {
   readonly keysBlocked: boolean;
-  readonly einkFlash: boolean;
   readonly onNext: () => void;
   readonly onMode: () => void;
   readonly onFull: () => void;
-  readonly onToggleEinkFlash: () => void;
 }) {
   return (
     <KeyStripShell>
@@ -185,7 +200,6 @@ function KeyStrip({
           Mode
         </StripButton>
         <StripButton onClick={onFull}>Full</StripButton>
-        <EinkFlashButton enabled={einkFlash} onToggle={onToggleEinkFlash} />
       </div>
     </KeyStripShell>
   );

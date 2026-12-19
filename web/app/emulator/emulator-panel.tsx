@@ -12,7 +12,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { usePanelZoom } from '@/components/use-panel-zoom';
 import { drawFrame } from '@/display/paint';
 import {
   browserStorage,
@@ -20,7 +19,6 @@ import {
   type Emulator,
   type EmulatorState,
 } from '@/emulator/device';
-import { PANEL_ZOOMS, panelSize, zoomLabel } from '@/lib/panel-zoom';
 
 export function EmulatorPanel() {
   const emulator = useMemo(
@@ -160,59 +158,32 @@ function Status({
 
 function Panel({ state }: { readonly state: EmulatorState }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [zoom, chooseZoom] = usePanelZoom();
 
   useEffect(() => {
     drawFrame(canvasRef.current, state.frame);
   }, [state.frame]);
 
-  const size = zoom === 'fit' ? null : panelSize(zoom);
   return (
     <Card>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-1.5">
-          <CardTitle>Panel</CardTitle>
-          <CardDescription>
-            800×480 in the panel&apos;s four grays
-            {state.frame ? ` · ${state.frame.format} · ${state.frame.refresh}` : ''}
-          </CardDescription>
-        </div>
-        <div className="flex gap-1">
-          {PANEL_ZOOMS.map((option) => (
-            <Button
-              key={String(option)}
-              type="button"
-              size="sm"
-              variant={option === zoom ? 'default' : 'outline'}
-              onClick={() => chooseZoom(option)}
-            >
-              {zoomLabel(option)}
-            </Button>
-          ))}
-        </div>
+      <CardHeader className="gap-1.5">
+        <CardTitle>Panel</CardTitle>
+        <CardDescription>
+          800×480 in the panel&apos;s four grays
+          {state.frame ? ` · ${state.frame.format} · ${state.frame.refresh}` : ''}
+        </CardDescription>
       </CardHeader>
       <CardContent>
-        <div
-          className={
-            size === null
-              ? 'relative overflow-hidden rounded-md border bg-white'
-              : 'relative overflow-auto rounded-md border bg-white'
-          }
-        >
+        <div className="relative overflow-hidden rounded-md border bg-white">
           <canvas
             ref={canvasRef}
             width={PANEL_WIDTH}
             height={PANEL_HEIGHT}
             style={{
               display: 'block',
+              width: '100%',
+              height: 'auto',
+              aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
               imageRendering: 'pixelated',
-              ...(size === null
-                ? {
-                    width: '100%',
-                    height: 'auto',
-                    aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
-                  }
-                : { width: size.width, height: size.height }),
             }}
           />
           {state.phase === 'pairing' ? <PairingCode state={state} /> : null}

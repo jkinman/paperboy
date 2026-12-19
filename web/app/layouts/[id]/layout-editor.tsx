@@ -14,7 +14,6 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
   GRID_CELL_HEIGHT,
   GRID_CELL_WIDTH,
@@ -32,18 +31,34 @@ import {
 } from '@/layouts/grid';
 import type { WidgetOption, WidgetSettingField } from '@/layouts/editor';
 import type { StoredWidgetInstance } from '@/layouts/types';
-import {
-  PANEL_ZOOMS,
-  panelSize,
-  pointerToPanel,
-  zoomLabel,
-  type PanelPoint,
-  type PanelRect,
-} from '@/lib/panel-zoom';
 import type { WidgetBox } from '@/rendering/types';
 import { cn } from '@/lib/utils';
 
 import { previewLayoutAction, saveLayoutAction } from '../actions';
+
+interface PanelPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface PanelRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function pointerToPanel(
+  clientX: number,
+  clientY: number,
+  rect: PanelRect,
+): PanelPoint {
+  return {
+    x: rect.width <= 0 ? 0 : (clientX - rect.left) * (PANEL_WIDTH / rect.width),
+    y:
+      rect.height <= 0 ? 0 : (clientY - rect.top) * (PANEL_HEIGHT / rect.height),
+  };
+}
 
 interface Drag {
   readonly id: string;
@@ -420,65 +435,32 @@ export function LayoutEditor({
 
 function Preview({ preview, busy }: { readonly preview: string; readonly busy: boolean }) {
   const src = `data:image/png;base64,${preview}`;
-  const [zoom, chooseZoom] = usePanelZoom();
-  const size = zoom === 'fit' ? null : panelSize(zoom);
   return (
     <Card>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1.5">
-          <CardTitle>Preview</CardTitle>
-          <CardDescription>
-            The real server-rendered frame (Satori → PNG), not a browser mock-up.
-          </CardDescription>
-        </div>
-        <div className="flex gap-1">
-          {PANEL_ZOOMS.map((option) => (
-            <Button
-              key={String(option)}
-              type="button"
-              size="sm"
-              variant={option === zoom ? 'default' : 'outline'}
-              onClick={() => chooseZoom(option)}
-            >
-              {zoomLabel(option)}
-            </Button>
-          ))}
-        </div>
+      <CardHeader className="gap-1.5">
+        <CardTitle>Preview</CardTitle>
+        <CardDescription>
+          The real server-rendered frame (Satori → PNG), not a browser mock-up.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            {size === null
-              ? `Fit · ${PANEL_WIDTH}×${PANEL_HEIGHT} panel`
-              : `${zoom}× · ${size.width}×${size.height}`}
+            {`Fit · ${PANEL_WIDTH}×${PANEL_HEIGHT} panel`}
           </span>
-          <div
-            className={
-              size === null
-                ? 'overflow-hidden rounded-md border'
-                : 'overflow-x-auto rounded-md border'
-            }
-          >
+          <div className="overflow-hidden rounded-md border">
             {/* eslint-disable-next-line @next/next/no-img-element -- a data-URL panel PNG */}
             <img
               src={src}
-              alt={
-                size === null
-                  ? 'Layout preview fitted to width'
-                  : `Layout preview at ${zoom}×`
-              }
+              alt="Layout preview fitted to width"
               width={PANEL_WIDTH}
               height={PANEL_HEIGHT}
-              className={size === null ? 'block' : 'block max-w-none'}
+              className="block"
               style={{
                 imageRendering: 'pixelated',
-                ...(size === null
-                  ? {
-                      width: '100%',
-                      height: 'auto',
-                      aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
-                    }
-                  : { width: size.width, height: size.height }),
+                width: '100%',
+                height: 'auto',
+                aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}`,
               }}
             />
           </div>
