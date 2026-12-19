@@ -1,11 +1,14 @@
 /**
- * Device kind prefixes and classification (ADR 0011).
+ * Device kind prefixes and classification (ADR 0011; ADR 0013 retires new
+ * browser displays).
  *
- * Browser displays and emulators are ordinary Devices to the server, identified
- * by their hardware-id and firmware prefixes because there is no schema column
- * for their kind. Keeping the prefixes and the classification in one module
- * stops pairing, dashboard presentation, the shells and the emulator chooser
- * from drifting apart.
+ * Legacy browser displays and emulators are ordinary Devices to the server,
+ * identified by their hardware-id and firmware prefixes because there is no
+ * schema column for their kind. The server no longer mints `display-…` ids
+ * (ADR 0013), but existing rows still classify, so the dashboard can label them
+ * legacy and hide their fake telemetry. Keeping the prefixes and the
+ * classification in one module stops pairing, dashboard presentation, the
+ * shells and the emulator chooser from drifting apart.
  */
 
 /** The prefix a browser display's hardware id carries. */

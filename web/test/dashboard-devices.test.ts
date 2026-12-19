@@ -107,7 +107,7 @@ describe('Devices page: pair by code', () => {
     expect(frame.status).toBe(200);
   });
 
-  it('names a paired browser display Browser display and lets it be renamed', async () => {
+  it('names a paired browser display New device like any other, and lets it be renamed', async () => {
     const api = await harness();
     const display = {
       hwId: 'display-6a6b7c8d',
@@ -125,7 +125,7 @@ describe('Devices page: pair by code', () => {
 
     const devices = await api.dashboard.listDevices();
     const added = devices.find((device) => device.id === paired.deviceId);
-    expect(added!.name).toBe('Browser display');
+    expect(added!.name).toBe('New device');
 
     expect(await api.dashboard.rename(paired.deviceId!, 'Kitchen')).toBe(true);
     const renamed = (await api.dashboard.listDevices()).find(
@@ -134,27 +134,13 @@ describe('Devices page: pair by code', () => {
     expect(renamed!.name).toBe('Kitchen');
   });
 
-  it('names a browser display by its firmware or hardware-id prefix', async () => {
-    const api = await harness();
-    for (const request of [
-      { hwId: 'custom-hw', fw: 'display/0.1.0', panel: 'uc8179-800x480' },
-      { hwId: 'display-by-hwid', fw: '0.1.0', panel: 'uc8179-800x480' },
-    ] as const) {
-      const attempt = await api.pair(request);
-      await api.dashboard.pairByCode(attempt.pairingCode!);
-      const paired = await api.pair(request);
-      const added = (await api.dashboard.listDevices()).find(
-        (device) => device.id === paired.deviceId,
-      );
-      expect(added!.name).toBe('Browser display');
-    }
-  });
-
-  it('keeps the New device default for hardware and emulator pairing', async () => {
+  it('keeps the New device default for every kind, legacy display- hardware included', async () => {
     const api = await harness();
     for (const request of [
       A_DEVICE,
       { hwId: 'emu-6a6b7c8d', fw: 'emulator/0.1.0', panel: 'uc8179-800x480' },
+      { hwId: 'display-by-hwid', fw: '0.1.0', panel: 'uc8179-800x480' },
+      { hwId: 'custom-hw', fw: 'display/0.1.0', panel: 'uc8179-800x480' },
     ] as const) {
       const attempt = await api.pair(request);
       await api.dashboard.pairByCode(attempt.pairingCode!);
@@ -233,7 +219,7 @@ describe('Devices page: Device kind', () => {
     expect(seeded!.kind).toBe('hardware');
   });
 
-  it('derives Browser display from a display- hwId or display/ firmware', async () => {
+  it('derives the legacy browser-display kind from a display- hwId or display/ firmware', async () => {
     const api = await harness();
     const byHwId = await pairDevice(api, {
       hwId: 'display-kind-by-hwid',
@@ -285,7 +271,7 @@ describe('Devices page: Device kind', () => {
 });
 
 describe('Devices page: browser Device presentation', () => {
-  it('labels browser displays and emulators, hides hardware telemetry, and keeps status and controls data', async () => {
+  it('labels legacy browser displays and emulators, hides hardware telemetry, and keeps status and controls data', async () => {
     const api = await harness();
     const display = await pairDevice(api, {
       hwId: 'display-presentation',
@@ -323,7 +309,7 @@ describe('Devices page: browser Device presentation', () => {
       (device) => device.id === emulator.deviceId,
     )!;
 
-    expect(displayRow.kindLabel).toBe('Browser display');
+    expect(displayRow.kindLabel).toBe('Browser display (legacy)');
     expect(displayRow.showsHardwareTelemetry).toBe(false);
     expect(displayRow.online).toBe(true);
     expect(displayRow.lastSeenAt).not.toBeNull();

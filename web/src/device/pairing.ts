@@ -28,7 +28,6 @@ import {
 
 import type { Db } from '../db/client';
 import { devices, pairingCodes, type PairingCodeRow } from '../db/schema';
-import { deviceKind } from './kind';
 import { hashToken } from './tokens';
 
 /** How long a pairing code stays valid (protocol v1: 15 minutes). */
@@ -218,7 +217,7 @@ async function deliverToken(
     deviceId = `device_${randomUUID()}`;
     await db.insert(devices).values({
       id: deviceId,
-      name: defaultDeviceName(pairing),
+      name: 'New device',
       hwId: pairing.hwId,
       tokenHash,
       createdAt: now,
@@ -230,18 +229,6 @@ async function deliverToken(
   await db.delete(pairingCodes).where(eq(pairingCodes.code, pairing.code));
 
   return { status: 'paired', deviceId, token };
-}
-
-/**
- * A new Device's name before the owner renames it. Browser displays are named
- * in the dashboard right away; hardware and emulators keep the original
- * `New device` default. A browser display is identified by its firmware or
- * hardware-id prefix, so no schema change is needed (ADR 0011).
- */
-function defaultDeviceName(pairing: PairingCodeRow): string {
-  return deviceKind(pairing.hwId, pairing.fw) === 'browser-display'
-    ? 'Browser display'
-    : 'New device';
 }
 
 /** The 202 body for a code that is still waiting to be claimed. */

@@ -5,9 +5,9 @@
  * and the list of devices already paired with the status each one last
  * reported (online or offline, last seen, RSSI, firmware, awake time, wakes,
  * reset reason, memory, battery, refresh counts and its recent log lines).
- * Browser displays and emulators are labelled and hide their fake hardware
- * telemetry; emulator rows link to `/emulator/<hwId>`, and every row has an
- * **Open in browser** action that mints a view link and opens
+ * Legacy browser displays and emulators are labelled and hide their fake
+ * hardware telemetry; emulator rows link to `/emulator/<hwId>`, and every row
+ * has an **Open in browser** action that mints a view link and opens
  * `/display/<deviceId>#k=<token>` (ADR 0013) and lists the device's view links
  * with **Revoke**. It reads the database directly through the dashboard's
  * device module; the pair form's work happens in the `pairDeviceAction` server

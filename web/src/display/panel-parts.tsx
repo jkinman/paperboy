@@ -1,14 +1,13 @@
 'use client';
 
 /**
- * Shared pieces of the full-screen browser display and view (tickets #98, #129;
- * web/SPEC.md → Browser display and View links).
+ * Shared pieces of the full-screen browser view (ticket #129; web/SPEC.md →
+ * Browser display and View links).
  *
- * The `/display` panel and the `/display/<deviceId>` view are the same kind of
- * screen: an 800×480 panel fitted at 5:3, centered and letterboxed on black,
- * with a tapping-to-reveal key strip, an E-ink flash preference, the offline
- * badge and the Add to Home Screen hint. These pieces are extracted so both
- * panels share them rather than copy them; the pure policies live in
+ * `/display/<deviceId>` is an 800×480 panel fitted at 5:3, centered and
+ * letterboxed on black, with a tapping-to-reveal key strip, an E-ink flash
+ * preference, the offline badge and the Add to Home Screen hint. These pieces
+ * are extracted so the panel stays thin; the pure policies live in
  * `@/display/flash`, `@/display/key-strip`, `@/display/paint` and
  * `@/display/install`.
  */
@@ -24,7 +23,7 @@ import {
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
-import type { DisplayFrame } from './device';
+import type { BrowserDeviceFrame as DisplayFrame } from '../browser-device/core';
 import {
   DEFAULT_EINK_FLASH,
   browserEinkFlashStorage,

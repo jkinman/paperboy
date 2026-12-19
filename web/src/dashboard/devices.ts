@@ -311,7 +311,7 @@ async function loadViewLinks(
 function kindLabel(kind: DeviceKind): string | null {
   switch (kind) {
     case 'browser-display':
-      return 'Browser display';
+      return 'Browser display (legacy)';
     case 'emulator':
       return 'Emulator';
     case 'hardware':

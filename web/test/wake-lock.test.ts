@@ -1,17 +1,17 @@
 /**
- * The browser display's Screen Wake Lock policy (ticket #106, web/SPEC.md →
+ * The browser view's Screen Wake Lock policy (ticket #106, #129; web/SPEC.md →
  * Browser display → Awake and asleep).
  *
  * The policy is pure: given the tab's guard state, whether it is visible, and
- * the server's last `X-Paperboy-Next`, it says whether the display should hold
- * a wake lock. The shell is the thin glue that applies it to the browser API.
+ * the server's last `X-Paperboy-Next`, it says whether the view should hold a
+ * wake lock. The shell is the thin glue that applies it to the browser API
+ * around a view's session.
  */
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { memoryStorage } from '../src/browser-device/core';
-import { createDisplaySession } from '../src/display/session';
+import { createViewSession, viewScope } from '../src/display/view-session';
 import {
   createDisplayWakeLock,
   isQuietHoursSleep,
@@ -37,7 +37,7 @@ const activeVisible: WakeLockPolicyInput = {
 };
 
 describe('wake-lock policy', () => {
-  it('holds the lock while active, visible and pairing', () => {
+  it('holds the lock while active, visible and loading', () => {
     expect(
       shouldHoldWakeLock({ ...activeVisible, nextPollSeconds: null }),
     ).toBe(true);
@@ -185,26 +185,33 @@ function fakeWakeLockEnvironment(supported = true) {
   };
 }
 
-/** Opens a `/display` tab on a browser profile with fake timers and wake lock. */
-function openDisplayTab(
+/**
+ * Opens one `/display/<deviceId>` view tab on a fresh view link, with fake
+ * timers and a wake lock. `token` reuses an existing link (a second tab of the
+ * same Device).
+ */
+async function openViewTab(
   api: ApiHarness,
   tabs: MemoryTabTransports,
   options: {
+    readonly deviceId?: string;
+    readonly token?: string;
     readonly tabId?: string;
-    readonly storage?: ReturnType<typeof memoryStorage>;
     readonly timers?: FakeTimers;
     readonly supportedWakeLock?: boolean;
   } = {},
 ) {
-  const storage = options.storage ?? memoryStorage();
+  const deviceId = options.deviceId ?? 'dev';
+  const token = options.token ?? (await api.viewLinks.mint(deviceId)).token;
   const timers = options.timers ?? createFakeTimers();
   const requests: { readonly input: string; readonly init?: RequestInit }[] =
     [];
-  const session = createDisplaySession({
-    storage,
+  const session = createViewSession({
+    deviceId,
     timers,
     tabId: options.tabId ?? 'tab-a',
-    transport: tabs.connect('display'),
+    transport: tabs.connect(viewScope(deviceId)),
+    resolveToken: () => token,
     fetch: (input, init) => {
       requests.push({ input, init });
       return api.request(input, init);
@@ -216,30 +223,20 @@ function openDisplayTab(
     controller.close();
     session.close();
   });
-  return { session, storage, timers, requests, wake, controller };
+  return { session, timers, requests, token, wake, controller };
 }
 
-/** Pairs the display tab through the dashboard so it has drawn its first Frame. */
-async function pairTab(api: ApiHarness, tab: ReturnType<typeof openDisplayTab>) {
-  await api.dashboard.pairByCode(tab.session.getState().display.pairingCode!);
-  await tab.timers.fire();
-}
-
-describe('display wake-lock shell wiring', () => {
+describe('view wake-lock shell wiring', () => {
   it('holds the lock while active/visible, releases when hidden, and reacquires on return', async () => {
     const api = await harness();
     const tabs = createMemoryTabTransports();
-    const tab = openDisplayTab(api, tabs);
+    const tab = await openViewTab(api, tabs);
 
     await tab.session.start();
     await settle();
     expect(tab.wake.state.active).toBe(1);
-    expect(tab.session.getState().display.phase).toBe('pairing');
-
-    await pairTab(api, tab);
-    await settle();
+    expect(tab.session.getState().display.status).toBe('ready');
     expect(tab.session.getState().display.nextPollSeconds).toBe(60);
-    expect(tab.wake.state.active).toBe(1);
 
     tab.wake.setVisibility('hidden');
     await settle();
@@ -253,25 +250,28 @@ describe('display wake-lock shell wiring', () => {
     expect(tab.wake.state.requests).toBe(2);
     // Returning to view resumes immediately instead of waiting for the timer.
     expect(tab.requests.length).toBeGreaterThan(requestsBefore);
-    expect(tab.session.getState().display.log[0]).toMatchObject({
-      method: 'GET',
-      path: '/api/v1/frame',
-      status: 304,
-    });
+    const lastPoll = tab.requests.at(-1)!;
+    expect(new URL(lastPoll.input, 'http://paperboy.test').pathname).toBe(
+      '/api/v1/view/frame',
+    );
+    expect(
+      new Headers(lastPoll.init?.headers).get('if-none-match'),
+    ).toBeTruthy();
+    expect(tab.session.getState().display.nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
   });
 
   it('holds the lock only for the active tab, releasing it when another tab takes over', async () => {
     const api = await harness();
     const tabs = createMemoryTabTransports();
-    const first = openDisplayTab(api, tabs, { tabId: 'tab-a' });
+    const first = await openViewTab(api, tabs, { tabId: 'tab-a' });
     await first.session.start();
     await settle();
     expect(first.wake.state.active).toBe(1);
 
-    const second = openDisplayTab(api, tabs, {
+    const second = await openViewTab(api, tabs, {
       tabId: 'tab-b',
-      storage: first.storage,
+      token: first.token,
     });
     await second.session.start();
     await settle();
@@ -313,23 +313,19 @@ describe('display wake-lock shell wiring', () => {
     });
 
     const tabs = createMemoryTabTransports();
-    const tab = openDisplayTab(api, tabs);
+    const tab = await openViewTab(api, tabs);
     await tab.session.start();
     await settle();
-    expect(tab.wake.state.active).toBe(1);
 
-    await pairTab(api, tab);
-    await settle();
+    // Quiet hours are open: the view sleeps and the lock is released.
     expect(tab.session.getState().display.nextPollSeconds).toBe(8 * 60 * 60);
     expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
-    // The server told it to sleep through quiet hours: the lock is released.
     expect(tab.wake.state.active).toBe(0);
     expect(tab.wake.state.releases).toBe(1);
 
     const framePollsBefore = tab.requests.filter((request) =>
-      request.input.startsWith('/api/v1/frame'),
+      request.input.startsWith('/api/v1/view/frame'),
     ).length;
-    const etag = tab.storage.get('paperboy.display.etag');
 
     api.clock.set('2026-01-06T07:00:30.000Z');
     tab.wake.setVisibility('hidden');
@@ -340,19 +336,13 @@ describe('display wake-lock shell wiring', () => {
     // Back in view: the poll ran immediately with its ETag (cheap 304), the
     // normal 60 s cadence resumed and the lock was reacquired.
     const framePolls = tab.requests.filter((request) =>
-      request.input.startsWith('/api/v1/frame'),
+      request.input.startsWith('/api/v1/view/frame'),
     );
     expect(framePolls).toHaveLength(framePollsBefore + 1);
     expect(
       new Headers(framePolls.at(-1)!.init?.headers).get('if-none-match'),
-    ).toBe(etag);
-    const state = tab.session.getState().display;
-    expect(
-      state.log.find(
-        (entry) => entry.method === 'GET' && entry.path === '/api/v1/frame',
-      ),
-    ).toMatchObject({ status: 304 });
-    expect(state.nextPollSeconds).toBe(60);
+    ).toBeTruthy();
+    expect(tab.session.getState().display.nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
     expect(tab.wake.state.active).toBe(1);
   });
@@ -361,38 +351,33 @@ describe('display wake-lock shell wiring', () => {
     const api = await harness();
     const tabs = createMemoryTabTransports();
 
-    // Missing Wake Lock API: pairing and polling work normally.
-    const unsupported = openDisplayTab(api, tabs, {
+    // Missing Wake Lock API: polling works normally.
+    const unsupported = await openViewTab(api, tabs, {
       tabId: 'unsupported',
       supportedWakeLock: false,
     });
     await unsupported.session.start();
     await settle();
     expect(unsupported.wake.state.requests).toBe(0);
-    await pairTab(api, unsupported);
-    await settle();
-    expect(unsupported.session.getState().display.phase).toBe('ready');
+    expect(unsupported.session.getState().display.status).toBe('ready');
     expect(unsupported.session.getState().display.frame).not.toBeNull();
     expect(unsupported.timers.pendingMs).toBe(60_000);
 
     // Rejected Wake Lock request: silent, and retried on the next pointer
     // gesture once the browser allows it.
     const rejectedTabs = createMemoryTabTransports();
-    const rejected = openDisplayTab(api, rejectedTabs, { tabId: 'rejected' });
+    const rejected = await openViewTab(api, rejectedTabs, { tabId: 'rejected' });
     rejected.wake.state.rejectNext = true;
     await rejected.session.start();
     await settle();
     expect(rejected.wake.state.requests).toBe(1);
     expect(rejected.wake.state.active).toBe(0);
-    expect(rejected.session.getState().display.phase).toBe('pairing');
 
     rejected.wake.gesture();
     await settle();
     expect(rejected.wake.state.requests).toBe(2);
     expect(rejected.wake.state.active).toBe(1);
-    await pairTab(api, rejected);
-    await settle();
-    expect(rejected.session.getState().display.phase).toBe('ready');
+    expect(rejected.session.getState().display.status).toBe('ready');
     expect(rejected.timers.pendingMs).toBe(60_000);
   });
 });
