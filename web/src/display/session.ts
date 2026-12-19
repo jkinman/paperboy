@@ -70,6 +70,11 @@ export interface DisplaySession {
   stop(): void;
   /** Releases the lease and frees the guard's browser resources. */
   close(): void;
+  /**
+   * Resumes the Device at once (cancelling a pending wait and polling now);
+   * ignored while this tab is not active.
+   */
+  wake(): Promise<void>;
   /** Presses a panel key; ignored while this tab is not active. */
   pressKey(key: DisplayKey): Promise<void>;
   /** Factory-resets the Device; ignored while this tab is not active. */
@@ -163,6 +168,12 @@ export function createDisplaySession(
       guard.close();
       activeStart = null;
       device.stop();
+    },
+    async wake() {
+      if (guardState.status !== 'active') {
+        return;
+      }
+      await device.wake();
     },
     async pressKey(key) {
       if (guardState.status !== 'active') {
