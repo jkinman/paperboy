@@ -62,7 +62,7 @@ export async function moveLayoutAction(
   layoutId: string,
   direction: 'up' | 'down',
 ): Promise<void> {
-  if (!hasDeviceLayout(deviceId, layoutId)) {
+  if (!hasLayoutIds(deviceId, layoutId)) {
     return;
   }
   const { db } = await runtimeDeps();
@@ -76,7 +76,7 @@ export async function setLayoutDwellAction(
   layoutId: string,
   formData: FormData,
 ): Promise<void> {
-  if (!hasDeviceLayout(deviceId, layoutId)) {
+  if (!hasLayoutIds(deviceId, layoutId)) {
     return;
   }
   const raw = String(formData.get('dwellSeconds') ?? '');
@@ -90,7 +90,7 @@ export async function removeLayoutAction(
   deviceId: string,
   layoutId: string,
 ): Promise<void> {
-  if (!hasDeviceLayout(deviceId, layoutId)) {
+  if (!hasLayoutIds(deviceId, layoutId)) {
     return;
   }
   const { db, clock } = await runtimeDeps();
@@ -109,7 +109,7 @@ async function runLayoutAction(
 ): Promise<void> {
   const deviceId = String(formData.get('deviceId') ?? '');
   const layoutId = String(formData.get('layoutId') ?? '');
-  if (!hasDeviceLayout(deviceId, layoutId)) {
+  if (!hasLayoutIds(deviceId, layoutId)) {
     return;
   }
   const { db, clock } = await runtimeDeps();
@@ -117,6 +117,6 @@ async function runLayoutAction(
   revalidatePath('/devices');
 }
 
-function hasDeviceLayout(deviceId: string, layoutId: string): boolean {
+function hasLayoutIds(deviceId: string, layoutId: string): boolean {
   return deviceId !== '' && layoutId !== '';
 }
