@@ -9,12 +9,6 @@ import {
   type PanelZoom,
 } from '@/lib/panel-zoom';
 
-/**
- * The owner's chosen panel zoom, defaulting to Fit. The remembered choice is
- * read only after mount and never during render, so the server and the first
- * client render agree (no hydration mismatch, and the storage is not touched on
- * the server). `choose` updates the page and remembers the choice.
- */
 export function usePanelZoom(): readonly [PanelZoom, (zoom: PanelZoom) => void] {
   const [zoom, setZoom] = useState<PanelZoom>(DEFAULT_PANEL_ZOOM);
 
@@ -25,7 +19,6 @@ export function usePanelZoom(): readonly [PanelZoom, (zoom: PanelZoom) => void] 
         setZoom(stored);
       }
     } catch {
-      // Storage can be blocked entirely (private mode); keep the Fit default.
     }
   }, []);
 
@@ -34,7 +27,6 @@ export function usePanelZoom(): readonly [PanelZoom, (zoom: PanelZoom) => void] 
     try {
       writePanelZoom(window.localStorage, next);
     } catch {
-      // The page still changes; the choice just is not remembered.
     }
   }, []);
 

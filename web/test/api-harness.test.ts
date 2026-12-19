@@ -29,7 +29,6 @@ describe('the API test harness', () => {
     const second = await harness();
     await first.seedDevice({ token: 'only-in-first', id: 'device-first' });
 
-    // A device that exists in one harness is a stranger to the other.
     expect((await first.device({ token: 'only-in-first' }).getFrame()).status).toBe(
       200,
     );
@@ -105,7 +104,6 @@ describe('the API test harness', () => {
       }),
     );
 
-    // The raw bytes are smaller; the decoded body is exactly what unpacks.
     expect(frame.rawBody.length).toBeLessThan(96_000);
     expect(frame.body).toHaveLength(96_000);
     expect(frame.gray2).toHaveLength(800 * 480);

@@ -1,62 +1,28 @@
-/**
- * The emulator's refresh simulation (issue #12; web/SPEC.md → Device emulator).
- *
- * When the device draws a frame, the emulated panel plays the refresh the way
- * the real e-ink panel would, and the device enforces the protocol's panel
- * health rule. This module is both, kept apart from React and the network so it
- * can be reasoned about and tested on its own:
- *
- * - {@link refreshAnimation}: the steps each refresh kind plays. A `full` flashes
- *   black then white over ~3 s before the frame appears, a `fast` flashes once
- *   over ~1.5 s, and a `partial` never flashes — it redraws only its window in
- *   ~0.3 s. Timings scale with the debug speed, so a 60× tab does not wait in
- *   real time.
- * - the panel-health rule (`shouldForceFull`, `NON_FULL_REFRESH_LIMIT`) lives
- *   in the shared browser-device core ({@link ../browser-device/core}); the
- *   panel ({@link ../../app/emulator/emulator-panel}) and tests import it there.
- */
-
 import type { RefreshKind } from 'protocol';
 
 import { normaliseSpeed } from '../browser-device/core';
 
-/**
- * How long each refresh takes on the panel, in real milliseconds, at normal
- * speed. The panel's facts: a full is about 3 s, a fast about 1.5 s, and a
- * partial about 0.3 s (issue #1 → Further Notes).
- */
 export const REFRESH_DURATIONS_MS: Readonly<Record<RefreshKind, number>> = {
   full: 3_000,
   fast: 1_500,
   partial: 300,
 };
 
-/** Where a step of a refresh paints. */
 export type RefreshRegion = 'panel' | 'window';
 
-/** What a step of a refresh paints. */
 export type RefreshLook = 'flash-black' | 'flash-white' | 'frame';
 
-/** One step of a refresh animation: when it starts, and what it paints. */
 export interface RefreshStep {
-  /** Milliseconds after the refresh starts that this step begins. */
   readonly atMs: number;
   readonly look: RefreshLook;
-  /**
-   * `panel` touches the whole screen; `window` touches only a partial frame's
-   * window, which is what makes a partial visually local.
-   */
   readonly region: RefreshRegion;
 }
 
-/** A refresh's whole animation: how long it takes and the steps it plays. */
 export interface RefreshAnimation {
-  /** The panel's total refresh time, in milliseconds. */
   readonly durationMs: number;
   readonly steps: readonly RefreshStep[];
 }
 
-/** The unscaled steps each kind plays, at normal speed. */
 const ANIMATIONS: Readonly<
   Record<
     RefreshKind,
@@ -84,10 +50,6 @@ const ANIMATIONS: Readonly<
   },
 };
 
-/**
- * The animation a refresh of `kind` plays, with its timings divided by `speed`
- * so a sped-up tab refreshes in proportionally less real time.
- */
 export function refreshAnimation(
   kind: RefreshKind,
   speed = 1,

@@ -1,13 +1,3 @@
-/**
- * Device-owned layouts and cycling (#114, web/SPEC.md → Modules → Device state
- * machine, → Layout; protocol/SPEC.md → Layouts, cycling and pinned).
- *
- * The seam is the device's poll. The owner adds layouts to its device, then the
- * test acts as the device — polling frames over fake time — and asserts the
- * layout it is shown, the refresh kind and the wrapping. Nothing reaches into
- * the database directly.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -30,16 +20,10 @@ afterEach(async () => {
   }
 });
 
-/**
- * A stored layout of the hello widget in a box: two layouts with different boxes
- * render visibly differently, so a layout switch is observable in the frame
- * body, not just its ETag.
- */
 function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
   return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
 }
 
-/** A full-width first layout and a right-half second one. */
 async function twoLayouts(api: ApiHarness) {
   const full = await api.seedLayout({
     id: 'full',
@@ -54,7 +38,6 @@ async function twoLayouts(api: ApiHarness) {
   return { full, half };
 }
 
-/** Adds the two layouts to the seeded device, in order. */
 async function deviceWithTwoLayouts(api: ApiHarness) {
   const layouts = await twoLayouts(api);
   await api.dashboard.addLayout('dev', layouts.full.id);
@@ -74,7 +57,6 @@ describe('a new device and its own layouts', () => {
     expect(shown.status).toBe(200);
     expect(shown.refresh).toBe('full');
     expect(shown.format).toBe('gray2');
-    // The built-in Hello layout, not a stored one.
     expect((await api.lastFrame(api.devToken))?.layoutId).toBe('hello');
   });
 
@@ -82,7 +64,6 @@ describe('a new device and its own layouts', () => {
     const api = await harness();
     const { full, half } = await twoLayouts(api);
 
-    // The first added layout becomes current and has the five-minute default.
     expect(await api.dashboard.addLayout('dev', full.id)).toBe(true);
     expect(await api.dashboard.addLayout('dev', half.id)).toBe(true);
     const device = (await api.dashboard.listDevices()).find(
@@ -103,8 +84,6 @@ describe('a new device and its own layouts', () => {
     expect(shown.gray2).toHaveLength(PANEL_WIDTH * PANEL_HEIGHT);
     expect((await api.lastFrame(api.devToken))?.layoutId).toBe(full.id);
 
-    // Pinned: it stays on that layout long past the dwell, and the server
-    // answers the unchanged poll with a 304.
     api.clock.advance(30 * 60 * 1000);
     const later = await api.device().getFrame({ ifNoneMatch: shown.etag! });
     expect(later.status).toBe(304);
@@ -134,7 +113,6 @@ describe('cycling', () => {
     const onFirst = await api.device().getFrame();
     expect(onFirst.status).toBe(200);
 
-    // One second short of the dwell: still the first layout.
     api.clock.advance(5 * 60 * 1000 - 1000);
     const stillFirst = await api.device().getFrame({
       ifNoneMatch: onFirst.etag!,
@@ -142,7 +120,6 @@ describe('cycling', () => {
     expect(stillFirst.status).toBe(304);
     expect(stillFirst.etag).toBe(onFirst.etag);
 
-    // The dwell has elapsed: the next layout, as a full gray2 refresh.
     api.clock.advance(2000);
     const onSecond = await api.device().getFrame({ ifNoneMatch: onFirst.etag! });
     expect(onSecond.status).toBe(200);
@@ -150,7 +127,6 @@ describe('cycling', () => {
     expect(onSecond.format).toBe('gray2');
     expect(onSecond.gray2).not.toEqual(onFirst.gray2);
 
-    // Another dwell later it wraps back to the first layout.
     api.clock.advance(5 * 60 * 1000);
     const wrapped = await api.device().getFrame({ ifNoneMatch: onSecond.etag! });
     expect(wrapped.status).toBe(200);
@@ -161,14 +137,12 @@ describe('cycling', () => {
   it('respects a per-layout dwell override on the device layout list', async () => {
     const api = await harness();
     const { full, half } = await twoLayouts(api);
-    // The first layout is brief, the second long.
     await api.dashboard.addLayout('dev', full.id, 30);
     await api.dashboard.addLayout('dev', half.id, 600);
     await api.dashboard.setMode('dev', 'cycling');
 
     const onFirst = await api.device().getFrame();
 
-    // 30 s override: the second layout arrives sooner than the 5-minute default.
     api.clock.advance(31_000);
     const onSecond = await api.device().getFrame({
       ifNoneMatch: onFirst.etag!,
@@ -176,14 +150,12 @@ describe('cycling', () => {
     expect(onSecond.status).toBe(200);
     expect(onSecond.gray2).not.toEqual(onFirst.gray2);
 
-    // 600 s override: the second layout is still up just short of it...
     api.clock.advance(600_000 - 2000);
     const stillSecond = await api.device().getFrame({
       ifNoneMatch: onSecond.etag!,
     });
     expect(stillSecond.status).toBe(304);
 
-    // ...and wraps to the first once it elapses.
     api.clock.advance(2000);
     const wrapped = await api.device().getFrame({ ifNoneMatch: onSecond.etag! });
     expect(wrapped.etag).toBe(onFirst.etag);
@@ -199,17 +171,13 @@ describe('cycling', () => {
     const onSecond = await api.device().getFrame();
     expect(onSecond.status).toBe(200);
 
-    // Pinning keeps the layout that was on screen...
     await api.dashboard.setMode('dev', 'pinned');
     api.clock.advance(60 * 60 * 1000);
     const frozen = await api.device().getFrame({ ifNoneMatch: onSecond.etag! });
 
-    // ...so an hour later it is still the second layout, not the first (the
-    // frame changes only its badge, pinned instead of cycling)...
     expect(frozen.gray2).not.toEqual(onFirst.gray2);
     expect((await api.deviceRecord(api.devToken))!.activeLayoutId).toBe('half');
 
-    // ...and a further poll confirms it is frozen: nothing changes at all.
     const settled = await api.device().getFrame({ ifNoneMatch: frozen.etag! });
     expect(settled.status).toBe(304);
     expect(settled.etag).toBe(frozen.etag);
@@ -224,7 +192,6 @@ describe('Show now', () => {
 
     const onFirst = await api.device().getFrame();
 
-    // Move to the second layout four minutes in: its dwell restarts now.
     api.clock.advance(4 * 60 * 1000);
     expect(await api.dashboard.setLayout('dev', half.id)).toBe(true);
     expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
@@ -234,14 +201,12 @@ describe('Show now', () => {
     expect(onSecond.status).toBe(200);
     expect(onSecond.refresh).toBe('full');
 
-    // A second short of five minutes from Show now: still the chosen layout.
     api.clock.advance(5 * 60 * 1000 - 1000);
     const stillSecond = await api.device().getFrame({
       ifNoneMatch: onSecond.etag!,
     });
     expect(stillSecond.status).toBe(304);
 
-    // Once that full dwell elapses it advances to the next layout in order.
     api.clock.advance(2000);
     const advanced = await api.device().getFrame({
       ifNoneMatch: onSecond.etag!,

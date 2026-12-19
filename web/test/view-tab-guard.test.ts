@@ -1,13 +1,3 @@
-/**
- * A view's single-active-tab guard (ticket #129, ADR 0013, web/SPEC.md → View
- * links → one tab at a time).
- *
- * The seam is the view session: it wraps a Device's view core with the shared
- * tab guard, scoped per Device id (`display:<deviceId>`), driven here through
- * the in-memory tab hub and the real route handlers. Two Devices can be viewed
- * at once; the same Device in two tabs competes for one lease.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createViewSession, viewScope } from '../src/display/view-session';
@@ -34,7 +24,6 @@ afterEach(async () => {
   }
 });
 
-/** Open one view tab for `deviceId`, with `token` for its view link. */
 function openTab(
   api: ApiHarness,
   tabs: MemoryTabTransports,
@@ -65,7 +54,6 @@ function openTab(
   return { session, timers, requests };
 }
 
-/** Lets in-flight route promises settle after a tab activates automatically. */
 function settle(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
@@ -134,7 +122,6 @@ describe('a view’s single-active-tab guard', () => {
     expect(first.timers.pendingMs).toBeNull();
     expect(second.session.getState().display.frame).not.toBeNull();
 
-    // The paused tab neither polls nor accepts keys any more.
     const paused = first.requests.length;
     await first.session.pressKey('next');
     api.clock.advance(60_000);

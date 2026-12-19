@@ -1,15 +1,3 @@
-/**
- * The Layout editor screen's server module (ticket #18, web/SPEC.md → Dashboard
- * screens → Layout editor, → Layout, web/SPEC.md → Testing Decisions).
- *
- * The seam is the same one the first half of #18 established: the editor module
- * plus the device's poll. The page lists layouts and creates one to edit; the
- * canvas saves through the module's save, which snaps and refuses overlaps; the
- * preview is the real frame renderer's own output. A test that reached into the
- * database, or that accepted a browser approximation of the panel, could not
- * pass these.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -36,7 +24,6 @@ afterEach(async () => {
   }
 });
 
-/** A stored widget instance of the registered `hello` widget, in `box`. */
 function widget(
   id: string,
   box: WidgetBox,
@@ -45,11 +32,6 @@ function widget(
   return { id, type: 'hello', box, ...extra };
 }
 
-/**
- * Puts the seeded device on a layout the owner edits by adding it to the
- * device's own layout list, so the device resolves it on each poll (a device
- * with no layouts renders the hello layout instead).
- */
 async function deviceOn(api: ApiHarness, layoutId: string): Promise<void> {
   await api.dashboard.addLayout('dev', layoutId);
 }
@@ -69,7 +51,6 @@ describe('the Layout editor screen', () => {
     expect(before[0].widgetCount).toBe(1);
     expect(before[0].updatedAt).toBeInstanceOf(Date);
 
-    // The "New layout" form creates an empty layout the editor then fills.
     const created = await api.dashboard.layouts.create('Desk');
     expect(created.name).toBe('Desk');
     expect(created.widgets).toEqual([]);
@@ -82,7 +63,6 @@ describe('the Layout editor screen', () => {
 
     await api.dashboard.layouts.rename(created.id, 'Desk v2');
     expect((await api.dashboard.layouts.get(created.id))?.name).toBe('Desk v2');
-    // A rename of a layout that is not there changes nothing, and says so.
     expect(await api.dashboard.layouts.rename('missing', 'Nope')).toBe(false);
   });
 
@@ -98,15 +78,12 @@ describe('the Layout editor screen', () => {
       expect(option.label).not.toBe('');
       expect(option.defaultCols).toBeGreaterThanOrEqual(1);
       expect(option.defaultRows).toBeGreaterThanOrEqual(1);
-      // A default placement always fits on the 4x3 grid.
       expect(option.defaultCols).toBeLessThanOrEqual(4);
       expect(option.defaultRows).toBeLessThanOrEqual(3);
       expect(Array.isArray(option.settingsFields)).toBe(true);
       expect(option.settingsHelp).not.toBe('');
     }
 
-    // The Weather widget is the single addable weather widget and exposes
-    // checkboxes for each section plus the precipitation chart style.
     expect(options.some((option) => option.type === 'weather-precipitation')).toBe(
       false,
     );
@@ -147,8 +124,6 @@ describe('the Layout editor screen', () => {
       ]),
     );
 
-    // Both gauge widgets expose a structured source selector; the others say
-    // plainly that they have no per-widget options.
     for (const type of ['gauge', 'gauge-sparkline']) {
       const gauge = options.find((option) => option.type === type);
       expect(gauge?.settingsFields).toEqual([
@@ -173,13 +148,10 @@ describe('the Layout editor screen', () => {
 
     const png = await api.dashboard.layouts.previewPng(widgets);
 
-    // The renderer, called directly with the same draft and stored widget data,
-    // produces the same bytes; the preview is the panel image.
     const data = await storedWidgetData(api.deps.db, api.clock.now());
     const direct = await render(toRenderLayout({ id: 'preview', widgets }), data);
     expect(Buffer.from(png, 'base64')).toEqual(Buffer.from(direct.png));
 
-    // And it is a real PNG (magic bytes), so an <img> shows panel pixels.
     expect(png.startsWith('data:image/png;base64,')).toBe(false);
     const bytes = Buffer.from(png, 'base64');
     expect(Array.from(bytes.subarray(0, 8))).toEqual([
@@ -264,8 +236,6 @@ describe('the Layout editor screen', () => {
     ]);
     expect(saved.ok).toBe(true);
 
-    // The box did not move, but the stored settings are part of the frame's
-    // identity, so the device gets the new frame on its next poll.
     const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
     expect(after.status).toBe(200);
     expect(after.etag).not.toBe(before.etag);

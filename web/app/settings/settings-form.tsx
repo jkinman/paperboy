@@ -1,13 +1,5 @@
 'use client';
 
-/**
- * The Settings form (web/SPEC.md → Dashboard screens → Settings).
- *
- * A client component because `useActionState` tracks the submit's pending state
- * and shows the result without a full reload; the work happens in the server
- * action, which is the same module the tests drive.
- */
-
 import { useActionState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -104,7 +96,6 @@ export function SettingsForm({ settings }: { readonly settings: Settings }) {
   );
 }
 
-/** The budgets as the `provider = amount` lines the textarea edits. */
 function budgetsText(budgets: Readonly<Record<string, number>>): string {
   return Object.entries(budgets)
     .map(([provider, amount]) => `${provider} = ${amount}`)

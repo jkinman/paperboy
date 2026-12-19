@@ -1,18 +1,7 @@
-/**
- * The calendar widget (web/SPEC.md → Widgets → calendar: "Agenda for today and
- * the next few days").
- *
- * A pure function of the agenda the calendar source stored: the module that
- * fetched and merged the ICS feeds already built the days, ordered the events
- * and put their times in the Settings timezone, so this only lays that out. No
- * clock, no fetching, no locale — the same data renders the same pixels.
- */
-
 import { CALENDAR_SOURCE_ID } from '../../calendar/constants';
 import type { AgendaDay, AgendaEvent, CalendarAgenda } from '../../calendar';
 import type { Widget, WidgetData } from '../types';
 
-/** The muted gray the 4-gray panel resolves to level 1, not level 3. */
 const MUTED = '#555555';
 
 export const calendarWidget: Widget = (data) => {
@@ -54,7 +43,6 @@ export const calendarWidget: Widget = (data) => {
   );
 };
 
-/** One day: its label and its events, or a quiet "No events". */
 function Day({ day }: { readonly day: AgendaDay }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -70,7 +58,6 @@ function Day({ day }: { readonly day: AgendaDay }) {
   );
 }
 
-/** One event: its time, then its title, with the calendar it came from. */
 function EventRow({ event }: { readonly event: AgendaEvent }) {
   return (
     <div
@@ -90,7 +77,6 @@ function EventRow({ event }: { readonly event: AgendaEvent }) {
   );
 }
 
-/** The agenda the calendar source stored, or null when none has run yet. */
 function readAgenda(data: WidgetData): CalendarAgenda | null {
   const sources = (data as Record<string, unknown>).sources;
   if (typeof sources !== 'object' || sources === null) {

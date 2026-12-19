@@ -1,13 +1,3 @@
-/**
- * Addressable emulator identity (ticket #99; web/SPEC.md → Device emulator).
- *
- * An emulator is addressed by an `emu-…` hardware id in its URL and keeps its
- * credential record in localStorage keyed by that id. The registry is the pure
- * seam over that storage: id shape, record creation and enumeration, per-id
- * credential storage, and the in-memory fallback when localStorage is missing
- * or blocked.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { memoryStorage } from '../src/browser-device/core';
@@ -21,7 +11,6 @@ import {
   newEmulatorHwId,
 } from '../src/emulator/registry';
 
-/** A stand-in for `window.localStorage`: one shared bag held by keys. */
 function fakeLocalStorage() {
   const values = new Map<string, string>();
   return {
@@ -81,19 +70,16 @@ describe('emulator record registry', () => {
     });
     expect(beta.hwId).toBe('emu-beta');
 
-    // A fresh registry over the same storage sees the same records by id.
     const reopened = createEmulatorRegistry(storage, () => 2_000);
     expect(reopened.get('emu-alpha')).toEqual(alpha);
     expect(reopened.get('emu-beta')).toEqual(beta);
     expect(reopened.get('emu-missing')).toBeNull();
-    // A second ensure keeps the original record and its createdAt.
     expect(registry.ensure('emu-alpha')).toEqual(alpha);
     expect(registry.list().map((record) => record.hwId)).toEqual([
       'emu-alpha',
       'emu-beta',
     ]);
 
-    // The persisted value is a map keyed by hwId.
     const raw = storage.get(EMULATOR_RECORDS_KEY);
     expect(raw).not.toBeNull();
     expect(Object.keys(JSON.parse(raw!) as object)).toEqual([
@@ -138,7 +124,6 @@ describe('emulator record registry', () => {
       etag: null,
     });
 
-    // Factory reset removes the credentials but keeps the record and its id.
     alpha.remove(EMULATOR_CREDENTIAL_KEYS.token);
     alpha.remove(EMULATOR_CREDENTIAL_KEYS.deviceId);
     alpha.remove(EMULATOR_CREDENTIAL_KEYS.etag);

@@ -1,13 +1,3 @@
-/**
- * Quiet hours (ticket #22, #114; web/SPEC.md → Quiet hours;
- * protocol/SPEC.md → Layouts, cycling, pinned and quiet hours).
- *
- * The seam is the device's poll. Quiet hours overlay the night layout without
- * touching the device's own stored layouts; the test acts as the device over
- * fake time and asserts the layout it is shown, the `X-Paperboy-Next` the
- * server sends, and the state that resumes.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -31,12 +21,10 @@ afterEach(async () => {
   }
 });
 
-/** A stored layout of the hello widget in a box. */
 function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
   return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
 }
 
-/** The layout id of the last frame the device's poll rendered, or null. */
 async function shownLayout(api: ApiHarness): Promise<string | null> {
   const frame = await api.lastFrame(api.devToken);
   return frame?.layoutId ?? null;
@@ -68,16 +56,13 @@ describe('quiet hours', () => {
 
     expect(frame.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
-    // 23:00 to 07:00: the next poll is at the end of quiet hours, not in a minute.
     expect(frame.next).toBe(8 * 60 * 60);
     expect(api.clock.now().getTime() + (frame.next ?? 0) * 1000).toBe(
       Date.parse('2026-01-06T07:00:00.000Z'),
     );
-    // The long interval is recorded, so the sleep is not read as a dead unit.
     expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(
       8 * 60 * 60,
     );
-    // Overlaying the night layout did not change the device's own layouts.
     expect(
       (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
     ).toEqual(['work']);
@@ -111,25 +96,17 @@ describe('quiet hours', () => {
       endMinute: 7 * 60,
     });
 
-    // 22:30 to 07:00: the whole quiet-hours sleep, in seconds.
     const untilDawn = 8 * 60 * 60 + 30 * 60;
 
-    // Quiet hours are open: the night layout is up and the device is told to
-    // sleep until they end.
     const quiet = await api.device().getFrame();
     expect(quiet.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
     expect(quiet.next).toBe(untilDawn);
 
-    // Key1's `next` arrives over HTTP during quiet hours. It advances the
-    // device's own stored layouts (work1 → work2), not the night layout, and the
-    // response still draws the night layout with a next-poll that lasts to the
-    // end of quiet hours — never the usual minute.
     const pressed = await api.device().pressButton('next');
     expect(pressed.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
     expect(pressed.next).toBe(untilDawn);
-    // The long interval is what offline marking counts, so it is stored too.
     expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(
       untilDawn,
     );
@@ -137,7 +114,6 @@ describe('quiet hours', () => {
       work2.id,
     );
 
-    // Pressing again keeps advancing through the device's layouts and wraps.
     await api.device().pressButton('next');
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
       work1.id,
@@ -147,8 +123,6 @@ describe('quiet hours', () => {
       work2.id,
     );
 
-    // After quiet hours the device's own stored layouts and mode resume, on the
-    // layout the button moved to.
     api.clock.set('2026-01-06T07:00:30.000Z');
     const after = await api.device().getFrame();
     expect(after.status).toBe(200);

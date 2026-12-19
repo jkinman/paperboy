@@ -1,14 +1,3 @@
-/**
- * The Settings page (web/SPEC.md → Dashboard screens → Settings).
- *
- * One screen of the dashboard: timezone, units, weather location, weekly
- * budgets and quiet hours. It reads the stored settings and hands them to the
- * form, whose save runs in the `saveSettingsAction` server action; sources and
- * widgets read the same values through the settings store. Quiet hours are
- * server-rendered cards and forms beside the form, backed by the dashboard's
- * quiet-hours module and the Settings page's server actions.
- */
-
 import { runtimeDeps } from '@/api/runtime';
 import { DashboardShell } from '@/components/dashboard-shell';
 import {

@@ -1,11 +1,3 @@
-/**
- * A view's token storage (ticket #129, ADR 0013).
- *
- * The token comes from the `#k=` fragment and is remembered in localStorage
- * keyed by Device id, so a reload without the fragment still works. These are
- * pure helpers over an injected storage slice, tested without a browser.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import type { BrowserStorageLike } from '../src/lib/browser-storage';
@@ -25,7 +17,6 @@ import {
   writeViewToken,
 } from '../src/display/view-token';
 
-/** A tiny in-memory `localStorage` slice, enumerable like the browser's. */
 function storage(): BrowserStorageLike & { readonly size: () => number } {
   const values = new Map<string, string>();
   return {
@@ -90,10 +81,8 @@ describe('resolving the token', () => {
 
   it('falls back to what was saved, so a reload without the fragment works', () => {
     const store = storage();
-    // A launch from the fragment saves it for later.
     resolveViewToken({ storage: store, deviceId: 'dev-1', fragment: '#k=launch' });
 
-    // A later reload in the same browser, without the fragment, still works.
     expect(
       resolveViewToken({ storage: store, deviceId: 'dev-1', fragment: '' }),
     ).toBe('launch');
@@ -199,7 +188,6 @@ describe('listing the stored view links', () => {
     writeViewToken(store, 'dev-1', 'token-1');
     writeViewName(store, 'dev-1', 'Kitchen');
     writeViewToken(store, 'dev-2', 'token-2');
-    // A stray name with no token beside it is not a view link.
     writeViewName(store, 'ghost', 'Hall');
 
     expect(storedViewLinks(store)).toEqual([

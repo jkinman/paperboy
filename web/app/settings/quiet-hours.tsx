@@ -1,9 +1,3 @@
-/**
- * The Settings screen's quiet-hours management: a server-rendered form to add
- * a window and a card per existing window with a remove control. Submits to the
- * Settings page's server actions, which revalidate `/settings`.
- */
-
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -104,7 +98,6 @@ export function QuietHoursSection({
   );
 }
 
-/** One quiet-hours window: its night layout, when it runs and a remove control. */
 function QuietHoursCard({ quiet }: { readonly quiet: QuietHoursView }) {
   return (
     <Card>

@@ -1,14 +1,3 @@
-/**
- * A device's own ordered layout list (tickets #114 and #115).
- *
- * Each device owns its layouts and their dwells: adding a layout appends it to
- * the end with the five-minute default dwell, Show now makes an existing layout
- * current and restarts its dwell, reordering changes the list's order, a dwell
- * override changes how long a layout stays up, and removing a layout cleans up
- * the current state when needed — all without changing cycling or pinned.
- * Playback reads the same list from here; the Devices card writes it.
- */
-
 import { and, asc, eq } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
@@ -21,18 +10,14 @@ import {
 import { DEFAULT_DWELL_SECONDS } from '../layouts';
 import { findDeviceById } from './devices';
 
-/** One layout's place in a device's ordered list, with the dwell it gets. */
 export interface DeviceLayoutEntry {
   readonly layoutId: string;
   readonly layoutName: string;
   readonly position: number;
-  /** The override when set, otherwise {@link DEFAULT_DWELL_SECONDS}. */
   readonly dwellSeconds: number;
-  /** The per-layout override; null when it uses the default. */
   readonly dwellOverride: number | null;
 }
 
-/** A device's layouts, in order. Empty when the device has none. */
 export async function listDeviceLayouts(
   db: Db,
   deviceId: string,
@@ -43,10 +28,6 @@ export async function listDeviceLayouts(
   return rows.map(toDeviceLayoutEntry);
 }
 
-/**
- * Every device's layouts in one query, keyed by device id. Devices with none
- * are absent from the map; callers default them to an empty list.
- */
 export async function listAllDeviceLayouts(
   db: Db,
 ): Promise<Map<string, DeviceLayoutEntry[]>> {
@@ -77,13 +58,6 @@ function deviceLayoutRows(db: Db) {
     .innerJoin(layouts, eq(layouts.id, deviceLayouts.layoutId));
 }
 
-/**
- * Appends `layoutId` to the end of a device's list with the default dwell (or
- * an explicit dwell, for tests and future editing). The first layout added to
- * an empty device also becomes its current layout, so it leaves Hello at once.
- * Returns whether the layout was added; a missing device/layout or a layout
- * already on the device is refused.
- */
 export async function addDeviceLayout(
   db: Db,
   deviceId: string,
@@ -132,11 +106,6 @@ export async function addDeviceLayout(
   return true;
 }
 
-/**
- * Show now: makes a layout already on the device current and restarts its
- * dwell. The device's cycling/pinned mode is left alone. Returns false when the
- * device or its layout entry is missing.
- */
 export async function showDeviceLayout(
   db: Db,
   deviceId: string,
@@ -164,15 +133,6 @@ export async function showDeviceLayout(
   return updated.length > 0;
 }
 
-/**
- * Removes one layout from a device's own list. Removing the layout the device
- * is currently showing (resolved at `now`, ignoring the quiet-hours overlay)
- * falls back to the first remaining layout and restarts its dwell; removing
- * any other layout leaves the current layout and dwell alone. If the removed
- * layout was the cycling anchor, the anchor is rebased onto the currently
- * resolved layout so its remaining dwell is preserved. Removing the last layout
- * leaves the device with no layouts (Hello). Mode is never changed.
- */
 export async function removeDeviceLayout(
   db: Db,
   deviceId: string,
@@ -216,9 +176,6 @@ export async function removeDeviceLayout(
       })
       .where(eq(devices.id, deviceId));
   } else if (anchorId === layoutId && current !== null) {
-    // The removed layout was only the cycling anchor (the device had moved on
-    // to `current`): keep that layout and its remaining dwell rather than
-    // leaving a dangling anchor that would restart from the list's first entry.
     await db
       .update(devices)
       .set({
@@ -230,10 +187,6 @@ export async function removeDeviceLayout(
   return true;
 }
 
-/**
- * The index into `entries` the device is on at `now`: its stored anchor, or
- * where cycling has advanced to from that anchor and dwell start.
- */
 export function resolveDeviceLayoutIndex(
   device: Pick<DeviceRow, 'activeLayoutId' | 'dwellStartedAt' | 'mode'>,
   entries: readonly DeviceLayoutEntry[],
@@ -244,7 +197,6 @@ export function resolveDeviceLayoutIndex(
 
 interface DeviceLayoutPosition {
   readonly index: number;
-  /** Milliseconds elapsed within the resolved layout's own dwell. */
   readonly elapsedMs: number;
 }
 
@@ -271,8 +223,6 @@ function resolveDeviceLayoutPosition(
     return { index: start, elapsedMs: 0 };
   }
 
-  // Skip whole cycles first, so a device that has been away a long time lands in
-  // one pass rather than one step per dwell.
   const cycleMs = entries.reduce(
     (sum, entry) => sum + entry.dwellSeconds * 1000,
     0,
@@ -297,11 +247,6 @@ function resolveDeviceLayoutPosition(
   return { index, elapsedMs };
 }
 
-/**
- * Sets or clears one layout's dwell override in a device's own list. Null
- * restores the five-minute default. Returns false when the layout is not on
- * the device.
- */
 export async function setDeviceLayoutDwell(
   db: Db,
   deviceId: string,
@@ -321,10 +266,6 @@ export async function setDeviceLayoutDwell(
   return updated.length > 0;
 }
 
-/**
- * Moves one layout one place up or down in a device's own list. Returns false
- * at the ends of the list or when the layout is not on the device.
- */
 export async function moveDeviceLayout(
   db: Db,
   deviceId: string,
@@ -342,11 +283,6 @@ export async function moveDeviceLayout(
   return reorderDeviceLayouts(db, deviceId, order);
 }
 
-/**
- * Sets a device's layouts to `orderedLayoutIds`, in that order. The order must
- * be exactly the device's current list (same ids, no duplicates), otherwise
- * nothing changes and it returns false.
- */
 export async function reorderDeviceLayouts(
   db: Db,
   deviceId: string,

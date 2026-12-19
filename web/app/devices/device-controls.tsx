@@ -1,13 +1,3 @@
-/**
- * The per-device controls on the Devices page (web/SPEC.md → Dashboard →
- * Devices; tickets #17 and #114): toggle cycling and pinned, manage the
- * device's own ordered layouts, and turn the cycling/pinned badge on or off.
- *
- * Each control is a plain form posting a server action, so it works without
- * client JavaScript and the page re-renders from the database. The device sees
- * the change on its next poll.
- */
-
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

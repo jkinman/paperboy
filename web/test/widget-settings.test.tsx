@@ -1,8 +1,3 @@
-/**
- * Per-widget settings: typed schemas for every registered widget, and the gauge
- * widgets honouring their selected source.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import type { Gauge, Reading } from '../src/gauges';

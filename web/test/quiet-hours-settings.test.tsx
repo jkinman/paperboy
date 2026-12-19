@@ -1,15 +1,3 @@
-/**
- * Quiet hours on Settings (ticket #113, web/SPEC.md → Dashboard screens →
- * Settings).
- *
- * The seams are the Settings-facing quiet-hours surface in the API harness,
- * the rendered dashboard pages, and a device polling the frame endpoint. The
- * test creates, lists and removes windows as the Settings screen does, checks
- * that the dashboard navigation and overview no longer link the retired screens,
- * and checks the night-layout overlay still sleeps until the window ends and
- * resumes the device's layout and mode.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -65,12 +53,10 @@ afterEach(async () => {
   }
 });
 
-/** A stored layout of the hello widget in a box. */
 function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
   return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
 }
 
-/** Renders one dashboard page against a harness's database. */
 async function renderPage(
   api: ApiHarness,
   page: () => Promise<unknown>,
@@ -83,13 +69,11 @@ async function renderPage(
   );
 }
 
-/** The layout id of the last frame the device's poll rendered, or null. */
 async function shownLayout(api: ApiHarness): Promise<string | null> {
   const frame = await api.lastFrame(api.devToken);
   return frame?.layoutId ?? null;
 }
 
-/** Just the page's main content, without the dashboard nav links. */
 function mainContent(html: string): string {
   const match = /<main[^>]*>([\s\S]*)<\/main>/.exec(html);
   return match?.[1] ?? '';
@@ -156,7 +140,6 @@ describe('quiet hours on Settings', () => {
       endMinute: 7 * 60,
     });
 
-    // A window with no days or no layout is ignored.
     const invalid = new FormData();
     invalid.set('layoutId', '');
     invalid.set('startMinute', '22:00');
@@ -229,14 +212,12 @@ describe('quiet hours on Settings', () => {
       endMinute: 7 * 60,
     });
 
-    // 22:30 to 07:00: the whole quiet-hours sleep, in seconds.
     const untilDawn = 8 * 60 * 60 + 30 * 60;
 
     const quiet = await api.device().getFrame();
     expect(quiet.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
     expect(quiet.next).toBe(untilDawn);
-    // The overlay leaves the device's stored layouts, layout and mode untouched.
     const during = await api.deviceRecord(api.devToken);
     expect(during?.activeLayoutId).toBe(work.id);
     expect(during?.mode).toBe('cycling');

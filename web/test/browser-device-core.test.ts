@@ -1,14 +1,3 @@
-/**
- * The shared browser-device core (ticket #96; web/SPEC.md → Device emulator
- * and Browser display).
- *
- * The seam is the public device protocol: the core is driven directly with
- * injected fetch, storage, timers and device configuration, against the real
- * route handlers in process. That proves pairing, polling, buttons, status,
- * offline behaviour, the force-full rule and factory reset all live in the
- * shared core without React or browser globals.
- */
-
 import { readFile } from 'node:fs/promises';
 
 import {
@@ -36,7 +25,6 @@ import { valueLayout } from './fixtures';
 
 const open: ApiHarness[] = [];
 
-/** The committed hello frame with the default pinned badge: a new device's frame. */
 const PINNED_FRAME_GOLDEN = new URL(
   './golden-frames/badge-pinned.gray2',
   import.meta.url,
@@ -46,7 +34,6 @@ async function pinnedFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)));
 }
 
-/** The committed hello frame with the cycling badge: the frame after Key2. */
 const CYCLING_FRAME_GOLDEN = new URL(
   './golden-frames/badge-cycling.gray2',
   import.meta.url,
@@ -56,7 +43,6 @@ async function cyclingFramePixels(): Promise<Uint8Array> {
   return unpackGray2(new Uint8Array(await readFile(CYCLING_FRAME_GOLDEN)));
 }
 
-/** A scripted server: answers each request with the next response in turn. */
 function scriptedServer(responses: Response[]) {
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   let index = 0;
@@ -71,7 +57,6 @@ function scriptedServer(responses: Response[]) {
   };
 }
 
-/** A `200` frame response holding the hello golden bytes. */
 async function frameResponse(next: number, etag = '"hello"'): Promise<Response> {
   return new Response(new Uint8Array(await readFile(PINNED_FRAME_GOLDEN)), {
     status: 200,
@@ -84,7 +69,6 @@ async function frameResponse(next: number, etag = '"hello"'): Promise<Response> 
   });
 }
 
-/** A JSON response, as the pairing API sends its two answers. */
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -92,14 +76,12 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-/** Runs `count` scheduled wakes in turn, as the browser would over time. */
 async function fireTimes(timers: FakeTimers, count: number): Promise<void> {
   for (let index = 0; index < count; index += 1) {
     await timers.fire();
   }
 }
 
-/** Core storage keys owned by the shell, not the core. */
 const STORAGE_KEYS: BrowserDeviceStorageKeys = {
   token: 'paperboy.test.token',
   deviceId: 'paperboy.test.deviceId',
@@ -120,7 +102,6 @@ afterEach(async () => {
   }
 });
 
-/** Opens one core configured like a browser display, through the real routes. */
 function openCore(
   api: ApiHarness,
   overrides: Partial<BrowserDeviceOptions> = {},
@@ -145,7 +126,6 @@ function openCore(
   return { device, storage, timers, requests };
 }
 
-/** Opens a core, pairs it with the dashboard and lets it draw its first frame. */
 async function pairedCore(
   api: ApiHarness,
   overrides: Partial<BrowserDeviceOptions> = {},
@@ -180,7 +160,6 @@ describe('browser-device core: pairing and polling', () => {
     ]);
     expect(tab.timers.pendingMs).toBe(5_000);
 
-    // The configured identity is the shell's, sent in the protocol's pair body.
     const pairRequest = tab.requests[0];
     expect(pairRequest.input).toBe('/api/v1/devices/pair');
     expect(JSON.parse(String(pairRequest.init?.body))).toEqual({
@@ -211,7 +190,6 @@ describe('browser-device core: pairing and polling', () => {
       'POST /api/v1/devices/pair 202',
     ]);
 
-    // Credentials use the shell-supplied storage keys, not emulator keys.
     expect(tab.storage.get(STORAGE_KEYS.token)).toBeTruthy();
     expect(tab.storage.get(STORAGE_KEYS.deviceId)).toBe(state.deviceId);
     expect(tab.storage.get(STORAGE_KEYS.etag)).toBeTruthy();
@@ -258,7 +236,6 @@ describe('browser-device core: pairing and polling', () => {
       '/api/v1/frame',
       '/api/v1/frame',
     ]);
-    // The poll offered the ETag it was given, with the stored device token.
     const secondPollHeaders = new Headers(server.requests[2].init?.headers);
     expect(secondPollHeaders.get('if-none-match')).toBe('"first"');
     expect(secondPollHeaders.get('authorization')).toBe('Bearer token_1');
@@ -293,7 +270,6 @@ describe('browser-device core: pairing and polling', () => {
     await api.dashboard.pairByCode(tab.device.getState().pairingCode!);
     await tab.timers.fire();
 
-    // Quiet hours are open: the server told it to sleep until 07:00.
     const sleeping = tab.device.getState();
     expect(sleeping.nextPollSeconds).toBe(8 * 60 * 60);
     expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
@@ -303,9 +279,6 @@ describe('browser-device core: pairing and polling', () => {
       tab.requests.filter((request) => request.input.startsWith('/api/v1/frame'));
     const pollsBefore = framePolls().length;
 
-    // Quiet hours end while the display sleeps. Waking it cancels the long
-    // wait, polls now with the stored ETag (so an unchanged Frame is a cheap
-    // 304), and schedules the next poll from that answer.
     api.clock.set('2026-01-06T07:00:30.000Z');
     await tab.device.wake();
 
@@ -367,7 +340,6 @@ describe('browser-device core: buttons and status', () => {
     const tab = await pairedCore(api);
     const pinned = Uint8Array.from(tab.device.getState().frame!.pixels);
 
-    // Key1 (`next`) is a server call whose answer is the same pinned frame.
     await tab.device.pressKey('next');
     expect(tab.device.getState().log[0]).toMatchObject({
       method: 'POST',
@@ -376,8 +348,6 @@ describe('browser-device core: buttons and status', () => {
     });
     expect(tab.device.getState().frame!.pixels).toEqual(pinned);
 
-    // Key2 (`mode`) flips to cycling, and the frame it draws carries the
-    // cycling badge.
     await tab.device.pressKey('mode');
     const state = tab.device.getState();
     expect(state.log[0]).toMatchObject({
@@ -391,7 +361,6 @@ describe('browser-device core: buttons and status', () => {
     expect(state.refreshCounts.full).toBe(3);
     const cycling = Uint8Array.from(state.frame!.pixels);
 
-    // Key3's short press is local: it asks the server for a full gray frame.
     await tab.device.pressKey('full');
     const fullState = tab.device.getState();
     expect(fullState.log[0]).toMatchObject({
@@ -486,7 +455,6 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     expect(tab.device.getState().failedAttempts).toBe(4);
     expect(tab.device.getState().frame!.pixels).toEqual(pixels);
 
-    // Key1 and Key2 do nothing offline; Key3 still asks for a full frame.
     const callsBefore = tab.device.getState().log.length;
     await tab.device.pressKey('next');
     await tab.device.pressKey('mode');
@@ -503,7 +471,6 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     const state = tab.device.getState();
     expect(state.offlineBadge).toBe(false);
     expect(state.failedAttempts).toBe(0);
-    // Back online it serves the pending full-frame request rather than a 304.
     expect(
       state.log.find((entry) => entry.path.startsWith('/api/v1/frame')),
     ).toMatchObject({
@@ -529,7 +496,6 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     });
     expect(tab.device.getState().nonFullRefreshes).toBe(0);
 
-    // Five small changes in a row: five partials, no full among them.
     for (let value = 2; value <= NON_FULL_REFRESH_LIMIT + 1; value += 1) {
       api.frameInputs.set({ data: { value: String(value) } });
       api.clock.advance(60_000);
@@ -582,7 +548,6 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     expect(tab.storage.get(STORAGE_KEYS.etag)).toBeNull();
     expect(tab.timers.pendingMs).toBe(5_000);
 
-    // The fresh pairing request keeps the same shell-owned hardware id.
     const lastPair = [...tab.requests]
       .reverse()
       .find((request) => request.input === '/api/v1/devices/pair');

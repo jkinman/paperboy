@@ -14,7 +14,6 @@ describe('the hello frame', () => {
   it('renders to the exact committed golden PNG and packed bytes', async () => {
     const frame = await render(helloLayout);
 
-    // The spec's panel sizes: gray2 is 4 pixels per byte, bw1 is 8.
     expect(frame.gray2).toHaveLength(96_000);
     expect(frame.bw1).toHaveLength(48_000);
     await expectGoldenFrame('hello', frame);
@@ -49,8 +48,6 @@ describe('the cycling/pinned badge', () => {
     const cycling = await render(helloLayout, {}, { badge: 'cycling' });
     const pinned = await render(helloLayout, {}, { badge: 'pinned' });
 
-    // The badge is drawn by the compositor, so both frames differ from the plain
-    // hello layout and from each other (#17).
     await expectGoldenFrame('badge-cycling', cycling);
     await expectGoldenFrame('badge-pinned', pinned);
 

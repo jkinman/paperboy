@@ -1,12 +1,3 @@
-/**
- * The Devices card's layout management controls and server actions (#115).
- *
- * The seams are the card's rendered controls and the server actions its forms
- * post: the actions run against the real device layout store and database
- * through the harness, then the test checks the device's list/state and polls
- * as the device.
- */
-
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

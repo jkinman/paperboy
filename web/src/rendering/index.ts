@@ -1,10 +1,3 @@
-/**
- * The frame renderer: the public entry point widgets, the dashboard preview and
- * the frame service all use.
- *
- * `render(layout, widgetData, options) → { png, gray2, bw1 }`
- */
-
 export { render } from './render';
 export { Badge } from './badge';
 export { helloLayout } from './layouts/hello';

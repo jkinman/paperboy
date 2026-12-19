@@ -1,9 +1,3 @@
-/**
- * The hello widget: the first deliverable's walking skeleton. It proves the
- * render pipeline end to end (Satori → SVG → PNG → 4 grays → packed bytes) and
- * doubles as the prototype for crisp 4-gray text.
- */
-
 import type { Widget } from '../types';
 
 export const helloWidget: Widget = () => (

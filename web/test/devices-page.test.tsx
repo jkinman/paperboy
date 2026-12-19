@@ -1,13 +1,3 @@
-/**
- * The Devices page's view links (ticket #128, ADR 0013, web/SPEC.md → Dashboard
- * screens → Devices).
- *
- * The seams are the server-rendered Devices page and the server actions its
- * forms post. The owner sees **Open in browser** on every paired row and each
- * row's view links with **Revoke**; the actions mint and revoke against the real
- * database. The Browser display setup card is gone.
- */
-
 import { renderToStaticMarkup } from 'react-dom/server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -68,7 +58,6 @@ afterEach(async () => {
   }
 });
 
-/** Renders the Devices page against a harness's database. */
 async function renderDevices(api: ApiHarness): Promise<string> {
   runtime.deps = api.deps;
   const element = await DevicesPage();
@@ -78,11 +67,6 @@ async function renderDevices(api: ApiHarness): Promise<string> {
   );
 }
 
-/**
- * One row's HTML from the Paired devices section. The row may contain its own
- * nested `<li>` items (its view links), so it walks the enclosing list item
- * rather than stopping at the first `</li>`.
- */
 function pairedDeviceRow(html: string, hwId: string): string {
   const heading = html.indexOf('Paired devices');
   const afterHeading = html.indexOf('</h2>', heading);
@@ -116,7 +100,6 @@ function pairedDeviceRow(html: string, hwId: string): string {
   return paired.slice(start);
 }
 
-/** The plaintext token carried in a `/display/<id>#k=<token>&n=<name>` URL. */
 function tokenFromHref(href: string): string {
   const at = href.indexOf('#');
   if (at === -1) {
@@ -130,7 +113,6 @@ describe('Devices page: Open in browser', () => {
     const api = await harness();
     const html = await renderDevices(api);
 
-    // The Browser display setup card is gone.
     expect(html).not.toContain('Open browser display');
     expect(html).not.toContain('Add to Home Screen');
 
@@ -159,11 +141,9 @@ describe('Devices page: Open in browser', () => {
         `&n=${encodeURIComponent('Development device')}`,
     );
 
-    // The fragment token is the plaintext whose hash was stored, and it works.
     expect(hashToken(token)).toBe(links[0]!.tokenHash);
     expect((await api.view(token).getFrame()).status).toBe(200);
 
-    // No Device row was created by opening a view.
     const after = await api.dashboard.listDevices();
     expect(after.map((device) => device.id)).toEqual(
       before.map((device) => device.id),
@@ -199,7 +179,6 @@ describe('Devices page: view links list', () => {
     expect(row).toMatch(/Last used 2026-01-01 01:30 UTC/);
     expect(row).toContain('never used');
 
-    // One Revoke form per link, each carrying its link id.
     expect(row.match(/>Revoke</g)).toHaveLength(2);
     expect(row).toContain(`value="${used.id}"`);
     expect(row).toContain(`value="${unused.id}"`);

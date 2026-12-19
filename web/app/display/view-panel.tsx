@@ -1,24 +1,5 @@
 'use client';
 
-/**
- * The view panel at `/display/<deviceId>` (ticket #129, ADR 0013, web/SPEC.md →
- * View links).
- *
- * A public client component: it creates the Device's tab-coordinated view
- * session ({@link createViewSession}, guarded per Device id) and renders the
- * Device's current frame full-screen at 800×480, fitted at 5:3, centered and
- * letterboxed on black. Only the active tab polls and draws; a waiting or
- * paused tab shows the "already open" message with **Use this tab**. The token
- * is read from the `#k=` fragment (kept in the URL) or, on a reload without it,
- * from `localStorage` keyed by Device id; a revoked link shows the revoked
- * screen. Frames redraw quietly by default; an **E-ink flash** toggle plays the
- * emulator's refresh animation. Tapping the panel toggles an auto-hiding key
- * strip (Next, Mode, Full, E-ink flash): Next and Mode change the real Device,
- * Full re-fetches the current frame locally. The shared panel parts (stage,
- * canvas paint, key strip, E-ink flash, install hint) live in
- * `@/display/panel-parts`.
- */
-
 import {
   useEffect,
   useMemo,
@@ -48,16 +29,12 @@ import {
 import { clearViewToken, resolveViewName, resolveViewToken } from '@/display/view-token';
 import { createDisplayWakeLock } from '@/display/wake-lock';
 
-/** The message a waiting view tab shows. */
 export const VIEW_ALREADY_OPEN_MESSAGE =
   'This view is already open in another tab';
-/** The message a view tab paused by a takeover shows. */
 export const VIEW_PAUSED_MESSAGE =
   'This view is paused while another tab is active';
-/** The message the revoked-link screen shows (ticket #129). */
 export const VIEW_REVOKED_MESSAGE =
   'This view link was revoked or the device was removed. Open it again from the Devices page.';
-/** The message the missing-link screen shows: no link was ever stored here. */
 export const VIEW_MISSING_MESSAGE =
   'This browser has no view link for this device. Open it from the Devices page.';
 
@@ -80,8 +57,6 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
   const state = useSyncExternalStore(
     session.subscribe,
     session.getState,
-    // The server snapshot is storage-free and deterministic: no token is read
-    // and no frame fetched until the effect below starts the view.
     session.getServerSnapshot,
   );
 
@@ -90,9 +65,6 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
     return () => session.close();
   }, [session]);
 
-  // Title the tab with the Device's name when this browser knows it: the
-  // fragment's on an Open in browser launch (saved beside the token), or the
-  // remembered one on a later reload.
   useEffect(() => {
     const name = resolveViewName({
       storage: browserLocalStorage(),
@@ -104,9 +76,6 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
     }
   }, [deviceId]);
 
-  // Keep the panel awake while active and visible, releasing the lock during a
-  // quiet-hours sleep or when hidden; returning to view wakes and polls at
-  // once. Missing or refused Wake Lock support is silent.
   useEffect(() => {
     const wakeLock = createDisplayWakeLock(session);
     return () => wakeLock.close();
@@ -135,7 +104,6 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
   return <ViewStage session={session} state={state.display} />;
 }
 
-/** The revoked screen: the stored token is cleared, so only the Devices page helps. */
 export function RevokedView() {
   return (
     <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-3 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
@@ -144,10 +112,6 @@ export function RevokedView() {
   );
 }
 
-/**
- * The missing-link screen: this browser never had a view link for the Device,
- * so nothing was cleared and only the Devices page helps.
- */
 export function MissingLinkView() {
   return (
     <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-3 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
@@ -156,7 +120,6 @@ export function MissingLinkView() {
   );
 }
 
-/** The black full-viewport stage with the 5:3 panel centered in it. */
 function ViewStage({
   session,
   state,
@@ -184,8 +147,6 @@ function ViewStage({
     touchStrip();
   };
 
-  // Next and Mode change the real Device but do nothing while offline; Full is
-  // local and always works (the core enforces the first part too).
   const keysBlocked = state.offlineBadge;
 
   return (
@@ -217,11 +178,6 @@ function ViewStage({
   );
 }
 
-/**
- * The view's key strip: Next, Mode, Full and the E-ink flash toggle. Next and
- * Mode are disabled while offline; Full and the local E-ink flash preference
- * stay available. There is no hold-to-reset: a view has nothing to reset.
- */
 function KeyStrip({
   keysBlocked,
   einkFlash,

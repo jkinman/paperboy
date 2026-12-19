@@ -1,16 +1,3 @@
-/**
- * Reporter ingest (ticket #25; web/SPEC.md → Modules → Ingest service).
- *
- * One seam: the ingest HTTP API plus the ingest module's reporter store. A test
- * creates a reporter token, pushes a body the way a reporter would, then
- * observes what the owner and the device see. Nothing reaches into the
- * database directly.
- *
- * No shipped source is push-fed any more (Claude usage is fetched by the server,
- * see claude-code.test.ts), so these tests register a small push-fed fixture
- * source that sums a counter across machines.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -36,10 +23,8 @@ afterEach(async () => {
   }
 });
 
-/** The fixture source's id. */
 const COUNTER_SOURCE_ID = 'counter';
 
-/** A push-fed source whose value is the sum of every machine's `count`. */
 const counterSource: SourceDefinition = {
   id: COUNTER_SOURCE_ID,
   ingest: {
@@ -56,7 +41,6 @@ const counterSource: SourceDefinition = {
 
 const pushSources = [counterSource];
 
-/** A push body for the fixture source. */
 function counterPush(count = 1) {
   return { count };
 }
@@ -117,7 +101,6 @@ describe('several machines', () => {
       token: home.token,
     });
 
-    // The combined value is what the Sources page shows for the source.
     const [source] = await api.sourceStatuses();
     expect(source?.id).toBe(COUNTER_SOURCE_ID);
     expect(source?.sample).toEqual({ count: 50 });
@@ -160,7 +143,6 @@ describe('the reporter store', () => {
     expect(created.token.length).toBeGreaterThan(0);
     expect(created.lastPushAt).toBeNull();
 
-    // The plaintext token is shown once; the list never carries it.
     const [listed] = await api.ingest.listReporters();
     expect(listed?.name).toBe('Work laptop');
     expect(listed?.lastPushAt).toBeNull();

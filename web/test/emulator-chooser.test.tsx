@@ -1,14 +1,3 @@
-/**
- * The emulator chooser's pure record/name resolution (ticket #103; web/SPEC.md
- * → Device emulator).
- *
- * `/emulator` reads the emulator records saved in this browser and resolves
- * each one's dashboard Device name from the owner's Device list, keyed by
- * hardware id. These tests drive that matching directly with plain values: saved
- * records, paired/unpaired state, a renamed Device and an emulator with no
- * matching dashboard Device.
- */
-
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -33,7 +22,6 @@ import {
 } from '../src/emulator/registry';
 import { createFakeTimers } from './fake-timers';
 
-/** A saved record as localStorage holds it, with overrides for the fields under test. */
 function record(
   hwId: string,
   overrides: Partial<Omit<EmulatorRecord, 'hwId'>> = {},
@@ -199,7 +187,6 @@ describe('emulator chooser server render', () => {
     const second = renderToString(<EmulatorChooser devices={devices} />);
 
     expect(first).toBe(second);
-    // Saved records live in localStorage, which the server does not have.
     expect(first).not.toContain('emu-');
     expect(first).not.toContain('Desk');
     expect(first).toContain('New emulator');

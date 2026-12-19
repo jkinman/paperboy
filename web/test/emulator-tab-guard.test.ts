@@ -1,13 +1,3 @@
-/**
- * The emulator's single-active-tab guard per hardware id (ticket #107;
- * web/SPEC.md → Device emulator).
- *
- * The seam is the public emulator interface: each `/emulator/<hwId>` tab
- * takes its guard from an injected in-memory tab hub, so the tests drive two
- * tabs for one id (and tabs for different ids) and observe only what each
- * emulator does — which one polls, which one pauses, and when the lease moves.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -37,7 +27,6 @@ afterEach(async () => {
   }
 });
 
-/** Opens one `/emulator/<hwId>` tab over the shared browser storage. */
 function openTab(
   api: ApiHarness,
   options: {
@@ -59,7 +48,6 @@ function openTab(
   return { timers, emulator };
 }
 
-/** Opens, pairs and polls one tab for a hardware id, the active first tab. */
 async function pairedFirstTab(
   api: ApiHarness,
   storage: EmulatorStorage,
@@ -104,10 +92,8 @@ describe('emulator single-tab guard', () => {
       status: 'waiting',
       holderId: 'tab-a',
     });
-    // The waiting tab neither polls nor schedules a timer.
     expect(second.timers.pendingMs).toBeNull();
     expect(second.emulator.getState().log).toEqual([]);
-    // The active tab is untouched.
     expect(first.emulator.getTabState().status).toBe('active');
     expect(first.timers.pendingMs).toBe(60_000);
   });
@@ -137,8 +123,6 @@ describe('emulator single-tab guard', () => {
       status: 'passive',
       holderId: 'tab-b',
     });
-    // The first tab stopped its poll timer; the second now polls the shared
-    // credential and draws the current frame before scheduling the next poll.
     expect(first.timers.pendingMs).toBeNull();
     expect(second.timers.pendingMs).toBe(60_000);
     expect(second.emulator.getState().log[0]).toMatchObject({
@@ -148,7 +132,6 @@ describe('emulator single-tab guard', () => {
     });
     expect(second.emulator.getState().frame).not.toBeNull();
 
-    // Key presses in the paused tab do nothing; the active tab's work.
     const pausedLogLength = first.emulator.getState().log.length;
     await first.emulator.pressKey('next');
     await first.emulator.pressKey('mode');
@@ -162,7 +145,6 @@ describe('emulator single-tab guard', () => {
       status: 200,
     });
 
-    // A paused tab cannot factory-reset the shared credential either.
     const token = createEmulatorRegistry(storage).get(hwId)?.token;
     expect(token).toBeTruthy();
     await first.emulator.factoryReset();
@@ -191,7 +173,6 @@ describe('emulator single-tab guard', () => {
       status: 'active',
       holderId: 'tab-b',
     });
-    // Settle the automatic activation and prove it is really polling.
     await second.emulator.start();
     expect(second.timers.pendingMs).toBe(60_000);
     expect(second.emulator.getState().log[0]).toMatchObject({
@@ -237,7 +218,6 @@ describe('emulator single-tab guard', () => {
       beta.emulator.getState().deviceId,
     );
 
-    // Taking over one emulator id leaves another id's tab polling untouched.
     const alphaSecond = openTab(api, {
       storage,
       hwId: 'emu-alpha',
