@@ -72,6 +72,27 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 - **Ingest API:** `POST /api/v1/ingest/:source` with a reporter token. No shipped source uses it yet (Claude usage moved to a server probe, and the Reporters screen was removed with it); it stays for the stretch agent-session events. Pushes from several machines are combined per source; agent-session events go to `/api/v1/ingest/agent-events`.
 - **Dashboard API:** server actions and route handlers behind Auth.js.
 
+## View links
+
+A **view link** lets a browser read one existing Device's current frame and press its Next/Mode keys without being that Device ([ADR 0013](../docs/adr/0013-browser-display-views-an-existing-device.md)). The signed-in owner mints one per Device; the token travels in the `/display/<deviceId>` URL fragment, so it survives Add to Home Screen and outlasts the dashboard session. It is a web-internal API, not part of the device protocol.
+
+**Schema — `device_view_links`** (`web/src/db/schema.ts`)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | text, pk | `view_…` |
+| `device_id` | text, FK → `devices.id` | `ON DELETE CASCADE` |
+| `token_hash` | text, unique | hex SHA-256; the token itself is never stored |
+| `created_at` | integer (ms) | |
+| `last_used_at` | integer (ms), nullable | set when a view polls |
+
+**Endpoints** (`web/src/api/view.ts`; both take `Authorization: Bearer <view token>` and answer `401` for a missing, unknown or revoked token, or a removed Device):
+
+- `GET /api/v1/view/frame` — renders the Device's current inputs as a full `gray2` frame with the same headers as a device poll (`X-Paperboy-Format`, `X-Paperboy-Refresh: full`, `X-Paperboy-Next`) and an `ETag` from `frameEtag(inputs)`; a matching `If-None-Match` is a bare `304` with no rendering. It records the link's `last_used_at`.
+- `POST /api/v1/view/button` with `{"key":"next"}` or `{"key":"mode"}` — applies `pressNextLayout` / `toggleDeviceMode` to the Device (the same functions `POST /api/v1/button` uses) and returns its new frame as above.
+
+Neither endpoint calls `frameFor`, `storeFrame`, `recordFrameSent`, `recordDevicePoll`, `recordDeviceStatus` or `clearForceFull`: a view never touches the Device's stored frame, last-seen, poll interval, status or force-full, which the refresh planner diffs against. A view is not a Device — it reports no status and never appears online. View tokens are accepted only by these two endpoints; Device tokens not at all.
+
 ## Dashboard screens
 
 | Screen | What it does |
