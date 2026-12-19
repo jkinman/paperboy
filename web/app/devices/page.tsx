@@ -33,7 +33,7 @@ import {
   MAX_DEVICE_NAME_LENGTH,
   type DeviceSummary,
 } from '@/dashboard/devices';
-import { listLayoutOptions, type LayoutOption } from '@/dashboard/rotations';
+import { listLayoutOptions, type LayoutOption } from '@/dashboard/layouts';
 
 import {
   forceFullRefreshAction,

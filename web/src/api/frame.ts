@@ -36,7 +36,7 @@ import {
 } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import { firmwareUpdateFor, type FirmwareRelease } from '../firmware/firmware';
-import { quietHoursNextPollSeconds } from '../schedule';
+import { quietHoursNextPollSeconds } from '../quiet-hours';
 import type { ApiDeps } from './deps';
 import { unauthorized } from './responses';
 

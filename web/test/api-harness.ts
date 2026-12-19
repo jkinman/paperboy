@@ -49,7 +49,7 @@ import {
   setDeviceBadge,
   type DeviceRecord,
 } from '../src/device/devices';
-import { setDeviceMode } from '../src/device/rotation';
+import { setDeviceMode } from '../src/device/playback';
 import {
   addDeviceLayout,
   listDeviceLayouts,
@@ -68,16 +68,6 @@ import {
   type StoredWidgetInstance,
 } from '../src/layouts';
 import {
-  createRotation,
-  listLayoutOptions,
-  listRotations,
-  renameRotation,
-  reorderRotation,
-  setLayoutDwell,
-  type LayoutOption,
-  type RotationView,
-} from '../src/dashboard/rotations';
-import {
   createLayoutForEditor,
   listLayoutSummaries,
   previewPng as previewLayoutPng,
@@ -91,16 +81,11 @@ import {
 } from '../src/dashboard/layouts';
 import {
   createQuietHours,
-  createSchedule,
   listQuietHoursViews,
-  listScheduleViews,
   removeQuietHours,
-  removeSchedule,
   type NewQuietHoursInput,
-  type NewScheduleInput,
   type QuietHoursView,
-  type ScheduleView,
-} from '../src/dashboard/schedules';
+} from '../src/dashboard/quiet-hours';
 import {
   lastFrame as lastFrameOf,
   type Frame,
@@ -201,31 +186,11 @@ export interface SeedDeviceOptions {
   readonly hwId?: string | null;
 }
 
-/** A stored layout to seed, e.g. to add to a device or rotation. */
+/** A stored layout to seed, e.g. to add to a device. */
 export interface SeedLayoutOptions {
   readonly id?: string;
   readonly name: string;
   readonly widgets: readonly StoredWidgetInstance[];
-}
-
-/** The Rotations screen's actions, as the page's forms invoke them (#16). */
-export interface RotationActions {
-  create(
-    name: string,
-    layoutIds: readonly string[],
-  ): Promise<RotationView>;
-  list(): Promise<RotationView[]>;
-  listLayouts(): Promise<LayoutOption[]>;
-  reorder(
-    rotationId: string,
-    orderedLayoutIds: readonly string[],
-  ): Promise<void>;
-  setDwell(
-    rotationId: string,
-    layoutId: string,
-    dwellSeconds: number | null,
-  ): Promise<void>;
-  rename(rotationId: string, name: string): Promise<void>;
 }
 
 /** Quiet hours, as the Settings screen's forms invoke them (#113). */
@@ -233,13 +198,6 @@ export interface QuietHoursActions {
   createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
   listQuietHours(): Promise<QuietHoursView[]>;
   removeQuietHours(id: string): Promise<boolean>;
-}
-
-/** The Schedules screen's actions plus the shared quiet-hours helpers (#22, #113). */
-export interface ScheduleActions extends QuietHoursActions {
-  create(input: NewScheduleInput): Promise<ScheduleView>;
-  list(): Promise<ScheduleView[]>;
-  remove(id: string): Promise<boolean>;
 }
 
 /** The Layout editor's actions, as its module exposes them (#18). */
@@ -308,10 +266,6 @@ export interface DashboardActions {
   forceFull(deviceId: string): Promise<boolean>;
   /** Removes a device; its token then gets `401` (ticket #14 wires the UI). */
   remove(deviceId: string): Promise<boolean>;
-  /** The Rotations screen's actions (#16). */
-  readonly rotations: RotationActions;
-  /** The Schedules screen's actions (#22). */
-  readonly schedules: ScheduleActions;
   /** The Layout editor's actions (#18). */
   readonly layouts: LayoutActions;
   /** Switches a device between cycling and pinned (#16, #17). */
@@ -414,7 +368,7 @@ export interface ApiHarness {
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
-  /** Inserts a stored layout, e.g. to add to a device or rotation. */
+  /** Inserts a stored layout, e.g. to add to a device. */
   seedLayout(options: SeedLayoutOptions): Promise<LayoutRecord>;
   /**
    * Stands in for the server sending a device a particular `X-Paperboy-Next`
@@ -647,38 +601,6 @@ export async function createApiHarness(
       },
       remove(deviceId) {
         return removeDevice(db, deviceId);
-      },
-      rotations: {
-        create(name, layoutIds) {
-          return createRotation(db, name, layoutIds, clock.now());
-        },
-        list() {
-          return listRotations(db);
-        },
-        listLayouts() {
-          return listLayoutOptions(db);
-        },
-        reorder(rotationId, orderedLayoutIds) {
-          return reorderRotation(db, rotationId, orderedLayoutIds, clock.now());
-        },
-        setDwell(rotationId, layoutId, dwellSeconds) {
-          return setLayoutDwell(db, rotationId, layoutId, dwellSeconds, clock.now());
-        },
-        rename(rotationId, name) {
-          return renameRotation(db, rotationId, name, clock.now());
-        },
-      },
-      schedules: {
-        create(input) {
-          return createSchedule(db, input, clock.now());
-        },
-        list() {
-          return listScheduleViews(db);
-        },
-        remove(id) {
-          return removeSchedule(db, id);
-        },
-        ...quietHoursActions,
       },
       layouts: {
         list() {

@@ -1,35 +1,23 @@
 /**
- * The Schedules and Settings screens' server-side module (web/SPEC.md →
- * Dashboard screens → Schedules, Settings, → Schedule, → Quiet hours).
+ * The Settings screen's server-side quiet-hours module (web/SPEC.md →
+ * Dashboard screens → Settings, → Quiet hours).
  *
- * Like the Rotations page module, this is the dashboard-facing face of the
- * schedule store: it lists the small shapes the pages render and wraps the
- * writes. It takes the database and the clock as arguments, so tests drive it
- * against an in-memory database and a fake clock, then poll as a device to see
- * the effect.
+ * This is the dashboard-facing face of the quiet-hours store: it lists the
+ * small shapes the page renders and wraps the writes. It takes the database and
+ * the clock as arguments, so tests drive it against an in-memory database and a
+ * fake clock, then poll as a device to see the effect.
  */
 
 import type { Db } from '../db/client';
 import {
   WEEKDAY_LABELS,
   createQuietHours as createQuietHoursInStore,
-  createSchedule as createScheduleInStore,
   listQuietHours as listQuietHoursInStore,
-  listSchedules as listSchedulesInStore,
   removeQuietHours as removeQuietHoursInStore,
-  removeSchedule as removeScheduleInStore,
   type DayMask,
   type TimeWindow,
-} from '../schedule';
-import { listLayoutOptions, listRotations } from './rotations';
-
-/** A schedule as the screen shows it. */
-export interface ScheduleView extends TimeWindow {
-  readonly id: string;
-  readonly name: string;
-  readonly rotationId: string;
-  readonly rotationName: string;
-}
+} from '../quiet-hours';
+import { listLayoutOptions } from './layouts';
 
 /** A quiet-hours window as the screen shows it. */
 export interface QuietHoursView extends TimeWindow {
@@ -39,34 +27,10 @@ export interface QuietHoursView extends TimeWindow {
   readonly layoutName: string;
 }
 
-/** What the new-schedule form submits. */
-export interface NewScheduleInput extends TimeWindow {
-  readonly name: string;
-  readonly rotationId: string;
-}
-
 /** What the new-quiet-hours form submits. */
 export interface NewQuietHoursInput extends TimeWindow {
   readonly name: string;
   readonly layoutId: string;
-}
-
-/** Every schedule, oldest first, with the name of the rotation it selects. */
-export async function listScheduleViews(db: Db): Promise<ScheduleView[]> {
-  const [rules, rotations] = await Promise.all([
-    listSchedulesInStore(db),
-    listRotations(db),
-  ]);
-  const names = new Map(rotations.map((rotation) => [rotation.id, rotation.name]));
-  return rules.map((rule) => ({
-    id: rule.id,
-    name: rule.name,
-    rotationId: rule.rotationId,
-    rotationName: names.get(rule.rotationId) ?? 'Unknown rotation',
-    days: rule.days,
-    startMinute: rule.startMinute,
-    endMinute: rule.endMinute,
-  }));
 }
 
 /** Every quiet-hours window, oldest first, with its night layout's name. */
@@ -85,42 +49,6 @@ export async function listQuietHoursViews(db: Db): Promise<QuietHoursView[]> {
     startMinute: rule.startMinute,
     endMinute: rule.endMinute,
   }));
-}
-
-/** Creates a schedule that selects `rotationId` in its window. */
-export async function createSchedule(
-  db: Db,
-  input: NewScheduleInput,
-  now: Date,
-): Promise<ScheduleView> {
-  const rule = await createScheduleInStore(
-    db,
-    {
-      name: input.name,
-      rotationId: input.rotationId,
-      days: input.days,
-      startMinute: input.startMinute,
-      endMinute: input.endMinute,
-    },
-    now,
-  );
-  const rotation = (await listRotations(db)).find(
-    (candidate) => candidate.id === rule.rotationId,
-  );
-  return {
-    id: rule.id,
-    name: rule.name,
-    rotationId: rule.rotationId,
-    rotationName: rotation?.name ?? 'Unknown rotation',
-    days: rule.days,
-    startMinute: rule.startMinute,
-    endMinute: rule.endMinute,
-  };
-}
-
-/** Deletes a schedule. Returns whether one was removed. */
-export async function removeSchedule(db: Db, id: string): Promise<boolean> {
-  return removeScheduleInStore(db, id);
 }
 
 /** Creates a quiet-hours window that shows `layoutId`. */

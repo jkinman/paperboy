@@ -5,6 +5,7 @@ Status: **v1 agreed** in the server kickoff, 2026-12-18 (see [KICKOFF.md](KICKOF
 - [ADR 0006](../docs/adr/0006-host-on-vercel.md): hosted on Vercel with HTTPS
 - [ADR 0007](../docs/adr/0007-satori-rendering.md): widgets rendered with Satori
 - [ADR 0011](../docs/adr/0011-browser-displays-and-addressable-emulators.md): browser displays are paired Devices; emulators are addressable
+- [ADR 0012](../docs/adr/0012-devices-own-layouts-no-rotations-or-schedules.md): devices own their layouts; rotations and schedules are retired
 
 One Next.js app does all the server-side work:
 - collects data from sources
@@ -31,9 +32,8 @@ One Next.js app does all the server-side work:
 - **Source:** a fetcher with an interval and a zod schema. It stores its last good value, a timestamp and its last error. Reporter-fed sources receive pushes instead of fetching.
 - **Widget:** a TSX component `(data, size) → JSX`. It reads source data and never fetches. It renders within Satori's CSS subset: flexbox, no grid, SVG for charts.
 - **Layout:** a grid of widget instances (position, size, settings). The grid is **4 × 3 cells of 200 × 160 px**, filling the 800 × 480 panel exactly; a widget snaps to whole cells and no two instances overlap.
-- **Rotation:** an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout).
-- **Cycling / pinned:** per-device state, stored on the server. New devices start pinned.
-- **Schedule:** chooses the active rotation by time or day. A switch starts on the first layout and keeps cycling or pinned.
+- **Device layouts:** each device owns an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout). The next-layout button steps through the list and wraps around at the end.
+- **Cycling / pinned:** per-device state, stored on the server. Cycling moves through the device's ordered layouts on a timer; pinned stays on one layout until the button is pressed. New devices start pinned.
 - **Quiet hours:** a night layout that overlays the device without changing its layouts, current layout or mode, plus a long `X-Paperboy-Next`. No attention requests are shown. Buttons still work, and the previous layout and mode resume afterwards.
 - **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.
 - **Frame:** cached per device and keyed by a hash of its inputs (layout, widget data, badge, attention state). The server picks `full`, `fast` or `partial` by diffing against the device's last frame ([protocol](../protocol/SPEC.md#refresh-policy)).
@@ -75,11 +75,9 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 
 | Screen | What it does |
 |---|---|
-| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, active rotation and layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Browser displays and emulators carry their kind label and hide fake hardware telemetry; emulator rows link to `/emulator/<hwId>`. A compact Browser display setup card has an **Open browser display** primary button that launches `/display` in a new tab, with condensed Add to Home Screen and pairing-code steps |
+| **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Browser displays and emulators carry their kind label and hide fake hardware telemetry; emulator rows link to `/emulator/<hwId>`. A compact Browser display setup card has an **Open browser display** primary button that launches `/display` in a new tab, with condensed Add to Home Screen and pairing-code steps |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
-| **Rotations** | Ordered lists of layouts with a dwell time each |
-| **Schedules** | Rules such as "weekdays 08–18 → Work rotation" |
 | **Reporters** | Create or revoke reporter tokens; the last push per machine |
 | **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** with a night layout |
 
@@ -92,11 +90,11 @@ A Device that stands in for the hardware on a desk: a tablet browser showing rea
 - **Awake and asleep:** Screen Wake Lock keeps the panel on while active (iPadOS 18.4+). When the server sends a long quiet-hours `X-Paperboy-Next`, the lock is released so the iPad can auto-lock; on return to view it reacquires the lock and polls immediately. Guided Access is the documented fallback for hiding the status bar.
 - **Refresh look:** quiet by default — new frames redraw without the e-ink flashes. An **E-ink flash** toggle in the key strip (persisted locally, off by default) plays the emulator's refresh animation.
 - **Keys:** tapping the panel reveals an auto-hiding strip with **Next** (Key1), **Mode** (Key2), **Full** (Key3 short press) and the E-ink flash toggle; holding Full for 10 s factory-resets (clears the token and returns to pairing, with visible progress). While pairing, the screen shows the code plus `<origin>/devices` to type it into.
-- **Server state:** a full Device — rotation, cycling/pinned, schedule, quiet hours, badge, online state and dashboard controls all work as on hardware. Offline backoff and the offline badge, 401 re-pairing, status reports and the full-after-5-non-full-refreshes rule come from the shared browser-device core.
+- **Server state:** a full Device — its ordered layouts, cycling/pinned, quiet hours, badge, online state and dashboard controls all work as on hardware. Offline backoff and the offline badge, 401 re-pairing, status reports and the full-after-5-non-full-refreshes rule come from the shared browser-device core.
 
 ## Device emulator (`/emulator`)
 A browser Device for working without hardware, behind the dashboard sign-in. It uses only the public protocol and shares the browser-device core with the browser display.
-- **Addressable:** each emulator lives at `/emulator/<hwId>` (its `emu-…` hardware id) and keeps its token, device id and ETag in `localStorage` keyed by that id, so closing or reopening resumes the same Device and different ids run in parallel tabs. `/emulator` is a chooser of this browser's saved emulators — dashboard Device name, hwId and paired/unpaired state — plus **New emulator**. Opening an id not stored in this browser offers to pair that same hwId again; the existing Device keeps its name, rotation and state once claimed. Each id has the same single-active-tab guard with **Use this tab** as the browser display.
+- **Addressable:** each emulator lives at `/emulator/<hwId>` (its `emu-…` hardware id) and keeps its token, device id and ETag in `localStorage` keyed by that id, so closing or reopening resumes the same Device and different ids run in parallel tabs. `/emulator` is a chooser of this browser's saved emulators — dashboard Device name, hwId and paired/unpaired state — plus **New emulator**. Opening an id not stored in this browser offers to pair that same hwId again; the existing Device keeps its name, layouts and state once claimed. Each id has the same single-active-tab guard with **Use this tab** as the browser display.
 - **Behaves like firmware:** pairs with a code, polls on `X-Paperboy-Next`, and sends status reports.
 - **Shows real frames:** decodes `gray2` and `bw1` at 800×480 in panel-like grays, with pixel zoom (Fit by default, then 1× and 2×).
 - **Simulates refreshes:**

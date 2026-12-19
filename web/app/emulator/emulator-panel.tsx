@@ -100,7 +100,7 @@ export function EmulatorPanel({ hwId }: { readonly hwId: string }) {
           <CardTitle>This emulator is not stored in this browser</CardTitle>
           <CardDescription>
             This browser has no saved pairing for this emulator URL. Pair again
-            to link the same device again; its name, rotation and settings stay
+            to link the same device again; its name, layouts and settings stay
             as they are.
           </CardDescription>
         </CardHeader>

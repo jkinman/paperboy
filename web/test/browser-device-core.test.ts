@@ -28,7 +28,7 @@ import {
   type BrowserDeviceOptions,
   type BrowserDeviceStorageKeys,
 } from '../src/browser-device/core';
-import { EVERY_DAY } from '../src/schedule';
+import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -280,7 +280,7 @@ describe('browser-device core: pairing and polling', () => {
         },
       ],
     });
-    await api.dashboard.schedules.createQuietHours({
+    await api.settings.createQuietHours({
       name: 'Night',
       layoutId: night.id,
       days: EVERY_DAY,

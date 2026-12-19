@@ -18,8 +18,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { listLayoutOptions } from '@/dashboard/rotations';
-import { listQuietHoursViews } from '@/dashboard/schedules';
+import { listLayoutOptions } from '@/dashboard/layouts';
+import { listQuietHoursViews } from '@/dashboard/quiet-hours';
 import { readSettings } from '@/settings/settings';
 
 import { QuietHoursSection } from './quiet-hours';

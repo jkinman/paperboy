@@ -1,6 +1,6 @@
 /**
  * The button endpoint and the cycling/pinned badge (ticket #17, protocol/SPEC.md
- * → Buttons, → Rotation, cycling and pinned; web/SPEC.md → Frame renderer).
+ * → Buttons, → Layouts, cycling and pinned; web/SPEC.md → Frame renderer).
  * The device's own layouts are seeded through the dashboard actions (#114).
  *
  * The seam is the device's HTTP call: the test acts as a device, presses `next`

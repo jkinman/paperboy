@@ -15,11 +15,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DaysField, WindowFields } from '@/components/time-window-fields';
-import type { LayoutOption } from '@/dashboard/rotations';
+import type { LayoutOption } from '@/dashboard/layouts';
 import {
   describeTimeWindow,
   type QuietHoursView,
-} from '@/dashboard/schedules';
+} from '@/dashboard/quiet-hours';
 
 import { createQuietHoursAction, removeQuietHoursAction } from './actions';
 

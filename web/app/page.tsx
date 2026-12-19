@@ -2,8 +2,8 @@
  * The dashboard's overview page (web/SPEC.md → Dashboard screens).
  *
  * The root is the first screen behind sign-in; from here the owner reaches the
- * Devices page and, shortly, the emulator. Later tickets add sources, schedules,
- * reporters and settings alongside them.
+ * Devices page and, shortly, the emulator. Later tickets add sources, reporters
+ * and settings alongside them.
  */
 
 import Link from 'next/link';
@@ -47,26 +47,6 @@ export default function DashboardHome() {
               <CardTitle>Layouts</CardTitle>
               <CardDescription>
                 Arrange widgets on the panel grid and see the real frame.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link href="/rotations" className="block">
-          <Card className="h-full transition-colors hover:border-foreground/30">
-            <CardHeader>
-              <CardTitle>Rotations</CardTitle>
-              <CardDescription>
-                Order layouts into rotations and set how long each stays up.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link href="/schedules" className="block">
-          <Card className="h-full transition-colors hover:border-foreground/30">
-            <CardHeader>
-              <CardTitle>Schedules</CardTitle>
-              <CardDescription>
-                Choose a rotation by time and day.
               </CardDescription>
             </CardHeader>
           </Card>

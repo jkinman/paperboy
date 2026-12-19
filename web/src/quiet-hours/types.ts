@@ -1,10 +1,10 @@
 /**
- * Schedule and quiet-hours vocabulary (web/SPEC.md → Schedule, → Quiet hours).
+ * Quiet-hours vocabulary (web/SPEC.md → Quiet hours).
  *
- * A rule is a weekly window: which days it starts on and when it opens and
- * closes, in the owner's timezone. Weekdays are numbered 0 = Monday … 6 = Sunday
- * and carried as a bitmask, so a window's days are one small integer and the
- * dashboard can tick them as checkboxes.
+ * A quiet-hours window is a weekly window: which days it starts on and when it
+ * opens and closes, in the owner's timezone. Weekdays are numbered 0 = Monday …
+ * 6 = Sunday and carried as a bitmask, so a window's days are one small integer
+ * and the dashboard can tick them as checkboxes.
  */
 
 /** A weekday, 0 = Monday … 6 = Sunday (not JavaScript's Sunday-first order). */

@@ -1,6 +1,6 @@
 /**
  * Device-owned layouts and cycling (#114, web/SPEC.md → Modules → Device state
- * machine, → Layout; protocol/SPEC.md → Rotation, cycling and pinned).
+ * machine, → Layout; protocol/SPEC.md → Layouts, cycling and pinned).
  *
  * The seam is the device's poll. The owner adds layouts to its device, then the
  * test acts as the device — polling frames over fake time — and asserts the
@@ -271,51 +271,5 @@ describe('Show now', () => {
 
     expect(await api.dashboard.setLayout('dev', half.id)).toBe(false);
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('full');
-  });
-});
-
-describe('the Rotations screen', () => {
-  it('creates, reorders and edits a rotation', async () => {
-    const api = await harness();
-    const { full, half } = await twoLayouts(api);
-
-    const listLayouts = await api.dashboard.rotations.listLayouts();
-    expect(listLayouts.map((layout) => layout.id).sort()).toEqual([
-      full.id,
-      half.id,
-    ]);
-
-    // Create a rotation from two layouts, in order.
-    const created = await api.dashboard.rotations.create('Work', [
-      full.id,
-      half.id,
-    ]);
-    expect(created.name).toBe('Work');
-
-    const rotations = await api.dashboard.rotations.list();
-    expect(rotations).toHaveLength(1);
-    expect(rotations[0].layouts.map((entry) => entry.layoutId)).toEqual([
-      full.id,
-      half.id,
-    ]);
-    // The default dwell: five minutes, with no override.
-    expect(rotations[0].layouts[0].dwellSeconds).toBe(300);
-    expect(rotations[0].layouts[0].dwellOverride).toBeNull();
-
-    await api.dashboard.rotations.reorder(created.id, [half.id, full.id]);
-    const reordered = await api.dashboard.rotations.list();
-    expect(reordered[0].layouts.map((entry) => entry.layoutId)).toEqual([
-      half.id,
-      full.id,
-    ]);
-
-    // Editing a dwell override is reflected on the screen.
-    await api.dashboard.rotations.setDwell(created.id, half.id, 120);
-    const edited = await api.dashboard.rotations.list();
-    const halfEntry = edited[0].layouts.find(
-      (entry) => entry.layoutId === half.id,
-    );
-    expect(halfEntry?.dwellOverride).toBe(120);
-    expect(halfEntry?.dwellSeconds).toBe(120);
   });
 });

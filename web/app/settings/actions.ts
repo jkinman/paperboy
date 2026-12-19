@@ -8,7 +8,7 @@
  * app's database and clock and hands a sentence back to the form. A successful
  * save changes what the page shows, so it revalidates `/settings`; sources and
  * widgets pick the new values up through their own reads. Quiet-hours actions
- * parse the weekly window and call the dashboard's schedules module.
+ * parse the weekly window and call the dashboard's quiet-hours module.
  */
 
 import { revalidatePath } from 'next/cache';
@@ -19,7 +19,7 @@ import {
   parseDays,
   parseTimeOfDay,
   removeQuietHours,
-} from '@/dashboard/schedules';
+} from '@/dashboard/quiet-hours';
 import { applySettingsForm } from '@/dashboard/settings';
 
 /** The form's state: untouched, or the outcome of the last save. */

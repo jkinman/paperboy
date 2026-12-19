@@ -5,9 +5,9 @@
  * The seams are the Settings-facing quiet-hours surface in the API harness,
  * the rendered dashboard pages, and a device polling the frame endpoint. The
  * test creates, lists and removes windows as the Settings screen does, checks
- * that the Schedules page no longer shows them, and checks the night-layout
- * overlay still sleeps until the window ends and resumes the device's layout and
- * mode.
+ * that the dashboard navigation and overview no longer link the retired screens,
+ * and checks the night-layout overlay still sleeps until the window ends and
+ * resumes the device's layout and mode.
  */
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApiDeps } from '../src/api/deps';
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { EVERY_DAY, WEEKDAYS } from '../src/schedule';
+import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const runtime = vi.hoisted(() => ({ deps: null as ApiDeps | null }));
@@ -45,8 +45,8 @@ import {
   createQuietHoursAction,
   removeQuietHoursAction,
 } from '../app/settings/actions';
+import DashboardHome from '../app/page';
 import SettingsPage from '../app/settings/page';
-import SchedulesPage from '../app/schedules/page';
 
 const open: ApiHarness[] = [];
 
@@ -195,43 +195,16 @@ describe('quiet hours on Settings', () => {
     expect(mainContent(html)).not.toMatch(/rotation/i);
   });
 
-  it('keeps quiet hours off the Schedules page while schedule rules remain', async () => {
-    const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
-    const work = await api.seedLayout({
-      id: 'work',
-      name: 'Work layout',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night layout',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
-    const rotation = await api.dashboard.rotations.create('Work', [work.id]);
-    await api.dashboard.schedules.create({
-      name: 'Weekdays',
-      rotationId: rotation.id,
-      days: WEEKDAYS,
-      startMinute: 8 * 60,
-      endMinute: 18 * 60,
-    });
-    await api.settings.createQuietHours({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-    });
+  it('does not link the retired Rotations or Schedules screens from the dashboard', () => {
+    const html = renderToStaticMarkup(
+      DashboardHome() as React.ReactElement,
+    ).replace(/<!-- -->/g, '');
 
-    const html = await renderPage(api, SchedulesPage);
-
-    expect(html).toContain('New schedule');
-    expect(html).toContain('Weekdays');
-    expect(html).toContain('Work');
-    expect(html).toContain('Mon, Tue, Wed, Thu, Fri 08:00–18:00 → Work');
-    expect(html).not.toMatch(/quiet/i);
-    expect(html).not.toContain('Bedtime');
-    expect(html).not.toContain('Night layout');
+    expect(html).toContain('href="/devices"');
+    expect(html).toContain('href="/layouts"');
+    expect(html).not.toContain('/rotations');
+    expect(html).not.toContain('/schedules');
+    expect(html).not.toMatch(/rotations|schedules/i);
   });
 
   it('overlays the night layout, sleeps until quiet hours end and resumes the device layout and mode', async () => {
