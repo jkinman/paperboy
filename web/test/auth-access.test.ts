@@ -70,6 +70,8 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/devices/anything')).toBe(true);
     expect(isProtectedPath('/rotations')).toBe(true);
     expect(isProtectedPath('/emulator')).toBe(true);
+    expect(isProtectedPath('/emulator/emu-abc123')).toBe(true);
+    expect(isProtectedPath('/emulator/emu-1b4e28ba-2fa1')).toBe(true);
     expect(isProtectedPath('/emulator/emu-1234')).toBe(true);
   });
 
