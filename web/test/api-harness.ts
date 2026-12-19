@@ -36,6 +36,7 @@ import {
   recordDevicePoll,
   removeDevice,
   setDeviceBadge,
+  setDeviceDwell,
   type DeviceRecord,
 } from '../src/device/devices';
 import { setDeviceMode } from '../src/device/playback';
@@ -44,8 +45,6 @@ import {
   listDeviceLayouts,
   removeDeviceLayout,
   reorderDeviceLayouts,
-  setDeviceLayoutDwell,
-  showDeviceLayout,
   type DeviceLayoutEntry,
 } from '../src/device/layouts';
 import {
@@ -227,22 +226,13 @@ export interface DashboardActions {
   remove(deviceId: string): Promise<boolean>;
   readonly layouts: LayoutActions;
   setMode(deviceId: string, mode: DeviceMode): Promise<void>;
-  addLayout(
-    deviceId: string,
-    layoutId: string,
-    dwellSeconds?: number | null,
-  ): Promise<boolean>;
-  setLayout(deviceId: string, layoutId: string): Promise<boolean>;
+  addLayout(deviceId: string, layoutId: string): Promise<boolean>;
   deviceLayouts(deviceId: string): Promise<DeviceLayoutEntry[]>;
   reorderLayouts(
     deviceId: string,
     orderedLayoutIds: readonly string[],
   ): Promise<boolean>;
-  setLayoutDwell(
-    deviceId: string,
-    layoutId: string,
-    dwellSeconds: number | null,
-  ): Promise<boolean>;
+  setDwell(deviceId: string, dwellSeconds: number): Promise<boolean>;
   removeLayout(deviceId: string, layoutId: string): Promise<boolean>;
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
@@ -567,17 +557,8 @@ export async function createApiHarness(
       setMode(deviceId, mode) {
         return setDeviceMode(db, deviceId, mode, clock.now());
       },
-      addLayout(deviceId, layoutId, dwellSeconds = null) {
-        return addDeviceLayout(
-          db,
-          deviceId,
-          layoutId,
-          clock.now(),
-          dwellSeconds,
-        );
-      },
-      setLayout(deviceId, layoutId) {
-        return showDeviceLayout(db, deviceId, layoutId, clock.now());
+      addLayout(deviceId, layoutId) {
+        return addDeviceLayout(db, deviceId, layoutId, clock.now());
       },
       deviceLayouts(deviceId) {
         return listDeviceLayouts(db, deviceId);
@@ -585,8 +566,8 @@ export async function createApiHarness(
       reorderLayouts(deviceId, orderedLayoutIds) {
         return reorderDeviceLayouts(db, deviceId, orderedLayoutIds);
       },
-      setLayoutDwell(deviceId, layoutId, dwellSeconds) {
-        return setDeviceLayoutDwell(db, deviceId, layoutId, dwellSeconds);
+      setDwell(deviceId, dwellSeconds) {
+        return setDeviceDwell(db, deviceId, dwellSeconds);
       },
       removeLayout(deviceId, layoutId) {
         return removeDeviceLayout(db, deviceId, layoutId, clock.now());

@@ -79,23 +79,12 @@ describe('retiring rotations and schedules migration', () => {
       { id: 'work', name: 'Work', widgets: [], createdAt: T0, updatedAt: T0 },
       { id: 'night', name: 'Night', widgets: [], createdAt: T0, updatedAt: T0 },
     ]);
-    await db.insert(devices).values({
-      id: 'desk',
-      name: 'Desk',
-      hwId: 'hw-desk',
-      tokenHash: 'hash-desk',
-      createdAt: T0,
-      mode: 'cycling',
-      activeLayoutId: 'work',
-      dwellStartedAt: T0,
-      badge: true,
-    });
-    await db.insert(deviceLayouts).values({
-      deviceId: 'desk',
-      layoutId: 'work',
-      position: 0,
-      dwellSeconds: 120,
-    });
+    await db.run(sql`INSERT INTO devices
+      (id, name, hw_id, token_hash, created_at, mode, active_layout_id, dwell_started_at, badge)
+      VALUES ('desk', 'Desk', 'hw-desk', 'hash-desk', ${T0.getTime()}, 'cycling', 'work', ${T0.getTime()}, 1)`);
+    await db.run(sql`INSERT INTO device_layouts
+      (device_id, layout_id, position, dwell_seconds)
+      VALUES ('desk', 'work', 0, 120)`);
 
     await db.run(sql`INSERT INTO rotations (id, name, created_at, updated_at)
       VALUES ('legacy', 'Legacy', ${T0.getTime()}, ${T0.getTime()})`);
@@ -119,6 +108,7 @@ describe('retiring rotations and schedules migration', () => {
       mode: 'cycling',
       activeLayoutId: 'work',
       badge: true,
+      dwellSeconds: 120,
     });
     expect(await db.select().from(layouts)).toHaveLength(2);
     expect(await db.select().from(deviceLayouts)).toEqual([
@@ -126,7 +116,6 @@ describe('retiring rotations and schedules migration', () => {
         deviceId: 'desk',
         layoutId: 'work',
         position: 0,
-        dwellSeconds: 120,
       },
     ]);
 

@@ -7,15 +7,12 @@ import {
   layouts,
   type DeviceRow,
 } from '../db/schema';
-import { DEFAULT_DWELL_SECONDS } from '../layouts';
 import { findDeviceById } from './devices';
 
 export interface DeviceLayoutEntry {
   readonly layoutId: string;
   readonly layoutName: string;
   readonly position: number;
-  readonly dwellSeconds: number;
-  readonly dwellOverride: number | null;
 }
 
 export async function listDeviceLayouts(
@@ -52,7 +49,6 @@ function deviceLayoutRows(db: Db) {
       layoutId: deviceLayouts.layoutId,
       layoutName: layouts.name,
       position: deviceLayouts.position,
-      dwellSeconds: deviceLayouts.dwellSeconds,
     })
     .from(deviceLayouts)
     .innerJoin(layouts, eq(layouts.id, deviceLayouts.layoutId));
@@ -63,7 +59,6 @@ export async function addDeviceLayout(
   deviceId: string,
   layoutId: string,
   now: Date,
-  dwellSeconds: number | null = null,
 ): Promise<boolean> {
   const deviceRows = await db
     .select({ id: devices.id })
@@ -95,7 +90,6 @@ export async function addDeviceLayout(
     deviceId,
     layoutId,
     position,
-    dwellSeconds,
   });
   if (existing.length === 0) {
     await db
@@ -187,8 +181,13 @@ export async function removeDeviceLayout(
   return true;
 }
 
+type DeviceDwellRow = Pick<
+  DeviceRow,
+  'activeLayoutId' | 'dwellStartedAt' | 'mode' | 'dwellSeconds'
+>;
+
 export function resolveDeviceLayoutIndex(
-  device: Pick<DeviceRow, 'activeLayoutId' | 'dwellStartedAt' | 'mode'>,
+  device: DeviceDwellRow,
   entries: readonly DeviceLayoutEntry[],
   now: Date,
 ): number {
@@ -201,7 +200,7 @@ interface DeviceLayoutPosition {
 }
 
 function resolveDeviceLayoutPosition(
-  device: Pick<DeviceRow, 'activeLayoutId' | 'dwellStartedAt' | 'mode'>,
+  device: DeviceDwellRow,
   entries: readonly DeviceLayoutEntry[],
   now: Date,
 ): DeviceLayoutPosition {
@@ -223,47 +222,22 @@ function resolveDeviceLayoutPosition(
     return { index: start, elapsedMs: 0 };
   }
 
-  const cycleMs = entries.reduce(
-    (sum, entry) => sum + entry.dwellSeconds * 1000,
-    0,
-  );
-  if (cycleMs > 0) {
-    elapsedMs -= Math.floor(elapsedMs / cycleMs) * cycleMs;
+  const dwellMs = Math.max(0, device.dwellSeconds) * 1000;
+  if (dwellMs === 0) {
+    return { index: start, elapsedMs: 0 };
   }
+
+  const cycleMs = dwellMs * entries.length;
+  elapsedMs -= Math.floor(elapsedMs / cycleMs) * cycleMs;
 
   let index = start;
   let guard = 0;
-  while (
-    elapsedMs >= entries[index].dwellSeconds * 1000 &&
-    guard < entries.length
-  ) {
-    if (entries[index].dwellSeconds <= 0) {
-      break;
-    }
-    elapsedMs -= entries[index].dwellSeconds * 1000;
+  while (elapsedMs >= dwellMs && guard < entries.length) {
+    elapsedMs -= dwellMs;
     index = (index + 1) % entries.length;
     guard += 1;
   }
   return { index, elapsedMs };
-}
-
-export async function setDeviceLayoutDwell(
-  db: Db,
-  deviceId: string,
-  layoutId: string,
-  dwellSeconds: number | null,
-): Promise<boolean> {
-  const updated = await db
-    .update(deviceLayouts)
-    .set({ dwellSeconds })
-    .where(
-      and(
-        eq(deviceLayouts.deviceId, deviceId),
-        eq(deviceLayouts.layoutId, layoutId),
-      ),
-    )
-    .returning({ layoutId: deviceLayouts.layoutId });
-  return updated.length > 0;
 }
 
 export async function moveDeviceLayout(
@@ -330,13 +304,10 @@ function toDeviceLayoutEntry(row: {
   layoutId: string;
   layoutName: string;
   position: number;
-  dwellSeconds: number | null;
 }): DeviceLayoutEntry {
   return {
     layoutId: row.layoutId,
     layoutName: row.layoutName,
     position: row.position,
-    dwellSeconds: row.dwellSeconds ?? DEFAULT_DWELL_SECONDS,
-    dwellOverride: row.dwellSeconds,
   };
 }

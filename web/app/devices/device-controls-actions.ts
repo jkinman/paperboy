@@ -4,16 +4,15 @@ import { revalidatePath } from 'next/cache';
 
 import { runtimeDeps } from '@/api/runtime';
 import type { DeviceMode } from '@/db/schema';
-import { setDeviceBadge } from '@/device/devices';
+import { setDeviceBadge, setDeviceDwell } from '@/device/devices';
 import { parseDwell } from '@/device/dwell';
 import {
   addDeviceLayout,
   moveDeviceLayout,
   removeDeviceLayout,
-  setDeviceLayoutDwell,
-  showDeviceLayout,
 } from '@/device/layouts';
 import { setDeviceMode } from '@/device/playback';
+import { DEFAULT_DWELL_SECONDS } from '@/layouts';
 
 export async function setModeAction(
   deviceId: string,
@@ -37,10 +36,6 @@ export async function addLayoutAction(formData: FormData): Promise<void> {
   await runLayoutAction(formData, addDeviceLayout);
 }
 
-export async function showLayoutAction(formData: FormData): Promise<void> {
-  await runLayoutAction(formData, showDeviceLayout);
-}
-
 export async function moveLayoutAction(
   deviceId: string,
   layoutId: string,
@@ -54,17 +49,17 @@ export async function moveLayoutAction(
   revalidatePath('/devices');
 }
 
-export async function setLayoutDwellAction(
+export async function setDwellAction(
   deviceId: string,
-  layoutId: string,
   formData: FormData,
 ): Promise<void> {
-  if (!hasLayoutIds(deviceId, layoutId)) {
+  if (deviceId === '') {
     return;
   }
   const raw = String(formData.get('dwellSeconds') ?? '');
+  const dwellSeconds = parseDwell(raw) ?? DEFAULT_DWELL_SECONDS;
   const { db } = await runtimeDeps();
-  await setDeviceLayoutDwell(db, deviceId, layoutId, parseDwell(raw));
+  await setDeviceDwell(db, deviceId, dwellSeconds);
   revalidatePath('/devices');
 }
 

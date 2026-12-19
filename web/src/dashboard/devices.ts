@@ -61,6 +61,7 @@ export interface DeviceSummary {
   readonly lastSeenAt: Date | null;
   readonly nextPollSeconds: number;
   readonly mode: DeviceMode;
+  readonly dwellSeconds: number;
   readonly activeLayoutId: string | null;
   readonly layouts: readonly DeviceLayoutEntry[];
   readonly badge: boolean;
@@ -164,6 +165,7 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
         lastSeenAt: devices.lastSeenAt,
         nextPollSeconds: devices.nextPollSeconds,
         mode: devices.mode,
+        dwellSeconds: devices.dwellSeconds,
         activeLayoutId: devices.activeLayoutId,
         badge: devices.badge,
         status: devices.lastStatus,

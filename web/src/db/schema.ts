@@ -30,6 +30,7 @@ export const devices = sqliteTable(
       onDelete: 'set null',
     }),
     dwellStartedAt: integer('dwell_started_at', { mode: 'timestamp_ms' }),
+    dwellSeconds: integer('dwell_seconds').notNull().default(300),
     forceFull: integer('force_full', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
@@ -97,7 +98,6 @@ export const deviceLayouts = sqliteTable(
       .notNull()
       .references(() => layouts.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
-    dwellSeconds: integer('dwell_seconds'),
   },
   (table) => [
     primaryKey({ columns: [table.deviceId, table.layoutId] }),

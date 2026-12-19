@@ -24,24 +24,16 @@ async function shownLayout(api: ApiHarness): Promise<string | null> {
   return (await api.lastFrame(api.devToken))?.layoutId ?? null;
 }
 
-describe('editing a device layout dwell', () => {
-  it('honours a saved override while cycling', async () => {
+describe('editing a device dwell', () => {
+  it('cycles on the dwell saved for the device', async () => {
     const api = await harness();
     const { a, b } = await threeLayouts(api);
     await api.dashboard.addLayout('dev', a.id);
     await api.dashboard.addLayout('dev', b.id);
     await api.dashboard.setMode('dev', 'cycling');
 
-    expect(await api.dashboard.setLayoutDwell('dev', a.id, 30)).toBe(true);
-    const entries = await api.dashboard.deviceLayouts('dev');
-    expect(entries.find((entry) => entry.layoutId === a.id)).toMatchObject({
-      dwellSeconds: 30,
-      dwellOverride: 30,
-    });
-    expect(entries.find((entry) => entry.layoutId === b.id)).toMatchObject({
-      dwellSeconds: 300,
-      dwellOverride: null,
-    });
+    expect(await api.dashboard.setDwell('dev', 30)).toBe(true);
+    expect((await api.deviceRecord(api.devToken))?.dwellSeconds).toBe(30);
 
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(29_000);
@@ -51,33 +43,10 @@ describe('editing a device layout dwell', () => {
     expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
   });
 
-  it('clears an override back to the five-minute default', async () => {
+  it('does not change the dwell of a device that is not there', async () => {
     const api = await harness();
-    const { a, b } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-    await api.dashboard.addLayout('dev', b.id);
-    await api.dashboard.setMode('dev', 'cycling');
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
 
-    expect(await api.dashboard.setLayoutDwell('dev', a.id, null)).toBe(true);
-    const entry = (await api.dashboard.deviceLayouts('dev')).find(
-      (candidate) => candidate.layoutId === a.id,
-    );
-    expect(entry).toMatchObject({ dwellSeconds: 300, dwellOverride: null });
-
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(299_000);
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(2_000);
-    expect(await shownLayout(api)).toBe(b.id);
-  });
-
-  it('does not edit a layout that is not on the device', async () => {
-    const api = await harness();
-    const { a, b } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-
-    expect(await api.dashboard.setLayoutDwell('dev', b.id, 45)).toBe(false);
+    expect(await api.dashboard.setDwell('missing', 45)).toBe(false);
   });
 });
 
@@ -102,7 +71,7 @@ describe('removing a layout from a device', () => {
   it('resets from the layout currently shown while cycling, not merely the stored anchor', async () => {
     const api = await harness();
     const { a, b, c } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
 
     expect(await shownLayout(api)).toBe(a.id);
@@ -126,7 +95,7 @@ describe('removing a layout from a device', () => {
   it('leaves the current layout and dwell alone when removing another layout', async () => {
     const api = await harness();
     const { a, b, c } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
     const anchorTime = (await api.deviceRecord(api.devToken))!.dwellStartedAt;
     expect(await shownLayout(api)).toBe(a.id);
@@ -149,7 +118,7 @@ describe('removing a layout from a device', () => {
   it('keeps the current layout and its remaining dwell when removing the stored cycling anchor', async () => {
     const api = await harness();
     const { a, b, c } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', b.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
 
     expect(await shownLayout(api)).toBe(a.id);

@@ -2,7 +2,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { DeviceSummary } from '@/dashboard/devices';
-import { DEFAULT_DWELL_SECONDS } from '@/layouts';
 import type { LayoutOption } from '@/dashboard/layouts';
 import { MAX_DWELL_SECONDS, MIN_DWELL_SECONDS } from '@/device/dwell';
 
@@ -11,9 +10,8 @@ import {
   moveLayoutAction,
   removeLayoutAction,
   setBadgeAction,
-  setLayoutDwellAction,
+  setDwellAction,
   setModeAction,
-  showLayoutAction,
 } from './device-controls-actions';
 
 const MODES = [
@@ -59,6 +57,35 @@ export function DeviceControls({
         </form>
       </div>
 
+      <form
+        action={setDwellAction.bind(null, device.id)}
+        className="flex flex-wrap items-end gap-2"
+      >
+        <div className="flex flex-col gap-1">
+          <Label
+            htmlFor={`dwell-${device.id}`}
+            className="text-xs text-muted-foreground"
+          >
+            Dwell (s)
+          </Label>
+          <Input
+            id={`dwell-${device.id}`}
+            name="dwellSeconds"
+            type="number"
+            min={MIN_DWELL_SECONDS}
+            max={MAX_DWELL_SECONDS}
+            defaultValue={device.dwellSeconds}
+            className="h-8 w-24"
+          />
+        </div>
+        <Button type="submit" size="sm" variant="outline">
+          Save
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          Each layout shows for this long while cycling
+        </span>
+      </form>
+
       <div className="flex flex-col gap-2">
         <span className="text-xs uppercase tracking-wide text-muted-foreground">
           Layouts
@@ -75,7 +102,6 @@ export function DeviceControls({
                 (device.activeLayoutId === null && index === 0);
               const isFirst = index === 0;
               const isLast = index === device.layouts.length - 1;
-              const dwellFieldId = `dwell-${device.id}-${entry.layoutId}`;
               return (
                 <li
                   key={entry.layoutId}
@@ -127,21 +153,6 @@ export function DeviceControls({
                           ↓
                         </Button>
                       </form>
-                      <form action={showLayoutAction}>
-                        <input
-                          type="hidden"
-                          name="deviceId"
-                          value={device.id}
-                        />
-                        <input
-                          type="hidden"
-                          name="layoutId"
-                          value={entry.layoutId}
-                        />
-                        <Button type="submit" size="sm" variant="outline">
-                          Show now
-                        </Button>
-                      </form>
                       <form
                         action={removeLayoutAction.bind(
                           null,
@@ -155,41 +166,6 @@ export function DeviceControls({
                       </form>
                     </div>
                   </div>
-                  <form
-                    action={setLayoutDwellAction.bind(
-                      null,
-                      device.id,
-                      entry.layoutId,
-                    )}
-                    className="flex flex-wrap items-end gap-2"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <Label
-                        htmlFor={dwellFieldId}
-                        className="text-xs text-muted-foreground"
-                      >
-                        Dwell (s)
-                      </Label>
-                      <Input
-                        id={dwellFieldId}
-                        name="dwellSeconds"
-                        type="number"
-                        min={MIN_DWELL_SECONDS}
-                        max={MAX_DWELL_SECONDS}
-                        placeholder={String(DEFAULT_DWELL_SECONDS)}
-                        defaultValue={entry.dwellOverride ?? ''}
-                        className="h-8 w-24"
-                      />
-                    </div>
-                    <Button type="submit" size="sm" variant="outline">
-                      Save
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      {entry.dwellOverride === null
-                        ? `Default (${Math.round(DEFAULT_DWELL_SECONDS / 60)} min)`
-                        : `${entry.dwellOverride} s`}
-                    </span>
-                  </form>
                 </li>
               );
             })}
@@ -224,8 +200,7 @@ export function DeviceControls({
               Add
             </Button>
             <span className="text-xs text-muted-foreground">
-              Adds at the end with a{' '}
-              {Math.round(DEFAULT_DWELL_SECONDS / 60)}-minute dwell.
+              Adds at the end of the list.
             </span>
           </form>
         ) : device.layouts.length > 0 ? (
