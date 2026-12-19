@@ -37,6 +37,7 @@ import { listLayoutOptions, type LayoutOption } from '@/dashboard/layouts';
 
 import {
   forceFullRefreshAction,
+  openEmulatorAction,
   removeDeviceAction,
   renameDeviceAction,
 } from './actions';
@@ -224,12 +225,12 @@ function DeviceActions({ device }: { readonly device: DeviceSummary }) {
       </form>
       <div className="flex flex-wrap items-center gap-2">
         {device.emulatorHref ? (
-          <a
-            href={device.emulatorHref}
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
-          >
-            Open emulator
-          </a>
+          <form action={openEmulatorAction}>
+            <input type="hidden" name="id" value={device.id} />
+            <Button type="submit" variant="outline" size="sm">
+              Open emulator
+            </Button>
+          </form>
         ) : null}
         <form action={forceFullRefreshAction}>
           <input type="hidden" name="id" value={device.id} />

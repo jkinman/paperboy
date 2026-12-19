@@ -108,6 +108,29 @@ describe('Devices page: Browser display setup card', () => {
     expect(card).not.toMatch(/copy link|\bQR\b/i);
   });
 
+  it('offers emulator rows an Open emulator form button, not a bare link', async () => {
+    const api = await harness();
+    const emulator = {
+      hwId: 'emu-open-button',
+      fw: 'emulator/0.1.0',
+      panel: 'uc8179-800x480',
+    } as const;
+    const attempt = await api.pair(emulator);
+    expect(await api.dashboard.pairByCode(attempt.pairingCode!)).toMatchObject({
+      ok: true,
+    });
+    const paired = await api.pair(emulator);
+    expect(paired.status).toBe(200);
+
+    const html = await renderDevices(api);
+    const row = pairedDeviceRow(html, 'emu-open-button');
+
+    expect(row).toContain('Emulator');
+    expect(row).toContain('Open emulator');
+    expect(row).not.toMatch(/href="\/emulator/);
+    expect(row).toMatch(/<input type="hidden" name="id"/);
+  });
+
   it('adds no emulator link or new action to a paired Browser display row', async () => {
     const api = await harness();
     const display = {
