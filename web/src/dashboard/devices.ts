@@ -33,6 +33,19 @@ import {
 /** The longest name the owner can give a device, so the list stays readable. */
 export const MAX_DEVICE_NAME_LENGTH = 60;
 
+/**
+ * The compact setup card's copy on the Devices page: where to open the browser
+ * display, how to install it on the home screen and how pairing works.
+ */
+export const BROWSER_DISPLAY_SETUP = {
+  path: '/display',
+  steps: [
+    'Open /display on the iPad in Safari.',
+    'Tap Share, then Add to Home Screen, and open paperboy from the home screen.',
+    'Type the pairing code shown on the display into Pair a device above.',
+  ],
+} as const;
+
 /** A device is marked offline once it has missed three of its own polls. */
 export const OFFLINE_AFTER_MISSED_POLLS = 3;
 
@@ -54,11 +67,54 @@ export function isDeviceOnline(
   return silenceMs <= OFFLINE_AFTER_MISSED_POLLS * nextPollSeconds * 1000;
 }
 
+/**
+ * What kind of Device a row is (ADR 0011): physical hardware, a browser
+ * display, or an emulator. Derived from its hardware id and status firmware
+ * prefixes because there is no schema column for it.
+ */
+export type DeviceKind = 'hardware' | 'browser-display' | 'emulator';
+
+/**
+ * The kind a Device's hardware-id and firmware prefixes identify. The hardware
+ * id wins (`display-`, `emu-`), falling back to the last status firmware
+ * (`display/`, `emulator/`); anything else is hardware.
+ */
+export function deviceKind(
+  hwId: string | null,
+  firmware: string | undefined,
+): DeviceKind {
+  if (hwId?.startsWith('display-')) {
+    return 'browser-display';
+  }
+  if (hwId?.startsWith('emu-')) {
+    return 'emulator';
+  }
+  if (firmware?.startsWith('display/')) {
+    return 'browser-display';
+  }
+  if (firmware?.startsWith('emulator/')) {
+    return 'emulator';
+  }
+  return 'hardware';
+}
+
 /** One paired device, as the Devices page shows it. */
 export interface DeviceSummary {
   readonly id: string;
   readonly name: string;
   readonly hwId: string | null;
+  /** Derived from the hwId and firmware prefixes, never stored. */
+  readonly kind: DeviceKind;
+  /** The row's kind label; null for hardware, which needs none. */
+  readonly kindLabel: string | null;
+  /**
+   * Whether this Device reports real hardware telemetry. Browser displays and
+   * emulators send fake signal, awake, wakes, reset reason, heap and battery
+   * values, which the page hides.
+   */
+  readonly showsHardwareTelemetry: boolean;
+  /** The addressable emulator page; null for hardware and browser displays. */
+  readonly emulatorHref: string | null;
   readonly createdAt: Date;
   /** The last poll; null until the device has fetched a frame. */
   readonly lastSeenAt: Date | null;
@@ -154,11 +210,32 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
     .leftJoin(frames, eq(frames.deviceId, devices.id))
     .orderBy(desc(devices.createdAt));
 
-  return rows.map((row) => ({
-    ...row,
-    thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
-    online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
-  }));
+  return rows.map((row) => {
+    const kind = deviceKind(row.hwId, row.status?.fw);
+    return {
+      ...row,
+      kind,
+      kindLabel: kindLabel(kind),
+      showsHardwareTelemetry: kind === 'hardware',
+      emulatorHref:
+        kind === 'emulator' && row.hwId !== null
+          ? `/emulator/${encodeURIComponent(row.hwId)}`
+          : null,
+      thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
+      online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
+    };
+  });
+}
+
+function kindLabel(kind: DeviceKind): string | null {
+  switch (kind) {
+    case 'browser-display':
+      return 'Browser display';
+    case 'emulator':
+      return 'Emulator';
+    case 'hardware':
+      return null;
+  }
 }
 
 /**
