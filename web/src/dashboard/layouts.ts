@@ -191,8 +191,7 @@ const WIDGET_METADATA: Readonly<
 > = {
   hello: { label: 'Hello', cols: 2, rows: 1 },
   calendar: { label: 'Calendar', cols: 2, rows: 3 },
-  weather: { label: 'Weather', cols: 2, rows: 2 },
-  'weather-precipitation': { label: 'Precipitation', cols: 2, rows: 1 },
+  weather: { label: 'Weather', cols: 4, rows: 3 },
   'openrouter-models': { label: 'OpenRouter models', cols: 4, rows: 3 },
 };
 

@@ -28,6 +28,7 @@ export {
 } from './widgets/openrouter-models';
 export { calendarWidget } from './widgets/calendar';
 export {
+  weatherConditionsWidget,
   weatherFrom,
   weatherPrecipitationWidget,
   weatherWidget,

@@ -24,8 +24,8 @@ export const WEATHER_SOURCE_ID = 'weather';
 /** Open-Meteo updates at most hourly, so a quarter-hour refresh is plenty. */
 export const WEATHER_INTERVAL_MS = 15 * 60_000;
 
-/** How many hourly steps the precipitation chart shows. */
-export const WEATHER_HOURS = 12;
+/** How many hourly steps the precipitation chart shows: the next 24 hours. */
+export const WEATHER_HOURS = 24;
 
 /** One hour of the precipitation outlook. */
 export interface WeatherHour {
@@ -57,7 +57,7 @@ export interface WeatherData {
     readonly high: number;
     readonly low: number;
   };
-  /** The next {@link WEATHER_HOURS} hours, oldest first. */
+  /** The next {@link WEATHER_HOURS} hours (24), oldest first. */
   readonly hours: readonly WeatherHour[];
 }
 
@@ -108,7 +108,7 @@ export function weatherRequestUrl(location: WeatherLocation, units: Units): stri
     hourly: 'precipitation_probability,precipitation',
     daily: 'temperature_2m_max,temperature_2m_min',
     timezone: 'auto',
-    // Two days so the 12-hour window always has 12 hours ahead of "now".
+    // Two days so the 24-hour window always has 24 hours ahead of "now".
     forecast_days: '2',
     temperature_unit: units === 'imperial' ? 'fahrenheit' : 'celsius',
     precipitation_unit: units === 'imperial' ? 'inch' : 'mm',

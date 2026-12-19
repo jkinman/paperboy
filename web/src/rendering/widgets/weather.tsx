@@ -3,9 +3,9 @@
  * precipitation; ticket #20).
  *
  * It is a pure `(data, size) → JSX` function of the stored weather source: the
- * location, the current conditions and today's high and low, plus a 12-hour
- * precipitation chart drawn as inline SVG with a chance bar and an amount bar
- * per hour. It never fetches and never reads the clock.
+ * location, the current conditions and today's high and low, plus a 24-hour
+ * precipitation chart drawn as inline SVG with one chance bar per hour. It
+ * never fetches and never reads the clock.
  *
  * The chart is its own widget so the layout can mark it `dither` (a chart)
  * while the words stay `threshold` (crisp text), as web/SPEC.md → Frame
@@ -25,12 +25,67 @@ export function weatherFrom(data: WidgetData): WeatherData | null {
   return isWeatherData(weather) ? weather : null;
 }
 
-/** The words: where, now, today. Kept `threshold` for crisp text. */
-export const weatherWidget: Widget = (data) => {
+/** How much of a full weather panel the conditions words take. */
+const CONDITIONS_HEIGHT = 170;
+
+/**
+ * The words: where, now, today. Kept `threshold` for crisp text.
+ *
+ * This is the top half of the weather layout; the Weather widget below composes
+ * it with the precipitation chart, while the fixed weather layout renders the
+ * two halves as separate instances so the chart region can be dithered.
+ */
+export const weatherConditionsWidget: Widget = (data) => {
   const weather = weatherFrom(data);
   if (weather === null) {
     return <Placeholder />;
   }
+  return <Conditions weather={weather} />;
+};
+
+/**
+ * The whole weather panel: current conditions above the 24-hour precipitation
+ * chart, so adding Weather to a layout shows the complete forecast. A box too
+ * short for the chart falls back to the conditions words alone.
+ */
+export const weatherWidget: Widget = (data, size) => {
+  const weather = weatherFrom(data);
+  if (weather === null) {
+    return <Placeholder />;
+  }
+  const chartHeight = size.height - CONDITIONS_HEIGHT;
+  if (chartHeight < 140) {
+    return <Conditions weather={weather} />;
+  }
+  return (
+    <div style={columnFrame}>
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          height: CONDITIONS_HEIGHT,
+          flexShrink: 0,
+        }}
+      >
+        <Conditions weather={weather} />
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          width: '100%',
+          height: chartHeight,
+        }}
+      >
+        <Precipitation
+          weather={weather}
+          size={{ width: size.width, height: chartHeight }}
+        />
+      </div>
+    </div>
+  );
+};
+
+function Conditions({ weather }: { weather: WeatherData }) {
   const unit = weather.units.temperature;
   return (
     <div style={conditions}>
@@ -58,11 +113,11 @@ export const weatherWidget: Widget = (data) => {
       </div>
     </div>
   );
-};
+}
 
 /**
- * The 12-hour precipitation chart: one grey bar per hour for the chance of
- * rain and one black bar for the amount, on a shared scale. Kept `dither`.
+ * The 24-hour precipitation chart: one grey bar per hour for the chance of
+ * rain, scaled 0–100%. Kept `dither`.
  */
 export const weatherPrecipitationWidget: Widget = (data, size) => {
   const weather = weatherFrom(data);
@@ -79,7 +134,6 @@ const TITLE_HEIGHT = 34;
 const LABEL_HEIGHT = 44;
 
 function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSize }) {
-  const unit = weather.units.precipitation;
   const hours = weather.hours;
   const contentWidth = size.width - CHART_PAD_X * 2;
   const chartHeight = Math.max(
@@ -87,19 +141,17 @@ function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSi
     size.height - CHART_PAD_Y * 2 - TITLE_HEIGHT - LABEL_HEIGHT,
   );
   const columnWidth = contentWidth / Math.max(1, hours.length);
-  const chanceBar = Math.min(30, columnWidth * 0.56);
-  const amountBar = Math.min(12, columnWidth * 0.22);
-  const maxAmount = Math.max(0.1, ...hours.map((hour) => hour.precipitation));
-  const dry = hours.every(
-    (hour) => hour.probability === 0 && hour.precipitation === 0,
-  );
+  const chanceBar = Math.min(18, columnWidth * 0.56);
+  const dry = hours.every((hour) => hour.probability === 0);
 
   return (
     <div style={chartFrame}>
       <div style={{ ...spreadBaseline, height: TITLE_HEIGHT }}>
-        <div style={{ fontSize: 26, fontWeight: 600 }}>Rain · next 12 hours</div>
+        <div style={{ fontSize: 26, fontWeight: 600 }}>
+          Precipitation · next 24 hours
+        </div>
         <div style={{ fontSize: 19, color: '#3a3a3a' }}>
-          grey chance · black amount ({unit})
+          chance of precipitation (%)
         </div>
       </div>
       <div style={{ position: 'relative', display: 'flex' }}>
@@ -112,24 +164,15 @@ function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSi
           {hours.map((hour, index) => {
             const center = index * columnWidth + columnWidth / 2;
             const chanceHeight = (hour.probability / 100) * chartHeight;
-            const amountHeight = (hour.precipitation / maxAmount) * chartHeight;
             return (
-              <g key={hour.time}>
-                <rect
-                  x={center - chanceBar / 2}
-                  y={chartHeight - chanceHeight}
-                  width={chanceBar}
-                  height={chanceHeight}
-                  fill="#b4b4b4"
-                />
-                <rect
-                  x={center - amountBar / 2}
-                  y={chartHeight - amountHeight}
-                  width={amountBar}
-                  height={amountHeight}
-                  fill="#000000"
-                />
-              </g>
+              <rect
+                key={hour.time}
+                x={center - chanceBar / 2}
+                y={chartHeight - chanceHeight}
+                width={chanceBar}
+                height={chanceHeight}
+                fill="#b4b4b4"
+              />
             );
           })}
           <line
@@ -169,9 +212,9 @@ function Precipitation({ weather, size }: { weather: WeatherData; size: WidgetSi
               width: columnWidth,
             }}
           >
-            <div style={{ fontSize: 18 }}>{hourLabel(hour.time)}</div>
-            <div style={{ fontSize: 16, color: '#333333' }}>
-              {hour.precipitation > 0 ? hour.precipitation.toFixed(1) : ''}
+            <div style={{ fontSize: 16 }}>{hourLabel(hour.time)}</div>
+            <div style={{ fontSize: 12, color: '#333333' }}>
+              {hour.probability > 0 ? `${Math.round(hour.probability)}%` : ''}
             </div>
           </div>
         ))}

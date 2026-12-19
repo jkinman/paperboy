@@ -15,7 +15,13 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { render, type WidgetData } from '../src/rendering';
+import {
+  render,
+  weatherConditionsWidget,
+  weatherPrecipitationWidget,
+  weatherWidget,
+  type WidgetData,
+} from '../src/rendering';
 import { weatherLayout } from '../src/rendering/layouts/weather';
 import type { Settings, WeatherLocation } from '../src/settings/settings';
 import {
@@ -69,7 +75,7 @@ async function weatherFrameData(
 }
 
 describe('parsing a recorded Open-Meteo response', () => {
-  it('turns a dry day into current conditions, today high/low and the next 12 hours', async () => {
+  it('turns a dry day into current conditions, today high/low and the next 24 hours', async () => {
     const fetcher = createWeatherFetcher(async () => jsonResponse(await loadFixture('open-meteo-dry')));
 
     const weather = await fetcher({ now: FETCHED_AT, settings: settingsFor(ASWAN, 'metric') });
@@ -78,13 +84,14 @@ describe('parsing a recorded Open-Meteo response', () => {
     expect(weather.units).toEqual({ temperature: '°C', precipitation: 'mm' });
     expect(weather.current).toEqual({ temperature: 13.5, code: 0, condition: 'Clear' });
     expect(weather.today).toEqual({ high: 24.1, low: 9.4 });
-    // Twelve hours, starting at the hour the response's `current.time` names.
-    expect(weather.hours).toHaveLength(12);
+    // Twenty-four hours, starting at the hour the response's `current.time` names.
+    expect(weather.hours).toHaveLength(24);
     expect(weather.hours[0]).toEqual({
       time: '2026-12-19T00:00',
       probability: 0,
       precipitation: 0,
     });
+    expect(weather.hours[23].time).toBe('2026-12-19T23:00');
   });
 
   it('keeps each rainy hour probability and amount', async () => {
@@ -207,5 +214,49 @@ describe('the weather layout golden frames', () => {
 
     expect(second.gray2).toEqual(first.gray2);
     expect(second.bw1).toEqual(first.bw1);
+  });
+
+  it('draws the conditions and the chart from the single Weather widget', async () => {
+    const data = await weatherFrameData('open-meteo-rainy', LONDON);
+    const single = await render(
+      {
+        id: 'weather-widget',
+        widgets: [
+          {
+            id: 'weather',
+            type: 'weather',
+            widget: weatherWidget,
+            box: { x: 0, y: 0, w: 800, h: 480 },
+            quantise: 'threshold',
+          },
+        ],
+      },
+      data,
+    );
+    const split = await render(
+      {
+        id: 'weather-split',
+        widgets: [
+          {
+            id: 'conditions',
+            type: 'weather',
+            widget: weatherConditionsWidget,
+            box: { x: 0, y: 0, w: 800, h: 170 },
+            quantise: 'threshold',
+          },
+          {
+            id: 'chart',
+            type: 'weather-precipitation',
+            widget: weatherPrecipitationWidget,
+            box: { x: 0, y: 170, w: 800, h: 310 },
+            quantise: 'threshold',
+          },
+        ],
+      },
+      data,
+    );
+
+    expect(single.gray2).toEqual(split.gray2);
+    expect(single.bw1).toEqual(split.bw1);
   });
 });
