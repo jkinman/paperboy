@@ -26,8 +26,7 @@ export interface AppConfig {
   readonly openRouterApiKey?: string;
   /** The OpenRouter management key the per-model activity source needs (Doppler). */
   readonly openRouterManagementKey?: string;
-  readonly xaiManagementKey?: string;
-  readonly xaiTeamId?: string;
+  readonly xaiManagementKeys: readonly string[];
   /** The `claude setup-token` token the Claude usage source probes with (Doppler). */
   readonly claudeCodeOAuthToken?: string;
   /** The private ICS URLs the calendar source reads and merges. */
@@ -45,8 +44,9 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cronSecret: env.CRON_SECRET,
     openRouterApiKey: env.OPENROUTER_API_KEY,
     openRouterManagementKey: env.OPENROUTER_MANAGEMENT_KEY,
-    xaiManagementKey: env.XAI_MANAGEMENT_KEY,
-    xaiTeamId: env.XAI_TEAM_ID,
+    xaiManagementKeys: (env.XAI_MANAGEMENT_KEY ?? '')
+      .split(/[\s,]+/)
+      .filter((key) => key !== ''),
     claudeCodeOAuthToken: env.CLAUDE_CODE_OAUTH_TOKEN,
     icsUrls: parseIcsUrls(env.PAPERBOY_ICS_URLS),
     firmwareRelease: firmwareReleaseFromEnv(env),
