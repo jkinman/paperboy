@@ -128,6 +128,7 @@ import {
   type SourceRegistry,
 } from '../src/sources/registry';
 import { listSourceStatuses, type SourceStatus } from '../src/sources/status';
+import type { Geocoder } from '../src/sources/weather';
 import { createFakeClock, type FakeClock } from './fake-clock';
 import {
   createFakeFrameInputs,
@@ -324,7 +325,7 @@ export interface SettingsClient {
   /** Merges `patch` into the stored settings. */
   write(patch: Partial<Settings>): Promise<Settings>;
   /** Saves the Settings form exactly as the page's action does. */
-  saveForm(form: FormData): Promise<SettingsFormState>;
+  saveForm(form: FormData, geocode?: Geocoder): Promise<SettingsFormState>;
 }
 
 /**
@@ -564,8 +565,8 @@ export async function createApiHarness(
       write(patch) {
         return writeSettings(db, patch, clock.now());
       },
-      saveForm(form) {
-        return applySettingsForm(db, form, clock.now());
+      saveForm(form, geocode) {
+        return applySettingsForm(db, form, clock.now(), geocode);
       },
     },
     gauges: {

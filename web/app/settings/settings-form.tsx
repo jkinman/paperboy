@@ -60,11 +60,10 @@ export function SettingsForm({ settings }: { readonly settings: Settings }) {
       <fieldset className="flex flex-col gap-3">
         <legend className="text-sm font-medium">Weather location</legend>
         <p className="text-sm text-muted-foreground">
-          A coarse location for the weather source. Leave all three blank to
-          turn weather off.
+          City to fetch weather for. Leave blank to turn weather off.
         </p>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="weatherLocationName">Name</Label>
+          <Label htmlFor="weatherLocationName">City</Label>
           <Input
             id="weatherLocationName"
             name="weatherLocationName"
@@ -72,30 +71,6 @@ export function SettingsForm({ settings }: { readonly settings: Settings }) {
             placeholder="London"
             autoComplete="off"
           />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="weatherLocationLatitude">Latitude</Label>
-            <Input
-              id="weatherLocationLatitude"
-              name="weatherLocationLatitude"
-              defaultValue={settings.weatherLocation?.latitude ?? ''}
-              placeholder="51.5"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="weatherLocationLongitude">Longitude</Label>
-            <Input
-              id="weatherLocationLongitude"
-              name="weatherLocationLongitude"
-              defaultValue={settings.weatherLocation?.longitude ?? ''}
-              placeholder="-0.12"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
         </div>
       </fieldset>
 
