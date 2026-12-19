@@ -62,11 +62,6 @@ export function EmulatorPanel({
   const [entry, setEntry] = useState<'checking' | 'stored' | 'unstored'>(
     'checking',
   );
-  const tab = useSyncExternalStore(
-    emulator.subscribeTab,
-    emulator.getTabState,
-    emulator.getServerTabState,
-  );
 
   useEffect(() => {
     if (
@@ -107,94 +102,63 @@ export function EmulatorPanel({
     );
   }
 
-  const waiting = tab.status === 'waiting';
-  const paused = tab.status === 'passive';
-  const blocked = waiting || paused;
-
   return (
     <>
-      {blocked ? (
-        <AlreadyOpen onTakeover={() => void emulator.takeover()} />
-      ) : null}
+      <Panel state={state} />
 
-      {waiting ? null : <Panel state={state} />}
+      <Keys emulator={emulator} />
 
-      {blocked ? null : (
-        <>
-          <Keys emulator={emulator} />
+      <Card>
+        <CardHeader>
+          <CardTitle>This emulator&apos;s device</CardTitle>
+          <CardDescription>
+            Each emulator URL keeps its own device id and token in this
+            browser.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+            <Fact label="State" value={state.phase} />
+            <Fact label="Device" value={state.deviceId ?? '—'} />
+            <Fact label="Hardware id" value={state.hwId} />
+            <Fact
+              label="Next poll"
+              value={
+                state.nextPollSeconds === null
+                  ? '—'
+                  : `${state.nextPollSeconds} s`
+              }
+            />
+            <Fact label="Wakes" value={String(state.wakes)} />
+            <Fact
+              label="Refreshes"
+              value={`${state.refreshCounts.full} full · ${state.refreshCounts.fast} fast · ${state.refreshCounts.partial} partial`}
+            />
+            <Fact
+              label="Since full"
+              value={
+                shouldForceFull(state.nonFullRefreshes)
+                  ? `${state.nonFullRefreshes} → full`
+                  : `${state.nonFullRefreshes}/${NON_FULL_REFRESH_LIMIT}`
+              }
+            />
+            <Fact
+              label="Failed attempts"
+              value={String(state.failedAttempts)}
+            />
+          </dl>
+          {state.lastError === null ? null : (
+            <p className="mt-4 text-sm text-destructive">
+              Last error: {state.lastError}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>This emulator&apos;s device</CardTitle>
-              <CardDescription>
-                Each emulator URL keeps its own device id and token in this
-                browser. Only one tab polls a given emulator id at a time.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-                <Fact label="State" value={state.phase} />
-                <Fact label="Device" value={state.deviceId ?? '—'} />
-                <Fact label="Hardware id" value={state.hwId} />
-                <Fact
-                  label="Next poll"
-                  value={
-                    state.nextPollSeconds === null
-                      ? '—'
-                      : `${state.nextPollSeconds} s`
-                  }
-                />
-                <Fact label="Wakes" value={String(state.wakes)} />
-                <Fact
-                  label="Refreshes"
-                  value={`${state.refreshCounts.full} full · ${state.refreshCounts.fast} fast · ${state.refreshCounts.partial} partial`}
-                />
-                <Fact
-                  label="Since full"
-                  value={
-                    shouldForceFull(state.nonFullRefreshes)
-                      ? `${state.nonFullRefreshes} → full`
-                      : `${state.nonFullRefreshes}/${NON_FULL_REFRESH_LIMIT}`
-                  }
-                />
-                <Fact
-                  label="Failed attempts"
-                  value={String(state.failedAttempts)}
-                />
-              </dl>
-              {state.lastError === null ? null : (
-                <p className="mt-4 text-sm text-destructive">
-                  Last error: {state.lastError}
-                </p>
-              )}
-            </CardContent>
-          </Card>
+      <Controls emulator={emulator} state={state} />
 
-          <Controls emulator={emulator} state={state} />
-
-          <RequestLog state={state} />
-        </>
-      )}
+      <RequestLog state={state} />
     </>
-  );
-}
-
-function AlreadyOpen({ onTakeover }: { readonly onTakeover: () => void }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>This emulator is already open in another tab</CardTitle>
-        <CardDescription>
-          Only one tab polls an emulator id at a time. Use this tab to take it
-          over; the other tab will pause.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Button type="button" onClick={onTakeover}>
-          Use this tab
-        </Button>
-      </CardContent>
-    </Card>
   );
 }
 

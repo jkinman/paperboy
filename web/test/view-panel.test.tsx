@@ -10,7 +10,8 @@ import {
   VIEW_MISSING_MESSAGE,
   VIEW_REVOKED_MESSAGE,
 } from '../app/display/view-panel';
-import { createViewSession } from '../src/display/view-session';
+import { realTimers } from '../src/browser-device/core';
+import { createBrowserView } from '../src/browser-device/view';
 
 describe('view panel server render', () => {
   it('is the same on every render and contains no Device id or token', () => {
@@ -26,25 +27,23 @@ describe('view panel server render', () => {
     expect(first).not.toContain('Pairing code');
   });
 
-  it('starts from an idle, storage-free tab snapshot', () => {
-    const session = createViewSession({
-      deviceId: 'dev_abc123',
+  it('starts from an idle, storage-free view snapshot', () => {
+    const view = createBrowserView({
+      timers: realTimers,
       fetch: async () => new Response(null),
       resolveToken: () => 'a-secret-token',
-      tabId: 'ssr-tab',
     });
 
-    expect(session.getServerSnapshot()).toBe(session.getState());
-    expect(session.getState().tabStatus).toBe('idle');
-    expect(session.getState().holderId).toBeNull();
-    expect(session.getState().display.status).toBe('loading');
-    expect(JSON.stringify(session.getServerSnapshot())).not.toContain(
+    expect(view.getServerSnapshot()).toBe(view.getState());
+    expect(view.getState().status).toBe('loading');
+    expect(view.getState().nextPollSeconds).toBeNull();
+    expect(JSON.stringify(view.getServerSnapshot())).not.toContain(
       'a-secret-token',
     );
-    expect(JSON.stringify(session.getServerSnapshot())).not.toContain(
+    expect(JSON.stringify(view.getServerSnapshot())).not.toContain(
       'dev_abc123',
     );
-    session.close();
+    view.stop();
   });
 
   it('shows the revoked screen with where to open the link again', () => {
