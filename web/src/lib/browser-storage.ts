@@ -14,6 +14,13 @@ export interface BrowserStorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /**
+   * How many keys are stored, when the storage can be enumerated. Optional so
+   * injected test storages need only the read/write slice they use.
+   */
+  readonly length?: number;
+  /** The key at `index`, or null; `window.localStorage` provides it. */
+  key?(index: number): string | null;
 }
 
 /** An in-memory `BrowserDeviceStorage`: one per tab in tests, and the fallback. */

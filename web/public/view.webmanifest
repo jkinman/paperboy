@@ -1,8 +1,7 @@
 {
   "name": "paperboy",
   "short_name": "paperboy",
-  "description": "Server-rendered frames for the paperboy e-ink display.",
-  "start_url": "/display",
+  "description": "One paperboy Device, viewed full-screen in a browser.",
   "scope": "/display",
   "display": "standalone",
   "orientation": "landscape",

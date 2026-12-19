@@ -12,8 +12,8 @@
 import { statusSchema, type PairRequest } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { BROWSER_DISPLAY_PAIRING_GUIDE } from '../src/dashboard/devices';
 import { DEV_DEVICE_ID } from '../src/db/seed';
+import { hashToken } from '../src/device/tokens';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -107,7 +107,7 @@ describe('Devices page: pair by code', () => {
     expect(frame.status).toBe(200);
   });
 
-  it('names a paired browser display Browser display and lets it be renamed', async () => {
+  it('names a paired browser display New device like any other, and lets it be renamed', async () => {
     const api = await harness();
     const display = {
       hwId: 'display-6a6b7c8d',
@@ -125,7 +125,7 @@ describe('Devices page: pair by code', () => {
 
     const devices = await api.dashboard.listDevices();
     const added = devices.find((device) => device.id === paired.deviceId);
-    expect(added!.name).toBe('Browser display');
+    expect(added!.name).toBe('New device');
 
     expect(await api.dashboard.rename(paired.deviceId!, 'Kitchen')).toBe(true);
     const renamed = (await api.dashboard.listDevices()).find(
@@ -134,27 +134,13 @@ describe('Devices page: pair by code', () => {
     expect(renamed!.name).toBe('Kitchen');
   });
 
-  it('names a browser display by its firmware or hardware-id prefix', async () => {
-    const api = await harness();
-    for (const request of [
-      { hwId: 'custom-hw', fw: 'display/0.1.0', panel: 'uc8179-800x480' },
-      { hwId: 'display-by-hwid', fw: '0.1.0', panel: 'uc8179-800x480' },
-    ] as const) {
-      const attempt = await api.pair(request);
-      await api.dashboard.pairByCode(attempt.pairingCode!);
-      const paired = await api.pair(request);
-      const added = (await api.dashboard.listDevices()).find(
-        (device) => device.id === paired.deviceId,
-      );
-      expect(added!.name).toBe('Browser display');
-    }
-  });
-
-  it('keeps the New device default for hardware and emulator pairing', async () => {
+  it('keeps the New device default for every kind, legacy display- hardware included', async () => {
     const api = await harness();
     for (const request of [
       A_DEVICE,
       { hwId: 'emu-6a6b7c8d', fw: 'emulator/0.1.0', panel: 'uc8179-800x480' },
+      { hwId: 'display-by-hwid', fw: '0.1.0', panel: 'uc8179-800x480' },
+      { hwId: 'custom-hw', fw: 'display/0.1.0', panel: 'uc8179-800x480' },
     ] as const) {
       const attempt = await api.pair(request);
       await api.dashboard.pairByCode(attempt.pairingCode!);
@@ -233,7 +219,7 @@ describe('Devices page: Device kind', () => {
     expect(seeded!.kind).toBe('hardware');
   });
 
-  it('derives Browser display from a display- hwId or display/ firmware', async () => {
+  it('derives the legacy browser-display kind from a display- hwId or display/ firmware', async () => {
     const api = await harness();
     const byHwId = await pairDevice(api, {
       hwId: 'display-kind-by-hwid',
@@ -285,7 +271,7 @@ describe('Devices page: Device kind', () => {
 });
 
 describe('Devices page: browser Device presentation', () => {
-  it('labels browser displays and emulators, hides hardware telemetry, and keeps status and controls data', async () => {
+  it('labels legacy browser displays and emulators, hides hardware telemetry, and keeps status and controls data', async () => {
     const api = await harness();
     const display = await pairDevice(api, {
       hwId: 'display-presentation',
@@ -323,7 +309,7 @@ describe('Devices page: browser Device presentation', () => {
       (device) => device.id === emulator.deviceId,
     )!;
 
-    expect(displayRow.kindLabel).toBe('Browser display');
+    expect(displayRow.kindLabel).toBe('Browser display (legacy)');
     expect(displayRow.showsHardwareTelemetry).toBe(false);
     expect(displayRow.online).toBe(true);
     expect(displayRow.lastSeenAt).not.toBeNull();
@@ -363,13 +349,70 @@ describe('Devices page: browser Device presentation', () => {
   });
 });
 
-describe('Devices page: browser display pairing guide', () => {
-  it('keeps the /display path with condensed Add to Home Screen and pairing-code steps', () => {
-    expect(BROWSER_DISPLAY_PAIRING_GUIDE.path).toBe('/display');
-    expect(BROWSER_DISPLAY_PAIRING_GUIDE.steps).toHaveLength(2);
-    const steps = BROWSER_DISPLAY_PAIRING_GUIDE.steps.join(' ');
-    expect(steps).not.toContain('/display');
-    expect(steps).toMatch(/Add to Home Screen/i);
-    expect(steps).toMatch(/pairing code/i);
+describe('Devices page: Open in browser', () => {
+  it('mints one view link and returns its /display/<id> URL with the token and name in the fragment', async () => {
+    const api = await harness();
+
+    const href = await api.dashboard.openInBrowser(DEV_DEVICE_ID);
+
+    expect(href).not.toBeNull();
+    expect(href).toMatch(`/display/${DEV_DEVICE_ID}#`);
+    const links = await api.viewLinks.list(DEV_DEVICE_ID);
+    expect(links).toHaveLength(1);
+
+    const params = new URLSearchParams(href!.slice(href!.indexOf('#') + 1));
+    const token = params.get('k')!;
+    expect(hashToken(token)).toBe(links[0]!.tokenHash);
+    // The Device's name rides beside the token so the view can name itself.
+    expect(params.get('n')).toBe('Development device');
+    expect((await api.view(token).getFrame()).status).toBe(200);
+  });
+
+  it('returns null for a device that is not there and mints nothing', async () => {
+    const api = await harness();
+
+    expect(await api.dashboard.openInBrowser('no-such-device')).toBeNull();
+    expect(await api.viewLinks.list('no-such-device')).toHaveLength(0);
+  });
+});
+
+describe('Devices page: view links in the list', () => {
+  it("carries each device's links, oldest first, with created and used times and no token hash", async () => {
+    const api = await harness();
+    const first = await api.viewLinks.mint(DEV_DEVICE_ID);
+    api.clock.advance(60_000);
+    const second = await api.viewLinks.mint(DEV_DEVICE_ID);
+    await api.view(second.token).getFrame();
+
+    const device = (await api.dashboard.listDevices()).find(
+      (row) => row.id === DEV_DEVICE_ID,
+    )!;
+
+    expect(device.viewLinks.map((link) => link.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+    expect(device.viewLinks[0]).toMatchObject({
+      id: first.id,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      lastUsedAt: null,
+    });
+    expect(device.viewLinks[1]).toMatchObject({
+      id: second.id,
+      createdAt: new Date('2026-01-01T00:01:00.000Z'),
+      lastUsedAt: new Date('2026-01-01T00:01:00.000Z'),
+    });
+    // The plaintext token and its hash never leave the store.
+    expect(device.viewLinks[0]).not.toHaveProperty('tokenHash');
+  });
+
+  it('has an empty list for a device with no links', async () => {
+    const api = await harness();
+
+    const device = (await api.dashboard.listDevices()).find(
+      (row) => row.id === DEV_DEVICE_ID,
+    )!;
+
+    expect(device.viewLinks).toEqual([]);
   });
 });
