@@ -172,6 +172,22 @@ export async function frameFor(
   return frame;
 }
 
+/**
+ * Renders `inputs` as a full `gray2` frame and touches no stored state: the
+ * browser view's read-only path (ADR 0013). A real device poll goes through
+ * {@link frameFor}, which caches the frame and plans its refresh; a view must
+ * not, because that per-device frame is what the refresh planner diffs against.
+ */
+export async function renderFullFrame(
+  inputs: FrameInputs,
+  now: Date,
+): Promise<Frame> {
+  const rendered = await render(inputs.layout, inputs.data, {
+    badge: inputs.badge ? inputs.mode : null,
+  });
+  return fullFrame(frameEtag(inputs), inputs, rendered, now);
+}
+
 /** The last frame stored for a device, or null before its first render. */
 export async function lastFrame(
   db: Db,
@@ -256,6 +272,26 @@ export function ifNoneMatchSatisfied(
   });
 }
 
+/** The frame for a `full` plan: a full `gray2` body rendered from `inputs`. */
+function fullFrame(
+  etag: string,
+  inputs: FrameInputs,
+  rendered: RenderedFrame,
+  now: Date,
+): Frame {
+  return {
+    etag,
+    format: 'gray2',
+    refresh: 'full',
+    body: rendered.gray2,
+    png: rendered.png,
+    renderedAt: now,
+    layoutId: inputs.layout.id,
+    lastFullAt: now,
+    gray2: rendered.gray2,
+  };
+}
+
 /** Builds the frame for a `full`, `fast` or `partial` plan. */
 function buildFrame(
   plan: Exclude<RefreshPlan, { kind: 'none' }>,
@@ -274,13 +310,7 @@ function buildFrame(
   } as const;
 
   if (plan.kind === 'full') {
-    return {
-      ...common,
-      format: 'gray2',
-      refresh: 'full',
-      body: rendered.gray2,
-      lastFullAt: now,
-    };
+    return fullFrame(etag, inputs, rendered, now);
   }
 
   // A fast or partial refresh is 1-bit, so it does not reset the full clock: the
