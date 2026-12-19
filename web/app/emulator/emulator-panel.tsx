@@ -3,11 +3,11 @@
 /**
  * The emulator's panel (web/SPEC.md → Device emulator).
  *
- * A client component: it creates one tab's device ({@link createEmulator}) and
- * renders what that device sees — its fake panel (the pairing code it shows, or
- * the frame it last decoded at 800×480), its state, and the request log of every
- * call it made. The device itself knows nothing about React; this component is
- * only the view onto it.
+ * A client component: it creates the device for the addressable id
+ * ({@link createEmulator}) and renders what that device sees — its fake panel
+ * (the pairing code it shows, or the frame it last decoded at 800×480), its
+ * state, and the request log of every call it made. The device itself knows
+ * nothing about React; this component is only the view onto it.
  */
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -25,9 +25,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
+  browserStorage,
   createEmulator,
   FACTORY_RESET_HOLD_MS,
-  tabStorage,
   type Emulator,
   type EmulatorFrame,
   type EmulatorState,
@@ -46,14 +46,15 @@ const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 /** How much faster than real time the debug controls can run the tab. */
 const SPEEDS = [1, 60, 600] as const;
 
-export function EmulatorPanel() {
+export function EmulatorPanel({ hwId }: { readonly hwId: string }) {
   const emulator = useMemo(
     () =>
       createEmulator({
         fetch: (input, init) => fetch(input, init),
-        storage: tabStorage(),
+        storage: browserStorage(),
+        hwId,
       }),
-    [],
+    [hwId],
   );
   const state = useSyncExternalStore(
     emulator.subscribe,
