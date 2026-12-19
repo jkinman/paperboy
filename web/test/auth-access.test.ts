@@ -72,6 +72,12 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/emulator')).toBe(true);
     expect(isProtectedPath('/emulator/emu-abc123')).toBe(true);
     expect(isProtectedPath('/emulator/emu-1b4e28ba-2fa1')).toBe(true);
+    expect(isProtectedPath('/emulator/emu-1234')).toBe(true);
+  });
+
+  it('leaves the public browser display route and its assets open', () => {
+    expect(isProtectedPath('/display')).toBe(false);
+    expect(isProtectedPath('/display.webmanifest')).toBe(false);
   });
 
   it('leaves the device and sign-in APIs public', () => {
