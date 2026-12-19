@@ -28,6 +28,8 @@ export interface AppConfig {
   readonly openRouterManagementKey?: string;
   readonly xaiManagementKey?: string;
   readonly xaiTeamId?: string;
+  /** The `claude setup-token` token the Claude usage source probes with (Doppler). */
+  readonly claudeCodeOAuthToken?: string;
   /** The private ICS URLs the calendar source reads and merges. */
   readonly icsUrls: readonly string[];
   /** The firmware release the owner has registered, or null when there is none. */
@@ -45,6 +47,7 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     openRouterManagementKey: env.OPENROUTER_MANAGEMENT_KEY,
     xaiManagementKey: env.XAI_MANAGEMENT_KEY,
     xaiTeamId: env.XAI_TEAM_ID,
+    claudeCodeOAuthToken: env.CLAUDE_CODE_OAUTH_TOKEN,
     icsUrls: parseIcsUrls(env.PAPERBOY_ICS_URLS),
     firmwareRelease: firmwareReleaseFromEnv(env),
   };

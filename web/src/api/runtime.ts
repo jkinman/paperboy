@@ -24,6 +24,10 @@ import {
   createOpenRouterSpendFetcher,
   OPENROUTER_SPEND_SOURCE_ID,
 } from '../sources/openrouter-spend';
+import {
+  CLAUDE_CODE_SOURCE_ID,
+  createClaudeCodeFetcher,
+} from '../sources/claude-code';
 import { weatherFetcher } from '../sources/weather';
 import { systemClock } from '../time/clock';
 import type { ApiDeps } from './deps';
@@ -70,11 +74,15 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     sources: appSources,
     // Source fetchers, keyed by source id, are registered with their sources.
     // The calendar reads its private ICS URLs from Doppler and merges them; the
-    // OpenRouter balance reads its key from Doppler.
+    // OpenRouter balance reads its key from Doppler, and the Claude usage probe
+    // its `claude setup-token` token.
     fetchers: {
       weather: weatherFetcher,
       [CALENDAR_SOURCE_ID]: createCalendarFetcher({ urls: config.icsUrls }),
       openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
+      [CLAUDE_CODE_SOURCE_ID]: createClaudeCodeFetcher({
+        token: config.claudeCodeOAuthToken,
+      }),
       [OPENROUTER_ACTIVITY_SOURCE_ID]: createOpenRouterActivityFetcher({
         managementKey: config.openRouterManagementKey,
       }),

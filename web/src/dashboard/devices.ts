@@ -3,9 +3,10 @@
  * Devices, web/SPEC.md → Modules → Pairing service).
  *
  * This is the dashboard's own module behind a small interface. It lists paired
- * devices (each with its last frame's thumbnail and its online state), claims a
- * pairing code the owner read off a device's panel, and manages a device once
- * it is paired: rename, force a full refresh and remove.
+ * devices (each with its last frame's thumbnail, its online state and its view
+ * links), claims a pairing code the owner read off a device's panel, and
+ * manages a device once it is paired: rename, force a full refresh, open it in a
+ * browser and remove.
  *
  * It wraps the pairing service (#5) — the claim authorises the device to
  * collect a token, so the device's row appears here only after it next posts —
@@ -23,7 +24,7 @@ import { desc, eq } from 'drizzle-orm';
 import { isPairingCode, PANEL_ID, type Status } from 'protocol';
 
 import type { Db } from '../db/client';
-import { devices, frames, type DeviceMode } from '../db/schema';
+import { devices, frames, type DeviceMode, type DeviceViewLinkRow } from '../db/schema';
 import {
   deviceKind,
   EMULATOR_FW_PREFIX,
@@ -43,24 +44,13 @@ import {
   listAllDeviceLayouts,
   type DeviceLayoutEntry,
 } from '../device/layouts';
+import { listAllViewLinks, mintViewLink } from '../device/view-links';
 import { emulatorPath } from '../emulator/registry';
 
 export { deviceKind, type DeviceKind };
 
 /** The longest name the owner can give a device, so the list stays readable. */
 export const MAX_DEVICE_NAME_LENGTH = 60;
-
-/**
- * The compact setup card's copy on the Devices page: where the browser
- * display lives, how to install it on the home screen and how pairing works.
- */
-export const BROWSER_DISPLAY_PAIRING_GUIDE = {
-  path: '/display',
-  steps: [
-    'Tap Share, then Add to Home Screen, and open paperboy from the home screen.',
-    'Type the pairing code shown on the Browser display into Pair a device above.',
-  ],
-} as const;
 
 /** A device is marked offline once it has missed three of its own polls. */
 export const OFFLINE_AFTER_MISSED_POLLS = 3;
@@ -81,6 +71,14 @@ export function isDeviceOnline(
   }
   const silenceMs = now.getTime() - lastSeenAt.getTime();
   return silenceMs <= OFFLINE_AFTER_MISSED_POLLS * nextPollSeconds * 1000;
+}
+
+/** One Device's view link, as the Devices page lists it (#128, ADR 0013). */
+export interface DeviceViewLinkSummary {
+  readonly id: string;
+  readonly createdAt: Date;
+  /** When a view last polled through it; null until it does. */
+  readonly lastUsedAt: Date | null;
 }
 
 /** One paired device, as the Devices page shows it. */
@@ -124,6 +122,8 @@ export interface DeviceSummary {
    * thumbnail; null until the device has polled a frame (#14).
    */
   readonly thumbnail: Uint8Array | null;
+  /** The view links the owner minted for this Device, oldest first (#128). */
+  readonly viewLinks: readonly DeviceViewLinkSummary[];
 }
 
 /** Why a code could not be claimed. `invalid` is rejected before any lookup. */
@@ -207,13 +207,39 @@ export async function openEmulator(
 }
 
 /**
+ * Prepares the dashboard's Open in browser action for one Device (#128, ADR
+ * 0013): mints a fresh view link and returns the URL that opens that Device as a
+ * full-screen browser view. The token travels in the URL fragment so it never
+ * reaches server logs, and the Device's name rides beside it so the view can
+ * title itself and the bare `/display` list can name it. Opening a view never
+ * creates a Device. Returns null when the id is not a Device.
+ */
+export async function openInBrowser(
+  db: Db,
+  deviceId: string,
+  now: Date,
+): Promise<string | null> {
+  const device = await findDeviceById(db, deviceId);
+  if (device === null) {
+    return null;
+  }
+  const { token } = await mintViewLink(db, deviceId, now);
+  return viewHref(deviceId, token, device.name);
+}
+
+/** The `/display/<deviceId>#k=<token>&n=<name>` URL one view link opens. */
+function viewHref(deviceId: string, token: string, name: string): string {
+  return `/display/${encodeURIComponent(deviceId)}#k=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
+}
+
+/**
  * Every paired device, newest first, each marked online or offline at `now`
  * and carrying its last frame's thumbnail. The thumbnail is the PNG the frame
  * service stored for the last frame actually sent to the device, so what the
  * owner sees is what is on the panel right now.
  */
 export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
-  const [rows, layoutsByDevice] = await Promise.all([
+  const [rows, layoutsByDevice, viewLinksByDevice] = await Promise.all([
     db
       .select({
         id: devices.id,
@@ -233,6 +259,7 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
       .leftJoin(frames, eq(frames.deviceId, devices.id))
       .orderBy(desc(devices.createdAt)),
     listAllDeviceLayouts(db),
+    listAllViewLinks(db),
   ]);
 
   return rows.map((row) => {
@@ -249,14 +276,24 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
           : null,
       thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
       online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
+      viewLinks: (viewLinksByDevice.get(row.id) ?? []).map(viewLinkSummary),
     };
   });
+}
+
+/** One view-link row as the page lists it, dropping the stored token hash. */
+function viewLinkSummary(link: DeviceViewLinkRow): DeviceViewLinkSummary {
+  return {
+    id: link.id,
+    createdAt: link.createdAt,
+    lastUsedAt: link.lastUsedAt,
+  };
 }
 
 function kindLabel(kind: DeviceKind): string | null {
   switch (kind) {
     case 'browser-display':
-      return 'Browser display';
+      return 'Browser display (legacy)';
     case 'emulator':
       return 'Emulator';
     case 'hardware':

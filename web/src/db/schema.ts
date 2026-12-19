@@ -206,6 +206,38 @@ export const deviceLayouts = sqliteTable(
 export type DeviceLayoutRow = typeof deviceLayouts.$inferSelect;
 
 /**
+ * A view link: a revocable credential that lets a browser read one Device's
+ * current frame and press its Next/Mode keys, without being that Device (ADR
+ * 0013, web/SPEC.md → View links).
+ *
+ * Like a device token, the plaintext token is returned once and only its hash
+ * is stored, so a database leak can't replay it; revoking it deletes the row.
+ * `lastUsedAt` is the only thing a view poll writes here (the Device's own
+ * frame and poll state are left untouched). Links go with their Device.
+ */
+export const deviceViewLinks = sqliteTable(
+  'device_view_links',
+  {
+    id: text('id').primaryKey(),
+    /** The Device this link may read and press keys for. */
+    deviceId: text('device_id')
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    /** hex SHA-256 of the view token; the token itself is never stored. */
+    tokenHash: text('token_hash').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    /** When a view last polled through this link; null until it does. */
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    uniqueIndex('device_view_links_token_hash_unique').on(table.tokenHash),
+  ],
+);
+
+/** A view-link row as read from the database. */
+export type DeviceViewLinkRow = typeof deviceViewLinks.$inferSelect;
+
+/**
  * One source's last result (web/SPEC.md → Modules → Source registry).
  *
  * A source keeps its **last good value** with the time it was fetched and its

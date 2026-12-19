@@ -16,16 +16,14 @@
  * crisp.
  */
 
-import { buttonRequestSchema } from 'protocol';
-
 import type { ApiDeps } from './deps';
+import { applyButtonPress, readButtonKey } from './button-press';
 import { encodeFrame, nextPollSeconds } from './frame';
-import { findDeviceById, findDeviceByToken, recordDevicePoll } from '../device/devices';
-import { pressNextLayout, toggleDeviceMode } from '../device/playback';
+import { findDeviceByToken, recordDevicePoll } from '../device/devices';
 import { bearerToken } from '../device/tokens';
 import { frameFor, recordFrameSent } from '../frame/frame-service';
 import { firmwareUpdateFor } from '../firmware/firmware';
-import { badRequest, readJson, unauthorized } from './responses';
+import { badRequest, unauthorized } from './responses';
 
 /** Authenticates the press, applies it, and returns the device's new frame. */
 export async function handleButton(
@@ -42,18 +40,15 @@ export async function handleButton(
     return unauthorized('unknown device token');
   }
 
-  const body = await readJson(request);
-  const parsed = buttonRequestSchema.safeParse(body);
-  if (!parsed.success) {
+  const key = await readButtonKey(request);
+  if (key === null) {
     return badRequest('the body must be {"key":"next"} or {"key":"mode"}');
   }
 
   const now = deps.clock.now();
-  if (parsed.data.key === 'next') {
-    await pressNextLayout(deps.db, device, now);
-  } else {
-    await toggleDeviceMode(deps.db, device, now);
-  }
+  // The press changed the Device's layout or mode; the returned row is what the
+  // frame's inputs (its layout and its badge) are read from.
+  const updated = await applyButtonPress(deps.db, device, key, now);
 
   // A press is a poll: it keeps the device's last-seen fresh and records the
   // interval the response tells it to wait. That interval is the same one a
@@ -62,9 +57,6 @@ export async function handleButton(
   const nextSeconds = await nextPollSeconds(deps.db, now);
   await recordDevicePoll(deps.db, device.id, now, nextSeconds);
 
-  // Re-read the device: the press changed its layout or mode, and the frame's
-  // inputs (its layout and its badge) come from that row.
-  const updated = (await findDeviceById(deps.db, device.id)) ?? device;
   const inputs = await deps.frameInputs(updated, now);
   const frame = await frameFor(deps.db, device.id, inputs, now, {
     forceFull: true,

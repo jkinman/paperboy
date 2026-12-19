@@ -134,8 +134,12 @@ export function encodeFrame(
   return new Response(toBody(frame.body), { status: 200, headers });
 }
 
-/** The `304` a poll gets when its `If-None-Match` matches the cached frame. */
-function notModified(
+/**
+ * The `304` a poll gets when its `If-None-Match` matches the current frame's
+ * `ETag`. Exported so the read-only view poll ({@link ./view}) answers with the
+ * same headers instead of a second definition.
+ */
+export function notModified(
   etag: string,
   nextSeconds: number = NEXT_POLL_SECONDS,
   update: FirmwareRelease | null = null,

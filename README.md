@@ -23,7 +23,7 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 |---|---|
 | [`firmware/`](firmware/) | ESP32-S3 code (C++17, ESP-IDF 6.1): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
 | [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, the browser **device emulator** and the full-screen **browser display** |
-| [`reporter/`](reporter/) | A helper on your computers that pushes local Claude Code and Codex plan limits to the server |
+| [`reporter/`](reporter/) | On hold: a planned helper for data only your computers have. Claude plan limits no longer need it; the server fetches them |
 | [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
 | [`hardware/`](hardware/) | Parts list, wiring, datasheet links |
 | [`cad/`](cad/) | 3D-printed desk stand and enclosure: CAD source, STL/STEP exports, print logs |
@@ -52,9 +52,9 @@ for every request and response body, the `X-Paperboy-*` header names, and the
 
 ## Browser devices
 
-Without the hardware, two kinds of browser Device use the same public protocol as firmware ([ADR 0011](docs/adr/0011-browser-displays-and-addressable-emulators.md)):
+Two ways to use paperboy without the hardware: an **emulator**, an ordinary Device exercised behind the dashboard sign-in, and a **browser display**, a full-screen view of one Device you already have ([ADR 0011](docs/adr/0011-browser-displays-and-addressable-emulators.md), [ADR 0013](docs/adr/0013-browser-display-views-an-existing-device.md)):
 
-- **Browser display** (`/display`): open on an iPad in Safari, Share → Add to Home Screen, then type the pairing code it shows into the dashboard's Devices page on another device. It runs full-screen landscape, fits the 800×480 panel centered on black, stays awake with Screen Wake Lock (iPadOS 18.4+; Guided Access hides the status bar) and repaints quietly by default. Tap the panel for Next / Mode / Full and the opt-in E-ink flash toggle. It pairs once and keeps its token in that browser profile.
+- **Browser display** (`/display/<deviceId>`): open on an iPad in Safari from **Open in browser** on a Device's row on the Devices page. It runs full-screen landscape, fits the 800×480 panel centered on black, stays awake with Screen Wake Lock (iPadOS 18.4+; Guided Access hides the status bar) and repaints quietly by default. Tap the panel for Next / Mode / Full and the opt-in E-ink flash toggle; Next and Mode change the real Device. The credential travels in the URL fragment as a revocable **view link**, so Add to Home Screen and a lapsed dashboard session both keep working. The bare `/display` lists the view links this browser holds. It never pairs and never creates a Device row.
 - **Emulator** (`/emulator`): behind the dashboard sign-in. `/emulator` picks a saved emulator in this browser or starts a new one; each lives at `/emulator/<hwId>` and keeps its pairing across reloads. The Devices page links emulator rows to theirs.
 
 ## Hardware to buy

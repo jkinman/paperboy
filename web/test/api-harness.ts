@@ -22,6 +22,8 @@ import type { ButtonKey, PairRequest, Status } from 'protocol';
 import { GET as cronGET } from '../app/api/cron/sources/route';
 import { POST as buttonPOST } from '../app/api/v1/button/route';
 import { GET as frameGET } from '../app/api/v1/frame/route';
+import { GET as viewFrameGET } from '../app/api/v1/view/frame/route';
+import { POST as viewButtonPOST } from '../app/api/v1/view/button/route';
 import { POST as ingestPOST } from '../app/api/v1/ingest/[source]/route';
 import { POST as pairPOST } from '../app/api/v1/devices/pair/route';
 import { GET as firmwareGET } from '../app/api/v1/firmware/route';
@@ -34,6 +36,7 @@ import {
   forceFullRefresh,
   listDevices,
   openEmulator,
+  openInBrowser,
   pairDeviceByCode,
   renameDevice,
   type DeviceSummary,
@@ -42,7 +45,11 @@ import {
 import { createInMemoryDb, closeDb } from '../src/db/client';
 import { migrateDb } from '../src/db/migrate';
 import { seedDevice, seedDevDevice } from '../src/db/seed';
-import type { DeviceMode, DeviceRow } from '../src/db/schema';
+import type {
+  DeviceMode,
+  DeviceRow,
+  DeviceViewLinkRow,
+} from '../src/db/schema';
 import {
   findDeviceByToken,
   recordDevicePoll,
@@ -64,6 +71,12 @@ import {
   claimPairingCode,
   type ClaimOutcome,
 } from '../src/device/pairing';
+import {
+  listViewLinks,
+  mintViewLink,
+  revokeViewLink,
+  type MintedViewLink,
+} from '../src/device/view-links';
 import type { FirmwareRelease } from '../src/firmware/firmware';
 import {
   createLayout,
@@ -135,9 +148,11 @@ const ROUTES: Readonly<
   Record<string, (request: Request) => Promise<Response>>
 > = {
   'GET /api/v1/frame': frameGET,
+  'GET /api/v1/view/frame': viewFrameGET,
   'GET /api/cron/sources': cronGET,
   'GET /api/v1/firmware': firmwareGET,
   'POST /api/v1/button': buttonPOST,
+  'POST /api/v1/view/button': viewButtonPOST,
   'POST /api/v1/devices/pair': pairPOST,
   'POST /api/v1/status': statusPOST,
 };
@@ -243,6 +258,28 @@ export interface DeviceClient {
   checkFirmware(current: string): Promise<Response>;
 }
 
+/**
+ * What a browser view observes through a view link (ADR 0013): it reads the
+ * Device's current frame and presses its keys, but is not that Device.
+ */
+export interface ViewClient {
+  readonly token: string;
+  /** Polls the read-only view frame endpoint, decoding like the firmware would. */
+  getFrame(options?: { readonly ifNoneMatch?: string }): Promise<DeviceFrame>;
+  /** Presses a server-side key through the view and returns the new frame. */
+  pressButton(key: ButtonKey): Promise<DeviceFrame>;
+}
+
+/** The view-link module's actions, as the Devices page's list/Revoke uses them. */
+export interface ViewLinkActions {
+  /** Mints a link for a Device; the plaintext token is returned once. */
+  mint(deviceId: string): Promise<MintedViewLink>;
+  /** One Device's links, oldest first. */
+  list(deviceId: string): Promise<DeviceViewLinkRow[]>;
+  /** Revokes a link by id. */
+  revoke(id: string): Promise<boolean>;
+}
+
 /** A decoded `POST /devices/pair` response: pending or paired. */
 export interface PairAttempt {
   /** `202` while the code waits, `200` once the device has its token. */
@@ -266,6 +303,11 @@ export interface DashboardActions {
   listDevices(): Promise<DeviceSummary[]>;
   /** The Devices page's Open emulator action: the href, or null if not an emulator. */
   openEmulator(deviceId: string): Promise<string | null>;
+  /**
+   * The Devices page's Open in browser action: mints a view link and returns
+   * the `/display/<id>#k=<token>` href, or null when the Device is gone (#128).
+   */
+  openInBrowser(deviceId: string): Promise<string | null>;
   /** Renames a device the way the Devices page's rename form does. */
   rename(deviceId: string, name: string): Promise<boolean>;
   /** Forces the device's next poll to be a full `gray2` refresh (ticket #14). */
@@ -371,6 +413,10 @@ export interface ApiHarness {
   request(input: string | URL | Request, init?: RequestInit): Promise<Response>;
   /** A client that acts as a device, defaulting to the seeded dev token. */
   device(options?: { readonly token?: string }): DeviceClient;
+  /** A client that acts as a browser view, holding one view link's token. */
+  view(token: string): ViewClient;
+  /** The view-link module, as the Devices page's list/Revoke will use it. */
+  readonly viewLinks: ViewLinkActions;
   /** Posts a pairing request as a device would, decoding the response. */
   pair(request: PairRequest): Promise<PairAttempt>;
   /** Calls the source cron as Vercel does, with the configured secret by default. */
@@ -512,6 +558,33 @@ export async function createApiHarness(
     };
   }
 
+  function view(token: string): ViewClient {
+    return {
+      token,
+      async getFrame(frameOptions = {}): Promise<DeviceFrame> {
+        const headers: Record<string, string> = {
+          authorization: `Bearer ${token}`,
+        };
+        if (frameOptions.ifNoneMatch !== undefined) {
+          headers['if-none-match'] = frameOptions.ifNoneMatch;
+        }
+        const response = await request('/api/v1/view/frame', { headers });
+        return decodeFrameResponse(response);
+      },
+      async pressButton(key): Promise<DeviceFrame> {
+        const response = await request('/api/v1/view/button', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ key }),
+        });
+        return decodeFrameResponse(response);
+      },
+    };
+  }
+
   const quietHoursActions: QuietHoursActions = {
     createQuietHours(input) {
       return createQuietHours(db, input, clock.now());
@@ -534,6 +607,7 @@ export async function createApiHarness(
     devToken,
     request,
     device,
+    view,
     async pair(body) {
       const response = await request('/api/v1/devices/pair', {
         method: 'POST',
@@ -602,6 +676,17 @@ export async function createApiHarness(
         return revokeReporter(db, id);
       },
     },
+    viewLinks: {
+      mint(deviceId) {
+        return mintViewLink(db, deviceId, clock.now());
+      },
+      list(deviceId) {
+        return listViewLinks(db, deviceId);
+      },
+      revoke(id) {
+        return revokeViewLink(db, id);
+      },
+    },
     dashboard: {
       claim(code) {
         return claimPairingCode(db, code, clock.now());
@@ -614,6 +699,9 @@ export async function createApiHarness(
       },
       openEmulator(deviceId) {
         return openEmulator(db, deviceId, clock.now());
+      },
+      openInBrowser(deviceId) {
+        return openInBrowser(db, deviceId, clock.now());
       },
       rename(deviceId, name) {
         return renameDevice(db, deviceId, name);

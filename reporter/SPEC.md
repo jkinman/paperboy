@@ -1,6 +1,6 @@
 # Reporter spec (preliminary)
 
-Status: draft, 2026-12-18. A TypeScript/Node CLI and daemon that runs on each machine where you use AI coding tools.
+Status: draft, 2026-12-18. **On hold (2026-12-19):** Claude plan limits are now fetched by the server (see `web/SPEC.md` → Gauges), so the reporter is no longer needed for them. A TypeScript/Node CLI and daemon that runs on each machine where you use AI coding tools.
 
 ## Why it exists
 Plan limits for subscriptions (the Claude Code 5-hour and weekly windows, Codex/ChatGPT limits) are only available on the machine running those tools. The server can't fetch them, so the reporter pushes them.

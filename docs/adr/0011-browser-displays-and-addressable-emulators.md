@@ -1,6 +1,6 @@
 # 0011: Browser displays are paired Devices; emulators are addressable
 
-**Status:** accepted (2026-12-18). Superseded in part by ADR 0012: references to a device's rotation and schedule are historical; devices now own an ordered layout list and there are no schedules.
+**Status:** accepted (2026-12-18). Browser-display part superseded by ADR 0013. Superseded in part by ADR 0012: references to a device's rotation and schedule are historical; devices now own an ordered layout list and there are no schedules.
 
 **Context:** We want to use an iPad as a desk display until the e-ink hardware is ready, and to choose or resume a specific emulated Device instead of having one anonymous emulator per tab.
 

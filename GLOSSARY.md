@@ -5,12 +5,16 @@ A desk e-ink display that shows server-rendered information (calendar, AI usage,
 ## Hardware and delivery
 
 **Device**:
-One paperboy unit: either physical hardware (an EE05 board and its e-ink panel), a browser display, or an emulator.
+One paperboy unit: either physical hardware (an EE05 board and its e-ink panel) or an emulator (a browser Device).
 _Avoid_: display, screen, client
 
 **Browser display**:
-A Device that pairs and runs full-screen in a tablet browser, standing in for the hardware on a desk.
-_Avoid_: iPad app, kiosk mode, mirror
+A full-screen browser view of one existing Device, opened from its row on the Devices page; it mirrors what the Device shows and drives its Next and Mode keys. In the code a browser display's client is a **view** (`createBrowserView`, `/api/v1/view/*`).
+_Avoid_: iPad app, kiosk mode
+
+**View link**:
+A revocable per-Device credential the signed-in owner mints to open one Device in a browser. It travels in the URL fragment, so it survives Add to Home Screen and outlasts the dashboard session.
+_Avoid_: share link, guest link, password
 
 **Emulator**:
 A Device that runs in a dashboard browser tab for development and testing.

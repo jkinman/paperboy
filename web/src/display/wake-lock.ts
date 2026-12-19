@@ -1,19 +1,18 @@
 /**
- * The browser display's Screen Wake Lock policy (ticket #106, web/SPEC.md →
+ * A browser view's Screen Wake Lock policy (ticket #106, web/SPEC.md →
  * Browser display → Awake and asleep).
  *
- * The display holds the browser's Screen Wake Lock while it is on and in use:
- * the tab is active, visible, and pairing or polling at the normal cadence.
- * The lock is released when the tab is hidden or passive (another tab has the
- * lease), or during a quiet-hours sleep — the server's `X-Paperboy-Next` is
- * longer than the normal 60 s poll — so the tablet can auto-lock. The policy is
- * pure; the shell wires it to the browser's Wake Lock API and resumes polling
- * when the display returns to view.
+ * The view holds the browser's Screen Wake Lock while it is on and in use: the
+ * tab is active, visible, and polling at the normal cadence. The lock is
+ * released when the tab is hidden or passive (another tab has the lease), or
+ * during a quiet-hours sleep — the server's `X-Paperboy-Next` is longer than
+ * the normal 60 s poll — so the tablet can auto-lock. The policy is pure; the
+ * shell wires it to the browser's Wake Lock API and resumes polling when the
+ * view returns to the foreground.
  */
 
 import { DEFAULT_NEXT_POLL_SECONDS } from '../browser-device/core';
 import type { TabGuardStatus } from '../lib/tab-guard';
-import type { DisplaySession } from './session';
 
 /** Whether the document is visible ('visible') or hidden ('hidden'). */
 export type DisplayVisibility = 'visible' | 'hidden';
@@ -78,9 +77,25 @@ export interface WakeLockEnvironment {
   addGestureListener(listener: () => void): () => void;
 }
 
-/** The running wake-lock wiring for one `/display` tab. */
+/** The running wake-lock wiring for one view tab. */
 export interface DisplayWakeLock {
   close(): void;
+}
+
+/**
+ * The slice of a tab session the wake lock drives. A view's session satisfies
+ * it, so one policy serves the display.
+ */
+export interface WakeLockSession {
+  /** The tab's guard state and the next poll it is waiting for. */
+  getState(): {
+    readonly tabStatus: TabGuardStatus;
+    readonly display: { readonly nextPollSeconds: number | null };
+  };
+  /** Calls `listener` on every state change; returns an unsubscribe. */
+  subscribe(listener: () => void): () => void;
+  /** Wakes the session to poll at once (e.g. on return to view). */
+  wake(): Promise<void>;
 }
 
 /** The browser's Screen Wake Lock environment, or null during server rendering. */
@@ -109,7 +124,7 @@ function browserWakeLockEnvironment(): WakeLockEnvironment | null {
 }
 
 /**
- * Wires a `/display` tab's session to the browser's Screen Wake Lock and
+ * Wires a browser view tab's session to the browser's Screen Wake Lock and
  * visibility events. The lock follows {@link shouldHoldWakeLock}: released
  * when hidden, passive, or asleep through quiet hours. Returning to view
  * requests the lock again and tells the session to wake and poll at once.
@@ -117,7 +132,7 @@ function browserWakeLockEnvironment(): WakeLockEnvironment | null {
  * a rejected request. The returned `close` releases the lock and listeners.
  */
 export function createDisplayWakeLock(
-  session: DisplaySession,
+  session: WakeLockSession,
   environment?: WakeLockEnvironment | null,
 ): DisplayWakeLock {
   if (environment === null) {

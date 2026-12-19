@@ -19,6 +19,10 @@ import {
 } from '@/components/ui/card';
 import { runtimeDeps } from '@/api/runtime';
 import {
+  CLAUDE_CODE_OAUTH_TOKEN,
+  CLAUDE_CODE_SOURCE_ID,
+} from '@/sources/claude-code';
+import {
   isOpenRouterActivity,
   OPENROUTER_ACTIVITY_SOURCE_ID,
   type OpenRouterActivity,
@@ -35,6 +39,10 @@ export default async function SourcesPage() {
 
   return (
     <DashboardShell title="Sources">
+      <ClaudeSetupCard
+        status={statuses.find((status) => status.id === CLAUDE_CODE_SOURCE_ID)}
+      />
+
       <Card>
         <CardHeader>
           <CardTitle>Sources ({statuses.length})</CardTitle>
@@ -58,6 +66,53 @@ export default async function SourcesPage() {
         </CardContent>
       </Card>
     </DashboardShell>
+  );
+}
+
+/**
+ * How to connect Claude plan usage: one token from `claude setup-token`, kept in
+ * Doppler. The server does the rest, so the steps stay short.
+ */
+function ClaudeSetupCard({ status }: { readonly status?: SourceStatus }) {
+  const connected =
+    status !== undefined &&
+    status.missingCredentials.length === 0 &&
+    status.lastFetchedAt !== null &&
+    status.lastError === null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Claude plan usage</CardTitle>
+        <CardDescription>
+          {connected
+            ? `Connected. Last checked ${formatInstant(status.lastFetchedAt)}.`
+            : 'Show your Claude 5-hour and weekly limits on a Gauge widget. Paperboy checks them every 5 minutes, covering everywhere you use Claude.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-muted-foreground">
+          <li>
+            On any computer with Claude Code, run{' '}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs text-foreground">
+              claude setup-token
+            </code>{' '}
+            and sign in. It prints a token that lasts a year.
+          </li>
+          <li>
+            Add it to Doppler as{' '}
+            <code className="rounded bg-muted px-1 py-0.5 text-xs text-foreground">
+              {CLAUDE_CODE_OAUTH_TOKEN}
+            </code>{' '}
+            and redeploy.
+          </li>
+          <li>
+            In the layout editor, set a Gauge widget&rsquo;s{' '}
+            <strong className="text-foreground">Source</strong> to{' '}
+            <strong className="text-foreground">Claude</strong>.
+          </li>
+        </ol>
+      </CardContent>
+    </Card>
   );
 }
 
