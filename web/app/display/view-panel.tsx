@@ -9,10 +9,15 @@ import {
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
+import { realTimers } from '@/browser-device/core';
+import {
+  createBrowserView,
+  type BrowserView,
+  type BrowserViewState,
+} from '@/browser-device/view';
 import { browserLocalStorage } from '@/lib/browser-storage';
 import {
   EinkFlashButton,
-  InactiveTab,
   KeyStripShell,
   OfflineBadge,
   PanelStage,
@@ -21,28 +26,19 @@ import {
   useFramePaint,
   useKeyStrip,
 } from '@/display/panel-parts';
-import {
-  createViewSession,
-  type ViewSession,
-  type ViewSessionState,
-} from '@/display/view-session';
 import { clearViewToken, resolveViewName, resolveViewToken } from '@/display/view-token';
 import { createDisplayWakeLock } from '@/display/wake-lock';
 
-export const VIEW_ALREADY_OPEN_MESSAGE =
-  'This view is already open in another tab';
-export const VIEW_PAUSED_MESSAGE =
-  'This view is paused while another tab is active';
 export const VIEW_REVOKED_MESSAGE =
   'This view link was revoked or the device was removed. Open it again from the Devices page.';
 export const VIEW_MISSING_MESSAGE =
   'This browser has no view link for this device. Open it from the Devices page.';
 
 export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
-  const session = useMemo(
+  const view = useMemo(
     () =>
-      createViewSession({
-        deviceId,
+      createBrowserView({
+        timers: realTimers,
         fetch: (input, init) => fetch(input, init),
         resolveToken: () =>
           resolveViewToken({
@@ -55,15 +51,15 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
     [deviceId],
   );
   const state = useSyncExternalStore(
-    session.subscribe,
-    session.getState,
-    session.getServerSnapshot,
+    view.subscribe,
+    view.getState,
+    view.getServerSnapshot,
   );
 
   useEffect(() => {
-    void session.start();
-    return () => session.close();
-  }, [session]);
+    void view.start();
+    return () => view.stop();
+  }, [view]);
 
   useEffect(() => {
     const name = resolveViewName({
@@ -77,31 +73,17 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
   }, [deviceId]);
 
   useEffect(() => {
-    const wakeLock = createDisplayWakeLock(session);
+    const wakeLock = createDisplayWakeLock(view);
     return () => wakeLock.close();
-  }, [session]);
+  }, [view]);
 
-  if (state.tabStatus === 'waiting' || state.tabStatus === 'passive') {
-    return (
-      <InactiveTab
-        message={
-          state.tabStatus === 'passive'
-            ? VIEW_PAUSED_MESSAGE
-            : VIEW_ALREADY_OPEN_MESSAGE
-        }
-        onUseThisTab={() => {
-          void session.takeover();
-        }}
-      />
-    );
-  }
-  if (state.display.status === 'revoked') {
+  if (state.status === 'revoked') {
     return <RevokedView />;
   }
-  if (state.display.status === 'missing') {
+  if (state.status === 'missing') {
     return <MissingLinkView />;
   }
-  return <ViewStage session={session} state={state.display} />;
+  return <ViewStage view={view} state={state} />;
 }
 
 export function RevokedView() {
@@ -121,11 +103,11 @@ export function MissingLinkView() {
 }
 
 function ViewStage({
-  session,
+  view,
   state,
 }: {
-  readonly session: ViewSession;
-  readonly state: ViewSessionState['display'];
+  readonly view: BrowserView;
+  readonly state: BrowserViewState;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const {
@@ -139,7 +121,7 @@ function ViewStage({
 
   const pressKey = (key: 'next' | 'mode' | 'full') => {
     touchStrip();
-    void session.pressKey(key);
+    void view.pressKey(key);
   };
 
   const toggleFlash = () => {

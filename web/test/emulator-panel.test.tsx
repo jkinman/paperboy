@@ -12,7 +12,6 @@ describe('emulator panel server render', () => {
     expect(first).toBe(second);
     expect(first).not.toContain('emu-');
     expect(first).toContain('—');
-    expect(first).not.toContain('already open in another tab');
   });
 
   it('starts from a storage-free snapshot that a first client render can match', () => {
@@ -26,9 +25,5 @@ describe('emulator panel server render', () => {
     expect(emulator.getServerSnapshot().hwId).toBe('');
     expect(emulator.getServerSnapshot().deviceId).toBeNull();
     expect(JSON.stringify(emulator.getServerSnapshot())).not.toContain('emu-');
-    expect(emulator.getServerTabState()).toEqual({
-      status: 'idle',
-      holderId: null,
-    });
   });
 });

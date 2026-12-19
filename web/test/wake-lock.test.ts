@@ -1,7 +1,7 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createViewSession, viewScope } from '../src/display/view-session';
+import { createBrowserView } from '../src/browser-device/view';
 import {
   createDisplayWakeLock,
   isQuietHoursSleep,
@@ -11,29 +11,24 @@ import {
   type WakeLockEnvironment,
   type WakeLockPolicyInput,
 } from '../src/display/wake-lock';
-import {
-  createMemoryTabTransports,
-  type MemoryTabTransports,
-} from '../src/lib/tab-guard';
 import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
 
 const activeVisible: WakeLockPolicyInput = {
-  tabStatus: 'active',
   visibility: 'visible',
   nextPollSeconds: 60,
 };
 
 describe('wake-lock policy', () => {
-  it('holds the lock while active, visible and loading', () => {
+  it('holds the lock while visible and loading', () => {
     expect(
       shouldHoldWakeLock({ ...activeVisible, nextPollSeconds: null }),
     ).toBe(true);
   });
 
-  it('holds the lock while active, visible and polling normally', () => {
+  it('holds the lock while visible and polling normally', () => {
     expect(shouldHoldWakeLock({ ...activeVisible, nextPollSeconds: 60 })).toBe(
       true,
     );
@@ -46,18 +41,6 @@ describe('wake-lock policy', () => {
     expect(
       shouldHoldWakeLock({ ...activeVisible, visibility: 'hidden' }),
     ).toBe(false);
-  });
-
-  it('releases the lock while the tab is passive, waiting or idle', () => {
-    expect(
-      shouldHoldWakeLock({ ...activeVisible, tabStatus: 'passive' }),
-    ).toBe(false);
-    expect(
-      shouldHoldWakeLock({ ...activeVisible, tabStatus: 'waiting' }),
-    ).toBe(false);
-    expect(shouldHoldWakeLock({ ...activeVisible, tabStatus: 'idle' })).toBe(
-      false,
-    );
   });
 
   it('releases the lock during a quiet-hours sleep longer than the normal poll', () => {
@@ -175,13 +158,12 @@ function fakeWakeLockEnvironment(supported = true) {
 
 async function openViewTab(
   api: ApiHarness,
-  tabs: MemoryTabTransports,
   options: {
     readonly deviceId?: string;
     readonly token?: string;
-    readonly tabId?: string;
     readonly timers?: FakeTimers;
     readonly supportedWakeLock?: boolean;
+    readonly rejectWakeLock?: boolean;
   } = {},
 ) {
   const deviceId = options.deviceId ?? 'dev';
@@ -189,37 +171,34 @@ async function openViewTab(
   const timers = options.timers ?? createFakeTimers();
   const requests: { readonly input: string; readonly init?: RequestInit }[] =
     [];
-  const session = createViewSession({
-    deviceId,
+  const view = createBrowserView({
     timers,
-    tabId: options.tabId ?? 'tab-a',
-    transport: tabs.connect(viewScope(deviceId)),
-    resolveToken: () => token,
     fetch: (input, init) => {
       requests.push({ input, init });
       return api.request(input, init);
     },
+    resolveToken: () => token,
   });
   const wake = fakeWakeLockEnvironment(options.supportedWakeLock ?? true);
-  const controller = createDisplayWakeLock(session, wake.environment);
+  wake.state.rejectNext = options.rejectWakeLock ?? false;
+  const controller = createDisplayWakeLock(view, wake.environment);
   cleanups.push(() => {
     controller.close();
-    session.close();
+    view.stop();
   });
-  return { session, timers, requests, token, wake, controller };
+  return { view, timers, requests, token, wake, controller };
 }
 
 describe('view wake-lock shell wiring', () => {
-  it('holds the lock while active/visible, releases when hidden, and reacquires on return', async () => {
+  it('holds the lock while visible, releases when hidden, and reacquires on return', async () => {
     const api = await harness();
-    const tabs = createMemoryTabTransports();
-    const tab = await openViewTab(api, tabs);
+    const tab = await openViewTab(api);
 
-    await tab.session.start();
+    await tab.view.start();
     await settle();
     expect(tab.wake.state.active).toBe(1);
-    expect(tab.session.getState().display.status).toBe('ready');
-    expect(tab.session.getState().display.nextPollSeconds).toBe(60);
+    expect(tab.view.getState().status).toBe('ready');
+    expect(tab.view.getState().nextPollSeconds).toBe(60);
 
     tab.wake.setVisibility('hidden');
     await settle();
@@ -239,35 +218,8 @@ describe('view wake-lock shell wiring', () => {
     expect(
       new Headers(lastPoll.init?.headers).get('if-none-match'),
     ).toBeTruthy();
-    expect(tab.session.getState().display.nextPollSeconds).toBe(60);
+    expect(tab.view.getState().nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
-  });
-
-  it('holds the lock only for the active tab, releasing it when another tab takes over', async () => {
-    const api = await harness();
-    const tabs = createMemoryTabTransports();
-    const first = await openViewTab(api, tabs, { tabId: 'tab-a' });
-    await first.session.start();
-    await settle();
-    expect(first.wake.state.active).toBe(1);
-
-    const second = await openViewTab(api, tabs, {
-      tabId: 'tab-b',
-      token: first.token,
-    });
-    await second.session.start();
-    await settle();
-    expect(first.session.getState().tabStatus).toBe('active');
-    expect(second.session.getState().tabStatus).toBe('waiting');
-    expect(second.wake.state.requests).toBe(0);
-    expect(second.wake.state.active).toBe(0);
-
-    await second.session.takeover();
-    await settle();
-    expect(first.session.getState().tabStatus).toBe('passive');
-    expect(second.session.getState().tabStatus).toBe('active');
-    expect(first.wake.state.active).toBe(0);
-    expect(second.wake.state.active).toBe(1);
   });
 
   it('releases the lock during quiet-hours sleep, then reacquires and polls immediately on return', async () => {
@@ -294,12 +246,11 @@ describe('view wake-lock shell wiring', () => {
       endMinute: 7 * 60,
     });
 
-    const tabs = createMemoryTabTransports();
-    const tab = await openViewTab(api, tabs);
-    await tab.session.start();
+    const tab = await openViewTab(api);
+    await tab.view.start();
     await settle();
 
-    expect(tab.session.getState().display.nextPollSeconds).toBe(8 * 60 * 60);
+    expect(tab.view.getState().nextPollSeconds).toBe(8 * 60 * 60);
     expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
     expect(tab.wake.state.active).toBe(0);
     expect(tab.wake.state.releases).toBe(1);
@@ -321,30 +272,24 @@ describe('view wake-lock shell wiring', () => {
     expect(
       new Headers(framePolls.at(-1)!.init?.headers).get('if-none-match'),
     ).toBeTruthy();
-    expect(tab.session.getState().display.nextPollSeconds).toBe(60);
+    expect(tab.view.getState().nextPollSeconds).toBe(60);
     expect(tab.timers.pendingMs).toBe(60_000);
     expect(tab.wake.state.active).toBe(1);
   });
 
   it('runs silently when Wake Lock is missing or rejected, retrying after a pointer gesture', async () => {
     const api = await harness();
-    const tabs = createMemoryTabTransports();
 
-    const unsupported = await openViewTab(api, tabs, {
-      tabId: 'unsupported',
-      supportedWakeLock: false,
-    });
-    await unsupported.session.start();
+    const unsupported = await openViewTab(api, { supportedWakeLock: false });
+    await unsupported.view.start();
     await settle();
     expect(unsupported.wake.state.requests).toBe(0);
-    expect(unsupported.session.getState().display.status).toBe('ready');
-    expect(unsupported.session.getState().display.frame).not.toBeNull();
+    expect(unsupported.view.getState().status).toBe('ready');
+    expect(unsupported.view.getState().frame).not.toBeNull();
     expect(unsupported.timers.pendingMs).toBe(60_000);
 
-    const rejectedTabs = createMemoryTabTransports();
-    const rejected = await openViewTab(api, rejectedTabs, { tabId: 'rejected' });
-    rejected.wake.state.rejectNext = true;
-    await rejected.session.start();
+    const rejected = await openViewTab(api, { rejectWakeLock: true });
+    await rejected.view.start();
     await settle();
     expect(rejected.wake.state.requests).toBe(1);
     expect(rejected.wake.state.active).toBe(0);
@@ -353,7 +298,7 @@ describe('view wake-lock shell wiring', () => {
     await settle();
     expect(rejected.wake.state.requests).toBe(2);
     expect(rejected.wake.state.active).toBe(1);
-    expect(rejected.session.getState().display.status).toBe('ready');
+    expect(rejected.view.getState().status).toBe('ready');
     expect(rejected.timers.pendingMs).toBe(60_000);
   });
 });

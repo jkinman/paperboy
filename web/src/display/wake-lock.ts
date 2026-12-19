@@ -1,10 +1,8 @@
 import { DEFAULT_NEXT_POLL_SECONDS } from '../browser-device/core';
-import type { TabGuardStatus } from '../lib/tab-guard';
 
 export type DisplayVisibility = 'visible' | 'hidden';
 
 export interface WakeLockPolicyInput {
-  readonly tabStatus: TabGuardStatus;
   readonly visibility: DisplayVisibility;
   readonly nextPollSeconds: number | null;
 }
@@ -17,7 +15,6 @@ export function isQuietHoursSleep(nextPollSeconds: number | null): boolean {
 
 export function shouldHoldWakeLock(input: WakeLockPolicyInput): boolean {
   return (
-    input.tabStatus === 'active' &&
     input.visibility === 'visible' &&
     !isQuietHoursSleep(input.nextPollSeconds)
   );
@@ -46,10 +43,7 @@ export interface DisplayWakeLock {
 }
 
 export interface WakeLockSession {
-  getState(): {
-    readonly tabStatus: TabGuardStatus;
-    readonly display: { readonly nextPollSeconds: number | null };
-  };
+  getState(): { readonly nextPollSeconds: number | null };
   subscribe(listener: () => void): () => void;
   wake(): Promise<void>;
 }
@@ -101,9 +95,8 @@ export function createDisplayWakeLock(
   function desired(): boolean {
     const state = session.getState();
     return shouldHoldWakeLock({
-      tabStatus: state.tabStatus,
       visibility,
-      nextPollSeconds: state.display.nextPollSeconds,
+      nextPollSeconds: state.nextPollSeconds,
     });
   }
 

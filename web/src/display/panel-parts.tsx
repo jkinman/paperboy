@@ -72,27 +72,6 @@ export function PanelStage({
   );
 }
 
-export function InactiveTab({
-  message,
-  onUseThisTab,
-}: {
-  readonly message: string;
-  readonly onUseThisTab: () => void;
-}) {
-  return (
-    <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-4 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
-      <p className="max-w-md text-lg font-medium">{message}</p>
-      <button
-        type="button"
-        onClick={onUseThisTab}
-        className="rounded-md bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
-      >
-        Use this tab
-      </button>
-    </main>
-  );
-}
-
 export function useEinkFlash(): {
   readonly enabled: boolean;
   readonly enabledRef: RefObject<boolean>;
