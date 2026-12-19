@@ -12,7 +12,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { EVERY_DAY, WEEKDAYS } from '../src/schedule';
+import { activeSchedule, EVERY_DAY, WEEKDAYS } from '../src/schedule';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -162,6 +162,36 @@ describe('quiet hours', () => {
 });
 
 describe('Schedules screen', () => {
+  it('evaluates rules in the configured timezone', async () => {
+    // 07:30 UTC on Monday is 08:30 in Berlin (inside 08:00–18:00) and 02:30 in
+    // New York (outside it): the same instant and rule, two answers from the
+    // schedule module while the screen still exists (#116 removes it).
+    const api = await harness({ now: '2026-01-05T07:30:00.000Z' });
+    const layout = await api.seedLayout({
+      id: 'work',
+      name: 'Work',
+      widgets: helloWidgets(0, PANEL_WIDTH),
+    });
+    const rotation = await api.dashboard.rotations.create('Work', [layout.id]);
+    const schedule = await api.dashboard.schedules.create({
+      name: 'Work',
+      rotationId: rotation.id,
+      days: WEEKDAYS,
+      startMinute: 8 * 60,
+      endMinute: 18 * 60,
+    });
+
+    const active = await activeSchedule(
+      api.deps.db,
+      api.clock.now(),
+      'Europe/Berlin',
+    );
+    expect(active?.id).toBe(schedule.id);
+    expect(
+      await activeSchedule(api.deps.db, api.clock.now(), 'America/New_York'),
+    ).toBeNull();
+  });
+
   it('lists and removes schedules and quiet hours', async () => {
     const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
     const work = await api.seedLayout({

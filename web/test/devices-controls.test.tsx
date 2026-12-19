@@ -68,8 +68,9 @@ describe('Devices card controls', () => {
       />,
     );
 
-    // The device's own ordered list: Work before Home.
-    expect(html.indexOf('>Work<')).toBeLessThan(html.indexOf('>Home<'));
+    // The device's own ordered list: Work before Home, with the current one marked.
+    expect(html.indexOf('Work')).toBeLessThan(html.indexOf('Home'));
+    expect(html).toContain('Current');
     expect(html.match(/>Show now</g)).toHaveLength(2);
     expect(html).toContain('Add layout');
     expect(html.replace(/<!-- -->/g, '')).toContain('5-minute dwell');
@@ -93,5 +94,26 @@ describe('Devices card controls', () => {
     expect(html).not.toContain('Show now');
     expect(html).toContain('Add layout');
     expect(html).not.toContain("Rotation's first");
+  });
+
+  it('explains when every layout is already on the device', () => {
+    const html = renderToString(
+      <DeviceControls
+        device={summary({
+          layouts: [
+            {
+              layoutId: 'home',
+              layoutName: 'Home',
+              position: 0,
+              dwellSeconds: 300,
+              dwellOverride: null,
+            },
+          ],
+        })}
+        layouts={[{ id: 'home', name: 'Home' }]}
+      />,
+    );
+
+    expect(html).toContain('All layouts are already on this device');
   });
 });

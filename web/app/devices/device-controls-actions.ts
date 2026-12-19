@@ -41,24 +41,29 @@ export async function setBadgeAction(
 
 /** Appends the chosen layout to the device's list with the default dwell. */
 export async function addLayoutAction(formData: FormData): Promise<void> {
-  const deviceId = String(formData.get('deviceId') ?? '');
-  const layoutId = String(formData.get('layoutId') ?? '');
-  if (deviceId === '' || layoutId === '') {
-    return;
-  }
-  const { db, clock } = await runtimeDeps();
-  await addDeviceLayout(db, deviceId, layoutId, clock.now());
-  revalidatePath('/devices');
+  await runLayoutAction(formData, addDeviceLayout);
 }
 
 /** Show now: makes the chosen device layout current and restarts its dwell. */
 export async function showLayoutAction(formData: FormData): Promise<void> {
+  await runLayoutAction(formData, showDeviceLayout);
+}
+
+async function runLayoutAction(
+  formData: FormData,
+  apply: (
+    db: Awaited<ReturnType<typeof runtimeDeps>>['db'],
+    deviceId: string,
+    layoutId: string,
+    now: Date,
+  ) => Promise<boolean>,
+): Promise<void> {
   const deviceId = String(formData.get('deviceId') ?? '');
   const layoutId = String(formData.get('layoutId') ?? '');
   if (deviceId === '' || layoutId === '') {
     return;
   }
   const { db, clock } = await runtimeDeps();
-  await showDeviceLayout(db, deviceId, layoutId, clock.now());
+  await apply(db, deviceId, layoutId, clock.now());
   revalidatePath('/devices');
 }

@@ -73,25 +73,37 @@ export function DeviceControls({
           </p>
         ) : (
           <ol className="flex flex-col gap-1 text-sm">
-            {device.layouts.map((entry) => (
-              <li
-                key={entry.layoutId}
-                className="flex flex-wrap items-center justify-between gap-2"
-              >
-                <span>{entry.layoutName}</span>
-                <form action={showLayoutAction}>
-                  <input type="hidden" name="deviceId" value={device.id} />
-                  <input
-                    type="hidden"
-                    name="layoutId"
-                    value={entry.layoutId}
-                  />
-                  <Button type="submit" size="sm" variant="outline">
-                    Show now
-                  </Button>
-                </form>
-              </li>
-            ))}
+            {device.layouts.map((entry, index) => {
+              const isCurrent =
+                device.activeLayoutId === entry.layoutId ||
+                (device.activeLayoutId === null && index === 0);
+              return (
+                <li
+                  key={entry.layoutId}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span>
+                    {entry.layoutName}
+                    {isCurrent ? (
+                      <span className="ml-2 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+                        Current
+                      </span>
+                    ) : null}
+                  </span>
+                  <form action={showLayoutAction}>
+                    <input type="hidden" name="deviceId" value={device.id} />
+                    <input
+                      type="hidden"
+                      name="layoutId"
+                      value={entry.layoutId}
+                    />
+                    <Button type="submit" size="sm" variant="outline">
+                      Show now
+                    </Button>
+                  </form>
+                </li>
+              );
+            })}
           </ol>
         )}
 
@@ -127,6 +139,12 @@ export function DeviceControls({
               {Math.round(DEFAULT_DWELL_SECONDS / 60)}-minute dwell.
             </span>
           </form>
+        ) : device.layouts.length > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            {layouts.length === 0
+              ? 'No layouts exist yet. Create one in the layout editor first.'
+              : 'All layouts are already on this device.'}
+          </p>
         ) : null}
       </div>
     </div>

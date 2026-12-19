@@ -1,5 +1,5 @@
 /**
- * A device's own ordered layout list (web/SPEC.md → Layout; ticket #114).
+ * A device's own ordered layout list (ticket #114).
  *
  * Each device owns its layouts and their dwells: adding a layout appends it to
  * the end with the five-minute default dwell, and Show now makes an existing
@@ -29,15 +29,7 @@ export async function listDeviceLayouts(
   db: Db,
   deviceId: string,
 ): Promise<DeviceLayoutEntry[]> {
-  const rows = await db
-    .select({
-      layoutId: deviceLayouts.layoutId,
-      layoutName: layouts.name,
-      position: deviceLayouts.position,
-      dwellSeconds: deviceLayouts.dwellSeconds,
-    })
-    .from(deviceLayouts)
-    .innerJoin(layouts, eq(layouts.id, deviceLayouts.layoutId))
+  const rows = await deviceLayoutRows(db)
     .where(eq(deviceLayouts.deviceId, deviceId))
     .orderBy(asc(deviceLayouts.position), asc(deviceLayouts.layoutId));
   return rows.map(toDeviceLayoutEntry);
@@ -50,17 +42,10 @@ export async function listDeviceLayouts(
 export async function listAllDeviceLayouts(
   db: Db,
 ): Promise<Map<string, DeviceLayoutEntry[]>> {
-  const rows = await db
-    .select({
-      deviceId: deviceLayouts.deviceId,
-      layoutId: deviceLayouts.layoutId,
-      layoutName: layouts.name,
-      position: deviceLayouts.position,
-      dwellSeconds: deviceLayouts.dwellSeconds,
-    })
-    .from(deviceLayouts)
-    .innerJoin(layouts, eq(layouts.id, deviceLayouts.layoutId))
-    .orderBy(asc(deviceLayouts.position), asc(deviceLayouts.layoutId));
+  const rows = await deviceLayoutRows(db).orderBy(
+    asc(deviceLayouts.position),
+    asc(deviceLayouts.layoutId),
+  );
 
   const byDevice = new Map<string, DeviceLayoutEntry[]>();
   for (const row of rows) {
@@ -69,6 +54,19 @@ export async function listAllDeviceLayouts(
     byDevice.set(row.deviceId, entries);
   }
   return byDevice;
+}
+
+function deviceLayoutRows(db: Db) {
+  return db
+    .select({
+      deviceId: deviceLayouts.deviceId,
+      layoutId: deviceLayouts.layoutId,
+      layoutName: layouts.name,
+      position: deviceLayouts.position,
+      dwellSeconds: deviceLayouts.dwellSeconds,
+    })
+    .from(deviceLayouts)
+    .innerJoin(layouts, eq(layouts.id, deviceLayouts.layoutId));
 }
 
 /**

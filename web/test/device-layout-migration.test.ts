@@ -12,11 +12,12 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { closeDb, createInMemoryDb, type Db } from '../src/db/client';
 import { MIGRATIONS_FOLDER, migrateDb } from '../src/db/migrate';
+import { listDeviceLayouts } from '../src/device/layouts';
 import {
   devices,
   layouts,
@@ -126,26 +127,23 @@ async function seedDevice(
   });
 }
 
-interface DeviceLayoutRow {
+interface ExpectedLayout {
   readonly layoutId: string;
   readonly position: number;
-  readonly dwellSeconds: number | null;
+  readonly dwellSeconds: number;
+  readonly dwellOverride: number | null;
 }
 
-async function deviceLayouts(db: Db, deviceId: string): Promise<DeviceLayoutRow[]> {
-  const result = await db.all<{
-    layout_id: string;
-    position: number;
-    dwell_seconds: number | null;
-  }>(
-    sql`SELECT layout_id, position, dwell_seconds FROM device_layouts
-        WHERE device_id = ${deviceId}
-        ORDER BY position, layout_id`,
-  );
-  return result.map((row) => ({
-    layoutId: row.layout_id,
-    position: row.position,
-    dwellSeconds: row.dwell_seconds,
+async function deviceLayouts(
+  db: Db,
+  deviceId: string,
+): Promise<ExpectedLayout[]> {
+  const entries = await listDeviceLayouts(db, deviceId);
+  return entries.map((entry) => ({
+    layoutId: entry.layoutId,
+    position: entry.position,
+    dwellSeconds: entry.dwellSeconds,
+    dwellOverride: entry.dwellOverride,
   }));
 }
 
@@ -216,9 +214,9 @@ describe('device-owned layouts migration', () => {
     });
 
     const expected = [
-      { layoutId: 'c', position: 0, dwellSeconds: null },
-      { layoutId: 'a', position: 1, dwellSeconds: 120 },
-      { layoutId: 'b', position: 2, dwellSeconds: 15 },
+      { layoutId: 'c', position: 0, dwellSeconds: 300, dwellOverride: null },
+      { layoutId: 'a', position: 1, dwellSeconds: 120, dwellOverride: 120 },
+      { layoutId: 'b', position: 2, dwellSeconds: 15, dwellOverride: 15 },
     ];
     expect(await deviceLayouts(db, 'chosen-device')).toEqual(expected);
     expect(await deviceLayouts(db, 'default-device')).toEqual(expected);
@@ -276,11 +274,11 @@ describe('device-owned layouts migration', () => {
     });
 
     expect(await deviceLayouts(db, 'chosen-device')).toEqual([
-      { layoutId: 'b', position: 0, dwellSeconds: 60 },
-      { layoutId: 'c', position: 1, dwellSeconds: 90 },
+      { layoutId: 'b', position: 0, dwellSeconds: 60, dwellOverride: 60 },
+      { layoutId: 'c', position: 1, dwellSeconds: 90, dwellOverride: 90 },
     ]);
     expect(await deviceLayouts(db, 'default-device')).toEqual([
-      { layoutId: 'a', position: 0, dwellSeconds: null },
+      { layoutId: 'a', position: 0, dwellSeconds: 300, dwellOverride: null },
     ]);
     expect(await deviceLayouts(db, 'empty-device')).toEqual([]);
     // Quiet hours survived the migration.
@@ -320,8 +318,61 @@ describe('device-owned layouts migration', () => {
     });
 
     expect(await deviceLayouts(db, 'existing')).toEqual([
-      { layoutId: 'a', position: 0, dwellSeconds: null },
+      { layoutId: 'a', position: 0, dwellSeconds: 300, dwellOverride: null },
     ]);
     expect(await deviceLayouts(db, 'new-device')).toEqual([]);
+  });
+
+  it('starts a schedule-resolved device on the first inherited layout with a fresh dwell', async () => {
+    const db = await preMigrationDb();
+    await seedLayout(db, 'a');
+    await seedLayout(db, 'b');
+    await seedLayout(db, 'c');
+    await seedRotation(db, {
+      id: 'chosen',
+      createdAt: T0,
+      entries: [{ layoutId: 'a', dwellSeconds: null }],
+    });
+    await seedRotation(db, {
+      id: 'scheduled',
+      createdAt: new Date('2025-12-02T00:00:00.000Z'),
+      entries: [
+        { layoutId: 'b', dwellSeconds: null },
+        { layoutId: 'c', dwellSeconds: null },
+      ],
+    });
+    await db.insert(devices).values({
+      id: 'stale-anchor',
+      name: 'stale-anchor',
+      tokenHash: 'hash-stale-anchor',
+      createdAt: T0,
+      rotationId: 'chosen',
+      activeLayoutId: 'a',
+      dwellStartedAt: new Date('2025-12-01T00:00:00.000Z'),
+    });
+    await db.insert(schedules).values({
+      id: 'weekdays',
+      name: 'Weekdays',
+      rotationId: 'scheduled',
+      days: WEEKDAYS,
+      startMinute: 8 * 60,
+      endMinute: 18 * 60,
+      createdAt: T0,
+      updatedAt: T0,
+    });
+
+    const migratedAt = new Date('2026-01-05T09:00:00.000Z');
+    await migrateDb(db, MIGRATIONS_FOLDER, { now: migratedAt });
+
+    expect(await deviceLayouts(db, 'stale-anchor')).toEqual([
+      { layoutId: 'b', position: 0, dwellSeconds: 300, dwellOverride: null },
+      { layoutId: 'c', position: 1, dwellSeconds: 300, dwellOverride: null },
+    ]);
+    const [device] = await db
+      .select()
+      .from(devices)
+      .where(eq(devices.id, 'stale-anchor'));
+    expect(device?.activeLayoutId).toBe('b');
+    expect(device?.dwellStartedAt).toEqual(migratedAt);
   });
 });
