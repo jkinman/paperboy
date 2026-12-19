@@ -14,8 +14,22 @@ import { cellsToBox } from '../src/dashboard/layouts';
 import type { StoredWidgetInstance } from '../src/layouts/types';
 
 const OPTIONS = [
-  { type: 'hello', label: 'Hello', defaultCols: 2, defaultRows: 1 },
-  { type: 'calendar', label: 'Calendar', defaultCols: 2, defaultRows: 3 },
+  {
+    type: 'hello',
+    label: 'Hello',
+    defaultCols: 2,
+    defaultRows: 1,
+    settingsFields: [],
+    settingsHelp: 'Hello has no settings.',
+  },
+  {
+    type: 'calendar',
+    label: 'Calendar',
+    defaultCols: 2,
+    defaultRows: 3,
+    settingsFields: [],
+    settingsHelp: 'Calendar has no settings.',
+  },
 ] as const;
 
 describe('the layout canvas', () => {

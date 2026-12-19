@@ -12,8 +12,9 @@
  * preview, which is the real frame renderer's PNG — never a browser mock-up.
  *
  * The canvas holds the draft in React state between edits; the server is the
- * only thing that writes. Widget settings are per-instance JSON, edited raw
- * because no widget reads them yet.
+ * only thing that writes. Per-instance settings are structured controls driven
+ * by each widget type's option metadata, not raw JSON; the server validates and
+ * stores the resulting typed values.
  */
 
 import * as React from 'react';
@@ -46,7 +47,10 @@ import {
   setWidgetSettings,
   snapBox,
 } from '@/dashboard/layout-grid';
-import type { WidgetOption } from '@/dashboard/layouts';
+import type {
+  WidgetOption,
+  WidgetSettingField,
+} from '@/dashboard/layouts';
 import type { StoredWidgetInstance } from '@/layouts/types';
 import {
   PANEL_ZOOMS,
@@ -108,7 +112,16 @@ export function LayoutEditor({
     return map;
   }, [options]);
 
+  const optionByType = React.useMemo(() => {
+    const map = new Map<string, WidgetOption>();
+    for (const option of options) {
+      map.set(option.type, option);
+    }
+    return map;
+  }, [options]);
+
   const selected = widgets.find((widget) => widget.id === selectedId) ?? null;
+  const selectedOption = selected === null ? null : optionByType.get(selected.type);
 
   /** Saves the draft and re-renders the preview from the server. */
   async function commit(next: readonly StoredWidgetInstance[]) {
@@ -409,6 +422,8 @@ export function LayoutEditor({
           key={selected.id}
           widget={selected}
           label={labels.get(selected.type) ?? selected.type}
+          fields={selectedOption?.settingsFields ?? []}
+          help={selectedOption?.settingsHelp ?? 'This widget has no settings.'}
           busy={busy}
           onApply={(settings) => applySettings(selected.id, settings)}
           onRemove={() => remove(selected)}
@@ -503,47 +518,44 @@ function Preview({ preview, busy }: { readonly preview: string; readonly busy: b
   );
 }
 
-/** One selected widget's settings, edited as JSON, and its remove button. */
+/** One selected widget's structured settings, and its remove button. */
 function WidgetSettings({
   widget,
   label,
+  fields,
+  help,
   busy,
   onApply,
   onRemove,
 }: {
   readonly widget: StoredWidgetInstance;
   readonly label: string;
+  readonly fields: readonly WidgetSettingField[];
+  readonly help: string;
   readonly busy: boolean;
   readonly onApply: (
     settings: Readonly<Record<string, unknown>> | undefined,
   ) => void;
   readonly onRemove: () => void;
 }) {
-  const [text, setText] = React.useState(() =>
-    JSON.stringify(widget.settings ?? {}, null, 2),
-  );
-  const [parseError, setParseError] = React.useState<string | null>(null);
+  const [values, setValues] = React.useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const field of fields) {
+      const stored = widget.settings?.[field.name];
+      initial[field.name] = typeof stored === 'string' ? stored : '';
+    }
+    return initial;
+  });
 
   function save() {
-    const trimmed = text.trim();
-    if (trimmed === '') {
-      setParseError(null);
-      onApply(undefined);
-      return;
+    const next: Record<string, unknown> = {};
+    for (const field of fields) {
+      const value = values[field.name] ?? '';
+      if (value !== '') {
+        next[field.name] = value;
+      }
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
-      setParseError('That is not valid JSON.');
-      return;
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      setParseError('Settings must be a JSON object, e.g. { "days": 3 }.');
-      return;
-    }
-    setParseError(null);
-    onApply(parsed as Record<string, unknown>);
+    onApply(Object.keys(next).length === 0 ? undefined : next);
   }
 
   return (
@@ -551,27 +563,47 @@ function WidgetSettings({
       <CardHeader className="gap-1.5">
         <CardTitle>{label} settings</CardTitle>
         <CardDescription>
-          Per-instance settings, stored as JSON on the widget. Box:{' '}
-          {widget.box.x}, {widget.box.y} · {widget.box.w}×{widget.box.h}
+          Box: {widget.box.x}, {widget.box.y} · {widget.box.w}×{widget.box.h}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Label htmlFor="widget-settings">Settings (JSON)</Label>
-        <textarea
-          id="widget-settings"
-          rows={5}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          spellCheck={false}
-          className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        />
-        {parseError === null ? null : (
-          <p className="text-sm text-destructive">{parseError}</p>
+      <CardContent className="flex flex-col gap-4">
+        {fields.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{help}</p>
+        ) : (
+          fields.map((field) => (
+            <div key={field.name} className="flex flex-col gap-2">
+              <Label htmlFor={`widget-setting-${field.name}`}>
+                {field.label}
+              </Label>
+              <select
+                id={`widget-setting-${field.name}`}
+                value={values[field.name] ?? ''}
+                onChange={(event) =>
+                  setValues((current) => ({
+                    ...current,
+                    [field.name]: event.target.value,
+                  }))
+                }
+                className="flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm"
+              >
+                {field.choices.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+              {field.help === undefined ? null : (
+                <p className="text-sm text-muted-foreground">{field.help}</p>
+              )}
+            </div>
+          ))
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={save} disabled={busy}>
-            Save settings
-          </Button>
+          {fields.length === 0 ? null : (
+            <Button type="button" size="sm" onClick={save} disabled={busy}>
+              Save settings
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

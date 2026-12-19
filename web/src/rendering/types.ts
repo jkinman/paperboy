@@ -19,8 +19,15 @@ export interface WidgetSize {
 /** Source data a widget renders from. Widgets never fetch. */
 export type WidgetData = Readonly<Record<string, unknown>>;
 
-/** A widget: a pure function of `(data, size)` returning JSX within Satori's subset. */
-export type Widget = (data: WidgetData, size: WidgetSize) => ReactNode;
+/**
+ * A widget: a pure function of `(data, size, settings)` returning JSX within
+ * Satori's subset. `settings` is the instance's typed per-widget configuration.
+ */
+export type Widget = (
+  data: WidgetData,
+  size: WidgetSize,
+  settings?: Readonly<Record<string, unknown>>,
+) => ReactNode;
 
 /**
  * How a region is quantised to the panel's 4 grays: `threshold` (hard edges)
@@ -49,7 +56,7 @@ export interface WidgetInstance {
   /**
    * The per-instance settings the stored layout carried, when it came from one.
    * Part of the frame's identity: a settings-only edit must change the `ETag`
-   * (#16). Widgets still render from `data`, not from here.
+   * (#16). Passed to the widget as its third argument.
    */
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly box: WidgetBox;

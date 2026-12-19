@@ -27,7 +27,7 @@ export function NewReporterForm() {
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <Label htmlFor="name">Machine name</Label>
+        <Label htmlFor="name">Computer name</Label>
         <Input
           id="name"
           name="name"
@@ -37,7 +37,7 @@ export function NewReporterForm() {
           required
         />
         <p className="text-sm text-muted-foreground">
-          A label so you can tell your machines apart.
+          A label so you can tell your computers apart.
         </p>
       </div>
       <Button type="submit" disabled={pending} className="self-start">
@@ -48,7 +48,7 @@ export function NewReporterForm() {
           <AlertDescription className="flex flex-col gap-2">
             <span>
               Token for <strong>{state.name}</strong>. Copy it into the reporter
-              on that machine now — it is shown only once.
+              on that computer now — it is shown only once.
             </span>
             <code className="break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">
               {state.token}
