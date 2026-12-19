@@ -41,6 +41,10 @@ vi.mock('../src/api/runtime', async (importOriginal) => {
   };
 });
 
+import {
+  createQuietHoursAction,
+  removeQuietHoursAction,
+} from '../app/settings/actions';
 import SettingsPage from '../app/settings/page';
 import SchedulesPage from '../app/schedules/page';
 
@@ -121,6 +125,47 @@ describe('quiet hours on Settings', () => {
     expect(await api.settings.removeQuietHours(created.id)).toBe(true);
     expect(await api.settings.listQuietHours()).toEqual([]);
     expect(await api.settings.removeQuietHours(created.id)).toBe(false);
+  });
+
+  it('parses the quiet-hours form and removes windows through the Settings actions', async () => {
+    const api = await harness({ now: '2026-01-05T09:00:00.000Z' });
+    const night = await api.seedLayout({
+      id: 'night',
+      name: 'Night layout',
+      widgets: helloWidgets(0, PANEL_WIDTH),
+    });
+    runtime.deps = api.deps;
+
+    const form = new FormData();
+    form.set('name', 'Bedtime');
+    form.set('layoutId', night.id);
+    form.set('startMinute', '22:00');
+    form.set('endMinute', '07:00');
+    for (let day = 0; day < 7; day += 1) {
+      form.append('days', String(day));
+    }
+    await createQuietHoursAction(form);
+
+    const listed = await api.settings.listQuietHours();
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      name: 'Bedtime',
+      layoutId: night.id,
+      days: EVERY_DAY,
+      startMinute: 22 * 60,
+      endMinute: 7 * 60,
+    });
+
+    // A window with no days or no layout is ignored.
+    const invalid = new FormData();
+    invalid.set('layoutId', '');
+    invalid.set('startMinute', '22:00');
+    invalid.set('endMinute', '07:00');
+    await createQuietHoursAction(invalid);
+    expect(await api.settings.listQuietHours()).toHaveLength(1);
+
+    await removeQuietHoursAction(listed[0]!.id);
+    expect(await api.settings.listQuietHours()).toEqual([]);
   });
 
   it('renders quiet-hours management on the Settings page', async () => {

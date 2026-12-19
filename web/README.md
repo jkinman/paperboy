@@ -1,6 +1,6 @@
 # web
 
-The paperboy web app: a single Next.js app on Vercel that is the **server** (sources, rendering, the device and ingest APIs, cron), the **dashboard** (devices, layouts, rotations, schedules), and the **device emulator** (`/emulator`).
+The paperboy web app: a single Next.js app on Vercel that is the **server** (sources, rendering, the device and ingest APIs, cron), the **dashboard** (devices, layouts, rotations, schedules, settings), and the **device emulator** (`/emulator`).
 
 - Spec: [SPEC.md](SPEC.md)
 - Kickoff and decision log: [KICKOFF.md](KICKOFF.md)
@@ -115,7 +115,7 @@ poll renders a new frame — no separate staleness flag.
 | Screen | What it shows |
 |---|---|
 | `/sources` | Each source's last fetch, last error, sample data and missing credentials |
-| `/settings` | Timezone, units, weather location and weekly budgets |
+| `/settings` | Timezone, units, weather location, weekly budgets and quiet hours with a night layout |
 
 Settings are stored in one row and read by both sources (through their fetch
 context) and widgets (through the frame's inputs), so a settings save reaches

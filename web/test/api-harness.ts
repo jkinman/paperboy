@@ -226,14 +226,18 @@ export interface RotationActions {
   rename(rotationId: string, name: string): Promise<void>;
 }
 
-/** The Schedules screen's actions, as the page's forms invoke them (#22). */
-export interface ScheduleActions {
-  create(input: NewScheduleInput): Promise<ScheduleView>;
-  list(): Promise<ScheduleView[]>;
-  remove(id: string): Promise<boolean>;
+/** Quiet hours, as the Settings screen's forms invoke them (#113). */
+export interface QuietHoursActions {
   createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
   listQuietHours(): Promise<QuietHoursView[]>;
   removeQuietHours(id: string): Promise<boolean>;
+}
+
+/** The Schedules screen's actions plus the shared quiet-hours helpers (#22, #113). */
+export interface ScheduleActions extends QuietHoursActions {
+  create(input: NewScheduleInput): Promise<ScheduleView>;
+  list(): Promise<ScheduleView[]>;
+  remove(id: string): Promise<boolean>;
 }
 
 /** The Layout editor's actions, as its module exposes them (#18). */
@@ -319,19 +323,13 @@ export interface DashboardActions {
 }
 
 /** The Settings page's server-side read, write, form save and quiet hours. */
-export interface SettingsClient {
+export interface SettingsClient extends QuietHoursActions {
   /** Reads the persisted settings (or the defaults before anything is saved). */
   read(): Promise<Settings>;
   /** Merges `patch` into the stored settings. */
   write(patch: Partial<Settings>): Promise<Settings>;
   /** Saves the Settings form exactly as the page's action does. */
   saveForm(form: FormData, geocode?: Geocoder): Promise<SettingsFormState>;
-  /** Creates a quiet-hours window from the Settings screen (#113). */
-  createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
-  /** Lists quiet-hours windows as the Settings screen shows them (#113). */
-  listQuietHours(): Promise<QuietHoursView[]>;
-  /** Removes a quiet-hours window from the Settings screen (#113). */
-  removeQuietHours(id: string): Promise<boolean>;
 }
 
 /**
@@ -530,6 +528,18 @@ export async function createApiHarness(
     };
   }
 
+  const quietHoursActions: QuietHoursActions = {
+    createQuietHours(input) {
+      return createQuietHours(db, input, clock.now());
+    },
+    listQuietHours() {
+      return listQuietHoursViews(db);
+    },
+    removeQuietHours(id) {
+      return removeQuietHours(db, id);
+    },
+  };
+
   return {
     deps,
     clock,
@@ -574,15 +584,7 @@ export async function createApiHarness(
       saveForm(form, geocode) {
         return applySettingsForm(db, form, clock.now(), geocode);
       },
-      createQuietHours(input) {
-        return createQuietHours(db, input, clock.now());
-      },
-      listQuietHours() {
-        return listQuietHoursViews(db);
-      },
-      removeQuietHours(id) {
-        return removeQuietHours(db, id);
-      },
+      ...quietHoursActions,
     },
     gauges: {
       record(readings, now) {
@@ -665,15 +667,7 @@ export async function createApiHarness(
         remove(id) {
           return removeSchedule(db, id);
         },
-        createQuietHours(input) {
-          return createQuietHours(db, input, clock.now());
-        },
-        listQuietHours() {
-          return listQuietHoursViews(db);
-        },
-        removeQuietHours(id) {
-          return removeQuietHours(db, id);
-        },
+        ...quietHoursActions,
       },
       layouts: {
         list() {
