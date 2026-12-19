@@ -1,50 +1,38 @@
-import { and, asc, desc, eq, gt, gte, lt, max } from 'drizzle-orm';
+import { asc } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { gaugeReadings } from '../db/schema';
 import type { Reading } from './types';
 
-export const READING_COALESCE_MS = 5 * 60_000;
-
-export const READING_RETENTION_MS = 90 * 24 * 60 * 60_000;
-
 export function gaugeIdOf(reading: Reading): string {
   return `${reading.provider}.${reading.window}`;
-}
-
-export interface ReadReadingsOptions {
-  readonly gaugeId?: string;
-  readonly since?: Date;
 }
 
 export async function recordReadings(
   db: Db,
   readings: readonly Reading[],
-  now: Date,
 ): Promise<void> {
   for (const reading of readings) {
-    await recordReading(db, reading);
+    const value = {
+      gaugeId: gaugeIdOf(reading),
+      at: reading.at,
+      reading: encodeReading(reading),
+    };
+    await db
+      .insert(gaugeReadings)
+      .values(value)
+      .onConflictDoUpdate({
+        target: gaugeReadings.gaugeId,
+        set: { at: value.at, reading: value.reading },
+      });
   }
-  await pruneReadings(db, now);
 }
 
-export async function readReadings(
-  db: Db,
-  options: ReadReadingsOptions = {},
-): Promise<Reading[]> {
-  const conditions = [];
-  if (options.gaugeId !== undefined) {
-    conditions.push(eq(gaugeReadings.gaugeId, options.gaugeId));
-  }
-  if (options.since !== undefined) {
-    conditions.push(gte(gaugeReadings.at, options.since));
-  }
-
+export async function readLatestReadings(db: Db): Promise<Reading[]> {
   const rows = await db
     .select()
     .from(gaugeReadings)
-    .where(conditions.length === 0 ? undefined : and(...conditions))
-    .orderBy(asc(gaugeReadings.gaugeId), asc(gaugeReadings.at));
+    .orderBy(asc(gaugeReadings.gaugeId));
 
   const readings: Reading[] = [];
   for (const row of rows) {
@@ -54,91 +42,6 @@ export async function readReadings(
     }
   }
   return readings;
-}
-
-export async function pruneReadings(db: Db, now: Date): Promise<void> {
-  const cutoff = new Date(now.getTime() - READING_RETENTION_MS);
-  await db.delete(gaugeReadings).where(lt(gaugeReadings.at, cutoff));
-}
-
-export async function readLatestReadings(db: Db): Promise<Reading[]> {
-  const grouped = await db
-    .select({
-      gaugeId: gaugeReadings.gaugeId,
-      at: max(gaugeReadings.at).as('at'),
-    })
-    .from(gaugeReadings)
-    .groupBy(gaugeReadings.gaugeId);
-
-  const latest: Reading[] = [];
-  for (const row of grouped) {
-    if (row.at === null) {
-      continue;
-    }
-    const found = await db
-      .select()
-      .from(gaugeReadings)
-      .where(
-        and(
-          eq(gaugeReadings.gaugeId, row.gaugeId),
-          eq(gaugeReadings.at, row.at),
-        ),
-      )
-      .limit(1);
-    const stored = found[0];
-    if (stored === undefined) {
-      continue;
-    }
-    const reading = decodeReading(stored.reading);
-    if (reading !== null) {
-      latest.push({ ...reading, at: stored.at });
-    }
-  }
-
-  return latest.sort((a, b) => {
-    const byGauge = gaugeIdOf(a).localeCompare(gaugeIdOf(b));
-    return byGauge !== 0 ? byGauge : a.at.getTime() - b.at.getTime();
-  });
-}
-
-async function recordReading(db: Db, reading: Reading): Promise<void> {
-  const gaugeId = gaugeIdOf(reading);
-  const clusterStart = new Date(reading.at.getTime() - READING_COALESCE_MS);
-
-  const open = await db
-    .select()
-    .from(gaugeReadings)
-    .where(
-      and(
-        eq(gaugeReadings.gaugeId, gaugeId),
-        gt(gaugeReadings.at, clusterStart),
-      ),
-    )
-    .orderBy(desc(gaugeReadings.at))
-    .limit(1);
-
-  const existing = open[0];
-  if (existing !== undefined) {
-    await db
-      .update(gaugeReadings)
-      .set({ at: reading.at, reading: encodeReading(reading) })
-      .where(
-        and(
-          eq(gaugeReadings.gaugeId, gaugeId),
-          eq(gaugeReadings.at, existing.at),
-        ),
-      );
-    return;
-  }
-
-  const value = { gaugeId, at: reading.at, reading: encodeReading(reading) };
-  await db
-    .insert(gaugeReadings)
-    .values(value)
-    .onConflictDoUpdate({
-      target: [gaugeReadings.gaugeId, gaugeReadings.at],
-      set: { reading: value.reading },
-    });
 }
 
 function encodeReading(reading: Reading): string {

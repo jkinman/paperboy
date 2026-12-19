@@ -49,7 +49,6 @@ export const WIDGET_SETTINGS_SCHEMAS: Readonly<
   calendar: noSettingsSchema,
   weather: weatherSettingsSchema,
   gauge: gaugeSettingsSchema,
-  'gauge-sparkline': gaugeSettingsSchema,
   'openrouter-models': noSettingsSchema,
 };
 

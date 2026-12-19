@@ -32,8 +32,5 @@ export interface Gauge {
   readonly capacity: number;
   readonly remaining: number;
   readonly resetsAt: Date | null;
-  readonly burnRate: number;
-  readonly projection: Date | null;
-  readonly warning: boolean;
   readonly at: Date;
 }

@@ -124,19 +124,17 @@ describe('the Layout editor screen', () => {
       ]),
     );
 
-    for (const type of ['gauge', 'gauge-sparkline']) {
-      const gauge = options.find((option) => option.type === type);
-      expect(gauge?.settingsFields).toEqual([
-        expect.objectContaining({
-          kind: 'select',
-          name: 'provider',
-          choices: expect.arrayContaining([
-            expect.objectContaining({ value: 'openrouter' }),
-            expect.objectContaining({ value: 'anthropic' }),
-          ]),
-        }),
-      ]);
-    }
+    const gauge = options.find((option) => option.type === 'gauge');
+    expect(gauge?.settingsFields).toEqual([
+      expect.objectContaining({
+        kind: 'select',
+        name: 'provider',
+        choices: expect.arrayContaining([
+          expect.objectContaining({ value: 'openrouter' }),
+          expect.objectContaining({ value: 'anthropic' }),
+        ]),
+      }),
+    ]);
   });
 
   it('previews a draft with the real frame renderer, not a browser approximation', async () => {
