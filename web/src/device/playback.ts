@@ -78,7 +78,7 @@ export async function resolveDeviceLayout(
   if (options.ignoreQuietHours !== true) {
     const quiet = await activeQuietHours(db, now, timeZone);
     if (quiet !== null) {
-      const night = await getLayout(db, quiet.rule.layoutId);
+      const night = await getLayout(db, quiet.window.layoutId);
       if (night !== null) {
         return {
           layout: toRenderLayout(night),

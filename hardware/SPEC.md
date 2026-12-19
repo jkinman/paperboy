@@ -59,7 +59,7 @@ The protocol default stays at **60 s polling** (about 1-minute freshness); that 
 - Board: EE05 rather than a separate XIAO plus driver board, or a DevKitC with an adapter.
 - Panel: the Seeed 7.5" mono. It's treated as equivalent to the GDEY075T7; check the controller on arrival.
 - Buttons: use the EE05's three built-in keys. No extra button hardware.
-- Light sensor: no. E-ink is unlit, and night behaviour is handled by server schedules.
+- Light sensor: no. E-ink is unlit, and night behaviour is handled by quiet hours on the server.
 - Spares: two complete units.
 - Enclosure: a 3D-printed stand, designed after measuring the real parts.
 - **Power: battery, not USB-only.** Single 18650 in a holder on the EE05's J3 JST-PH 2.0 connector. No regulator or external charger; charge through the EE05's USB-C port and accept the slow ~100 mA charge.

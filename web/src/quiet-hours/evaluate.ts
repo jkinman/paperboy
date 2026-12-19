@@ -28,7 +28,7 @@ export interface ZonedTime {
 
 /** A quiet-hours window that is open now, and when it closes. */
 export interface ActiveQuietHours {
-  readonly rule: QuietHoursRecord;
+  readonly window: QuietHoursRecord;
   /** The instant the window closes, in UTC. */
   readonly endsAt: Date;
   /** Whole-ish seconds from now until {@link endsAt}, at least 1. */
@@ -197,20 +197,20 @@ export async function activeQuietHours(
   now: Date,
   timeZone: string,
 ): Promise<ActiveQuietHours | null> {
-  const rules = await listQuietHours(db);
+  const windows = await listQuietHours(db);
   const zoned = readZonedTime(now, timeZone);
-  const matching = rules.filter((rule) => windowContains(rule, zoned));
+  const matching = windows.filter((window) => windowContains(window, zoned));
   if (matching.length === 0) {
     return null;
   }
   matching.sort((a, b) => b.startMinute - a.startMinute);
-  const rule = matching[0]!;
-  const endsAt = windowEndsAt(rule, zoned, now, timeZone);
+  const window = matching[0]!;
+  const endsAt = windowEndsAt(window, zoned, now, timeZone);
   const secondsUntilEnd = Math.max(
     1,
     Math.ceil((endsAt.getTime() - now.getTime()) / 1000),
   );
-  return { rule, endsAt, secondsUntilEnd };
+  return { window, endsAt, secondsUntilEnd };
 }
 
 /**

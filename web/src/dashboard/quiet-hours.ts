@@ -35,20 +35,14 @@ export interface NewQuietHoursInput extends TimeWindow {
 
 /** Every quiet-hours window, oldest first, with its night layout's name. */
 export async function listQuietHoursViews(db: Db): Promise<QuietHoursView[]> {
-  const [rules, layouts] = await Promise.all([
+  const [windows, layouts] = await Promise.all([
     listQuietHoursInStore(db),
     listLayoutOptions(db),
   ]);
   const names = new Map(layouts.map((layout) => [layout.id, layout.name]));
-  return rules.map((rule) => ({
-    id: rule.id,
-    name: rule.name,
-    layoutId: rule.layoutId,
-    layoutName: names.get(rule.layoutId) ?? 'Unknown layout',
-    days: rule.days,
-    startMinute: rule.startMinute,
-    endMinute: rule.endMinute,
-  }));
+  return windows.map((window) =>
+    toQuietHoursView(window, names.get(window.layoutId)),
+  );
 }
 
 /** Creates a quiet-hours window that shows `layoutId`. */
@@ -57,7 +51,7 @@ export async function createQuietHours(
   input: NewQuietHoursInput,
   now: Date,
 ): Promise<QuietHoursView> {
-  const rule = await createQuietHoursInStore(
+  const window = await createQuietHoursInStore(
     db,
     {
       name: input.name,
@@ -69,16 +63,23 @@ export async function createQuietHours(
     now,
   );
   const layout = (await listLayoutOptions(db)).find(
-    (candidate) => candidate.id === rule.layoutId,
+    (candidate) => candidate.id === window.layoutId,
   );
+  return toQuietHoursView(window, layout?.name);
+}
+
+function toQuietHoursView(
+  window: TimeWindow & { readonly id: string; readonly name: string; readonly layoutId: string },
+  layoutName: string | undefined,
+): QuietHoursView {
   return {
-    id: rule.id,
-    name: rule.name,
-    layoutId: rule.layoutId,
-    layoutName: layout?.name ?? 'Unknown layout',
-    days: rule.days,
-    startMinute: rule.startMinute,
-    endMinute: rule.endMinute,
+    id: window.id,
+    name: window.name,
+    layoutId: window.layoutId,
+    layoutName: layoutName ?? 'Unknown layout',
+    days: window.days,
+    startMinute: window.startMinute,
+    endMinute: window.endMinute,
   };
 }
 
