@@ -255,6 +255,12 @@ export interface BrowserDevice {
   /** Stops the poll loop; `start` begins it again. */
   stop(): void;
   /**
+   * Resumes at once: cancels the pending wait (for example a quiet-hours
+   * sleep), then polls immediately with the stored ETag, or re-posts pairing
+   * while pairing, and continues the schedule from the answer.
+   */
+  wake(): Promise<void>;
+  /**
    * Turns the simulated network off or on. Going offline fails the next poll at
    * once and starts the backoff; coming back online polls again, which clears
    * the badge.
@@ -837,6 +843,21 @@ export function createBrowserDevice(
     clearTimer();
   }
 
+  /**
+   * Resumes immediately rather than waiting for the pending timer: cancels the
+   * wait, polls with the stored ETag (so an unchanged Frame is a cheap `304`),
+   * or re-posts pairing while pairing, then follows the server's schedule.
+   */
+  async function wake(): Promise<void> {
+    if (!running) {
+      return;
+    }
+    clearTimer();
+    await run(() =>
+      storage.get(keys.token) === null ? requestPairing() : pollFrame(),
+    );
+  }
+
   async function setOffline(offline: boolean): Promise<void> {
     if (state.offline === offline) {
       return;
@@ -871,6 +892,7 @@ export function createBrowserDevice(
   return {
     start,
     stop,
+    wake,
     setOffline,
     setBatteryMv,
     setSpeed,

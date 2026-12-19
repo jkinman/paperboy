@@ -2,7 +2,8 @@
 
 /**
  * The browser display's panel (web/SPEC.md → Browser display; tickets #98,
- * #101 keys, #102 E-ink flash, #105 single-tab guard).
+ * #101 keys, #102 E-ink flash, #105 single-tab guard, #106 wake lock and
+ * resume).
  *
  * A public client component: it creates the profile's tab-coordinated session
  * ({@link createDisplaySession}) and renders what that Device sees full-screen
@@ -71,6 +72,7 @@ import {
   createDisplaySession,
   type DisplaySession,
 } from '@/display/session';
+import { createDisplayWakeLock } from '@/display/wake-lock';
 import type { RefreshStep } from '@/emulator/refresh';
 
 /** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
@@ -106,6 +108,14 @@ export function DisplayPanel() {
   useEffect(() => {
     void session.start();
     return () => session.stop();
+  }, [session]);
+
+  // Keep the panel awake while active and visible, releasing the lock during
+  // quiet-hours sleep or when hidden; returning to view wakes and polls at
+  // once. Missing or refused Wake Lock support is silent.
+  useEffect(() => {
+    const wakeLock = createDisplayWakeLock(session);
+    return () => wakeLock.close();
   }, [session]);
 
   if (state.tabStatus === 'waiting' || state.tabStatus === 'passive') {

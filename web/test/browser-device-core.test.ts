@@ -11,7 +11,14 @@
 
 import { readFile } from 'node:fs/promises';
 
-import { HEADERS, PANEL_ID, statusSchema, unpackGray2 } from 'protocol';
+import {
+  HEADERS,
+  PANEL_HEIGHT,
+  PANEL_ID,
+  PANEL_WIDTH,
+  statusSchema,
+  unpackGray2,
+} from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -21,6 +28,7 @@ import {
   type BrowserDeviceOptions,
   type BrowserDeviceStorageKeys,
 } from '../src/browser-device/core';
+import { EVERY_DAY } from '../src/schedule';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -254,6 +262,73 @@ describe('browser-device core: pairing and polling', () => {
     const secondPollHeaders = new Headers(server.requests[2].init?.headers);
     expect(secondPollHeaders.get('if-none-match')).toBe('"first"');
     expect(secondPollHeaders.get('authorization')).toBe('Bearer token_1');
+  });
+
+  it('wakes from a quiet-hours sleep at once, revalidating with its ETag and following the resumed schedule', async () => {
+    const api = await harness({
+      now: '2026-01-05T23:00:00.000Z',
+      frameInputs: createFakeFrameInputs({}),
+    });
+    const night = await api.seedLayout({
+      id: 'night',
+      name: 'Night',
+      widgets: [
+        {
+          id: 'hello',
+          type: 'hello',
+          box: { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT },
+        },
+      ],
+    });
+    await api.dashboard.schedules.createQuietHours({
+      name: 'Night',
+      layoutId: night.id,
+      days: EVERY_DAY,
+      startMinute: 22 * 60,
+      endMinute: 7 * 60,
+    });
+
+    const tab = openCore(api);
+    await tab.device.start();
+    await api.dashboard.pairByCode(tab.device.getState().pairingCode!);
+    await tab.timers.fire();
+
+    // Quiet hours are open: the server told it to sleep until 07:00.
+    const sleeping = tab.device.getState();
+    expect(sleeping.nextPollSeconds).toBe(8 * 60 * 60);
+    expect(tab.timers.pendingMs).toBe(8 * 60 * 60 * 1000);
+    const etag = tab.storage.get(STORAGE_KEYS.etag);
+    expect(etag).toBeTruthy();
+    const framePolls = () =>
+      tab.requests.filter((request) => request.input.startsWith('/api/v1/frame'));
+    const pollsBefore = framePolls().length;
+
+    // Quiet hours end while the display sleeps. Waking it cancels the long
+    // wait, polls now with the stored ETag (so an unchanged Frame is a cheap
+    // 304), and schedules the next poll from that answer.
+    api.clock.set('2026-01-06T07:00:30.000Z');
+    await tab.device.wake();
+
+    const awake = tab.device.getState();
+    expect(framePolls()).toHaveLength(pollsBefore + 1);
+    expect(
+      awake.log.find(
+        (entry) => entry.method === 'GET' && entry.path === '/api/v1/frame',
+      ),
+    ).toEqual({
+      method: 'GET',
+      path: '/api/v1/frame',
+      status: 304,
+      bytes: 0,
+    });
+    expect(awake.nextPollSeconds).toBe(60);
+    expect(tab.timers.pendingMs).toBe(60_000);
+    const wakePoll = framePolls()[framePolls().length - 1]!;
+    expect(new Headers(wakePoll.init?.headers).get('if-none-match')).toBe(
+      etag,
+    );
+    const token = tab.storage.get(STORAGE_KEYS.token)!;
+    expect((await api.deviceRecord(token))?.nextPollSeconds).toBe(60);
   });
 
   it('keeps a deterministic, storage-free server snapshot before start', () => {
