@@ -46,7 +46,7 @@ import {
   removeDeviceLayout,
   reorderDeviceLayouts,
   type DeviceLayoutEntry,
-} from '../src/device/layouts';
+} from '../src/layouts';
 import {
   claimPairingCode,
   type ClaimOutcome,
@@ -75,7 +75,7 @@ import {
   type LayoutSummary,
   type SaveLayoutResult,
   type WidgetOption,
-} from '../src/dashboard/layouts';
+} from '../src/layouts';
 import {
   lastFrame as lastFrameOf,
   type Frame,

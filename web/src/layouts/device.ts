@@ -7,7 +7,7 @@ import {
   layouts,
   type DeviceRow,
 } from '../db/schema';
-import { findDeviceById } from './devices';
+import { findDeviceById } from '../device/devices';
 
 export interface DeviceLayoutEntry {
   readonly layoutId: string;

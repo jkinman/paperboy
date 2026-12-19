@@ -29,11 +29,8 @@ import {
   resizeWidget,
   setWidgetSettings,
   snapBox,
-} from '@/dashboard/layout-grid';
-import type {
-  WidgetOption,
-  WidgetSettingField,
-} from '@/dashboard/layouts';
+} from '@/layouts/grid';
+import type { WidgetOption, WidgetSettingField } from '@/layouts/editor';
 import type { StoredWidgetInstance } from '@/layouts/types';
 import {
   PANEL_ZOOMS,

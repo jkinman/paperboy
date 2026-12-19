@@ -18,11 +18,8 @@ import {
   renameDevice as renameDeviceRow,
   requestForceFull,
 } from '../device/devices';
-import {
-  listAllDeviceLayouts,
-  type DeviceLayoutEntry,
-} from '../device/layouts';
 import { listAllViewLinks, mintViewLink } from '../device/view-links';
+import { listAllDeviceLayouts, type DeviceLayoutEntry } from '../layouts';
 
 export { deviceKind, type DeviceKind };
 
