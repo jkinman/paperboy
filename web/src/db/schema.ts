@@ -4,9 +4,10 @@
  * local SQLite file in dev and Turso in production.
  *
  * This ticket needs devices, their hashed tokens and the pending pairing codes
- * the owner claims; #16 adds the layouts a device shows, the rotations that
- * order them, and the device's position in one. Later tickets add schedules,
- * sources and readings.
+ * the owner claims; #16 adds the layouts a device shows and its position; #114
+ * gives each device its own ordered layout list (`device_layouts`), while the
+ * legacy rotations and schedules remain until #116 removes them. Later tickets
+ * add sources and readings.
  */
 
 import type { Status } from 'protocol';
@@ -21,7 +22,7 @@ import {
 
 import type { StoredWidgetInstance } from '../layouts/types';
 
-/** How a device moves through its rotation (web/SPEC.md → Cycling / pinned). */
+/** How a device moves through its own layouts (web/SPEC.md → Cycling / pinned). */
 export type DeviceMode = 'cycling' | 'pinned';
 
 /** One physical paperboy unit. Device tokens are stored only as hashes. */
@@ -46,18 +47,22 @@ export const devices = sqliteTable(
     lastStatusAt: integer('last_status_at', { mode: 'timestamp_ms' }),
     /** The last `POST /status` body this device sent (protocol/SPEC.md). */
     lastStatus: text('last_status', { mode: 'json' }).$type<Status>(),
-    /** Cycling follows the rotation on a timer; pinned stays put (#16). */
+    /** Cycling follows the device's layouts on a timer; pinned stays put. */
     mode: text('mode').$type<DeviceMode>().notNull().default('pinned'),
     /**
      * Whether the compositor draws the cycling/pinned badge on this device's
      * frames (#17). On by default; the owner turns it off for a clean display.
      */
     badge: integer('badge', { mode: 'boolean' }).notNull().default(true),
-    /** The device's active rotation; null uses the default (oldest) one. */
+    /**
+     * Legacy rotation pointer, kept until the Rotations screen and tables are
+     * removed (#116). It was the migration source for the device's own layouts;
+     * playback no longer reads it.
+     */
     rotationId: text('rotation_id').references(() => rotations.id, {
       onDelete: 'set null',
     }),
-    /** The layout the device is anchored on; null means the rotation's first. */
+    /** The layout the device is anchored on; null means the first of its layouts. */
     activeLayoutId: text('active_layout_id').references(() => layouts.id, {
       onDelete: 'set null',
     }),
@@ -181,6 +186,33 @@ export const layouts = sqliteTable('layouts', {
 
 /** A layout row as read from the database. */
 export type LayoutRow = typeof layouts.$inferSelect;
+
+/**
+ * One layout's place in a device's own ordered layout list (#114), with its
+ * dwell. `dwellSeconds` null means the five-minute default. Order is the
+ * `position`; each device owns its own list and can show the same layout once.
+ */
+export const deviceLayouts = sqliteTable(
+  'device_layouts',
+  {
+    deviceId: text('device_id')
+      .notNull()
+      .references(() => devices.id, { onDelete: 'cascade' }),
+    layoutId: text('layout_id')
+      .notNull()
+      .references(() => layouts.id, { onDelete: 'cascade' }),
+    /** 0-based order within the device's layouts. */
+    position: integer('position').notNull(),
+    /** The layout's dwell override in seconds; null uses the default. */
+    dwellSeconds: integer('dwell_seconds'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.deviceId, table.layoutId] }),
+  ],
+);
+
+/** A device-layout row as read from the database. */
+export type DeviceLayoutRow = typeof deviceLayouts.$inferSelect;
 
 /** A rotation: an ordered list of layouts (web/SPEC.md → Rotation). */
 export const rotations = sqliteTable('rotations', {

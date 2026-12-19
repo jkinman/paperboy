@@ -246,9 +246,7 @@ describe('quiet hours on Settings', () => {
       name: 'Night layout',
       widgets: helloWidgets(0, PANEL_WIDTH),
     });
-    const rotation = await api.dashboard.rotations.create('Work', [work.id]);
-    await api.dashboard.setRotation('dev', rotation.id);
-    await api.dashboard.setLayout('dev', work.id);
+    await api.dashboard.addLayout('dev', work.id);
     await api.dashboard.setMode('dev', 'cycling');
     await api.settings.createQuietHours({
       name: 'Bedtime',
@@ -265,10 +263,13 @@ describe('quiet hours on Settings', () => {
     expect(quiet.status).toBe(200);
     expect(await shownLayout(api)).toBe('night');
     expect(quiet.next).toBe(untilDawn);
-    // The overlay leaves the device's stored layout and mode untouched.
+    // The overlay leaves the device's stored layouts, layout and mode untouched.
     const during = await api.deviceRecord(api.devToken);
     expect(during?.activeLayoutId).toBe(work.id);
     expect(during?.mode).toBe('cycling');
+    expect(
+      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
+    ).toEqual([work.id]);
 
     api.clock.set('2026-01-06T07:00:30.000Z');
     const after = await api.device().getFrame();

@@ -49,11 +49,13 @@ import {
   setDeviceBadge,
   type DeviceRecord,
 } from '../src/device/devices';
+import { setDeviceMode } from '../src/device/rotation';
 import {
-  setDeviceLayout,
-  setDeviceMode,
-  setDeviceRotation,
-} from '../src/device/rotation';
+  addDeviceLayout,
+  listDeviceLayouts,
+  showDeviceLayout,
+  type DeviceLayoutEntry,
+} from '../src/device/layouts';
 import {
   claimPairingCode,
   type ClaimOutcome,
@@ -199,7 +201,7 @@ export interface SeedDeviceOptions {
   readonly hwId?: string | null;
 }
 
-/** A stored layout to seed, e.g. to put in a rotation (ticket #16). */
+/** A stored layout to seed, e.g. to add to a device or rotation. */
 export interface SeedLayoutOptions {
   readonly id?: string;
   readonly name: string;
@@ -314,10 +316,19 @@ export interface DashboardActions {
   readonly layouts: LayoutActions;
   /** Switches a device between cycling and pinned (#16, #17). */
   setMode(deviceId: string, mode: DeviceMode): Promise<void>;
-  /** Puts a device on a layout, e.g. the dashboard's layout switch (#16, #17). */
-  setLayout(deviceId: string, layoutId: string): Promise<void>;
-  /** Points a device at a rotation, or the default one with null (#16). */
-  setRotation(deviceId: string, rotationId: string | null): Promise<void>;
+  /**
+   * Appends a layout to a device's own list with the five-minute default dwell
+   * (or an explicit dwell for testing overrides) (#114).
+   */
+  addLayout(
+    deviceId: string,
+    layoutId: string,
+    dwellSeconds?: number | null,
+  ): Promise<boolean>;
+  /** Show now: makes a chosen device layout current and restarts its dwell (#114). */
+  setLayout(deviceId: string, layoutId: string): Promise<boolean>;
+  /** The device's ordered layouts and dwells (#114). */
+  deviceLayouts(deviceId: string): Promise<DeviceLayoutEntry[]>;
   /** Turns a device's cycling/pinned badge on or off (#17). */
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
@@ -403,7 +414,7 @@ export interface ApiHarness {
   readonly dashboard: DashboardActions;
   /** Inserts another device, e.g. to prove database isolation between harnesses. */
   seedDevice(options: SeedDeviceOptions): Promise<DeviceRow>;
-  /** Inserts a stored layout, e.g. to put in a rotation (ticket #16). */
+  /** Inserts a stored layout, e.g. to add to a device or rotation. */
   seedLayout(options: SeedLayoutOptions): Promise<LayoutRecord>;
   /**
    * Stands in for the server sending a device a particular `X-Paperboy-Next`
@@ -698,11 +709,20 @@ export async function createApiHarness(
       setMode(deviceId, mode) {
         return setDeviceMode(db, deviceId, mode, clock.now());
       },
-      setLayout(deviceId, layoutId) {
-        return setDeviceLayout(db, deviceId, layoutId, clock.now());
+      addLayout(deviceId, layoutId, dwellSeconds = null) {
+        return addDeviceLayout(
+          db,
+          deviceId,
+          layoutId,
+          clock.now(),
+          dwellSeconds,
+        );
       },
-      setRotation(deviceId, rotationId) {
-        return setDeviceRotation(db, deviceId, rotationId, clock.now());
+      setLayout(deviceId, layoutId) {
+        return showDeviceLayout(db, deviceId, layoutId, clock.now());
+      },
+      deviceLayouts(deviceId) {
+        return listDeviceLayouts(db, deviceId);
       },
       setBadge(deviceId, badge) {
         return setDeviceBadge(db, deviceId, badge);

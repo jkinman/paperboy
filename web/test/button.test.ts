@@ -1,6 +1,7 @@
 /**
  * The button endpoint and the cycling/pinned badge (ticket #17, protocol/SPEC.md
  * → Buttons, → Rotation, cycling and pinned; web/SPEC.md → Frame renderer).
+ * The device's own layouts are seeded through the dashboard actions (#114).
  *
  * The seam is the device's HTTP call: the test acts as a device, presses `next`
  * or `mode` through the real route handler, and asserts on the frame it gets
@@ -59,7 +60,8 @@ async function twoLayouts(
     name: 'Half',
     widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
   });
-  await api.dashboard.rotations.create('Work', [full.id, half.id]);
+  await api.dashboard.addLayout('dev', full.id);
+  await api.dashboard.addLayout('dev', half.id);
   return { full: full.id, half: half.id };
 }
 
@@ -105,7 +107,7 @@ describe('POST /api/v1/button', () => {
     expect(onSecond.gray2).not.toEqual(onFirst.gray2);
     expect((await api.deviceRecord(api.devToken))!.activeLayoutId).toBe(half);
 
-    // At the end of the rotation, `next` wraps back to the first layout.
+    // At the end of the device's layouts, `next` wraps back to the first.
     const wrapped = await api.device().pressButton('next');
     expect(wrapped.status).toBe(200);
     expect(wrapped.refresh).toBe('full');

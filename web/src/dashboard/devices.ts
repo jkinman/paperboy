@@ -33,6 +33,10 @@ import {
   renameDevice as renameDeviceRow,
   requestForceFull,
 } from '../device/devices';
+import {
+  listAllDeviceLayouts,
+  type DeviceLayoutEntry,
+} from '../device/layouts';
 
 export { deviceKind, type DeviceKind };
 
@@ -97,8 +101,10 @@ export interface DeviceSummary {
   readonly nextPollSeconds: number;
   /** Cycling or pinned (web/SPEC.md → Cycling / pinned; #16). */
   readonly mode: DeviceMode;
-  /** The layout the device is anchored on; null means its rotation's first. */
+  /** The layout the device is anchored on; null means its first layout. */
   readonly activeLayoutId: string | null;
+  /** The device's own ordered layouts and their dwells (#114). */
+  readonly layouts: readonly DeviceLayoutEntry[];
   /** Whether its frames carry the cycling/pinned badge (#17). */
   readonly badge: boolean;
   /** The last status report, or null until the device sends one. */
@@ -166,29 +172,33 @@ export async function pairDeviceByCode(
  * owner sees is what is on the panel right now.
  */
 export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
-  const rows = await db
-    .select({
-      id: devices.id,
-      name: devices.name,
-      hwId: devices.hwId,
-      createdAt: devices.createdAt,
-      lastSeenAt: devices.lastSeenAt,
-      nextPollSeconds: devices.nextPollSeconds,
-      mode: devices.mode,
-      activeLayoutId: devices.activeLayoutId,
-      badge: devices.badge,
-      status: devices.lastStatus,
-      lastStatusAt: devices.lastStatusAt,
-      thumbnail: frames.png,
-    })
-    .from(devices)
-    .leftJoin(frames, eq(frames.deviceId, devices.id))
-    .orderBy(desc(devices.createdAt));
+  const [rows, layoutsByDevice] = await Promise.all([
+    db
+      .select({
+        id: devices.id,
+        name: devices.name,
+        hwId: devices.hwId,
+        createdAt: devices.createdAt,
+        lastSeenAt: devices.lastSeenAt,
+        nextPollSeconds: devices.nextPollSeconds,
+        mode: devices.mode,
+        activeLayoutId: devices.activeLayoutId,
+        badge: devices.badge,
+        status: devices.lastStatus,
+        lastStatusAt: devices.lastStatusAt,
+        thumbnail: frames.png,
+      })
+      .from(devices)
+      .leftJoin(frames, eq(frames.deviceId, devices.id))
+      .orderBy(desc(devices.createdAt)),
+    listAllDeviceLayouts(db),
+  ]);
 
   return rows.map((row) => {
     const kind = deviceKind(row.hwId, row.status?.fw);
     return {
       ...row,
+      layouts: layoutsByDevice.get(row.id) ?? [],
       kind,
       kindLabel: kindLabel(kind),
       showsHardwareTelemetry: kind === 'hardware',

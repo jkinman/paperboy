@@ -11,8 +11,10 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 
+import { backfillDeviceLayouts } from './backfill-device-layouts';
 import type { Db } from './client';
 
 /**
@@ -46,10 +48,33 @@ function findMigrationsFolder(): string {
   return found;
 }
 
-/** Applies every pending migration to `db`. */
+/** Options for {@link migrateDb}. */
+export interface MigrateOptions {
+  /** The instant used when a data migration evaluates schedules. */
+  readonly now?: Date;
+}
+
+/**
+ * Applies every pending migration to `db`, then runs the one-time device-layout
+ * backfill when this call introduced the `device_layouts` table. Checking the
+ * table's absence before and presence after is what makes the backfill run once
+ * for existing databases and never for devices added later.
+ */
 export async function migrateDb(
   db: Db,
   migrationsFolder: string = MIGRATIONS_FOLDER,
+  options: MigrateOptions = {},
 ): Promise<void> {
+  const hadDeviceLayouts = await tableExists(db, 'device_layouts');
   await migrate(db, { migrationsFolder });
+  if (!hadDeviceLayouts && (await tableExists(db, 'device_layouts'))) {
+    await backfillDeviceLayouts(db, options.now ?? new Date());
+  }
+}
+
+async function tableExists(db: Db, name: string): Promise<boolean> {
+  const rows = await db.all<{ name: string }>(
+    sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${name}`,
+  );
+  return rows.length > 0;
 }

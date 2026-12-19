@@ -3,8 +3,8 @@
  * Modules → Frame service).
  *
  * A frame is a pure function of its inputs, so this is where "the world" enters
- * it: the device's active layout (its rotation's current layout, cycling on the
- * dwell or pinned in place, #16), the cached source values and the owner's
+ * it: the device's active layout (its own layout list, cycling on the dwell or
+ * pinned in place, #16 and #114), the cached source values and the owner's
  * settings (#19), and the gauges those imply (#23), which become the widget
  * data. They all live behind a small read, so a layout switch, a source refresh,
  * a settings save or a new gauge reading changes the inputs, and therefore the

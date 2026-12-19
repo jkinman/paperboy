@@ -1,7 +1,7 @@
 /**
  * The per-device controls on the Devices page (web/SPEC.md → Dashboard →
- * Devices; ticket #17): toggle cycling and pinned, switch the active layout and
- * turn the cycling/pinned badge on or off.
+ * Devices; tickets #17 and #114): toggle cycling and pinned, manage the
+ * device's own ordered layouts, and turn the cycling/pinned badge on or off.
  *
  * Each control is a plain form posting a server action, so it works without
  * client JavaScript and the page re-renders from the database. The device sees
@@ -10,9 +10,15 @@
 
 import { Button } from '@/components/ui/button';
 import type { DeviceSummary } from '@/dashboard/devices';
+import { DEFAULT_DWELL_SECONDS } from '@/layouts';
 import type { LayoutOption } from '@/dashboard/rotations';
 
-import { setBadgeAction, setLayoutAction, setModeAction } from './device-controls-actions';
+import {
+  addLayoutAction,
+  setBadgeAction,
+  setModeAction,
+  showLayoutAction,
+} from './device-controls-actions';
 
 const MODES = [
   { value: 'cycling', label: 'Cycling' },
@@ -26,6 +32,9 @@ export function DeviceControls({
   readonly device: DeviceSummary;
   readonly layouts: readonly LayoutOption[];
 }) {
+  const onDevice = new Set(device.layouts.map((entry) => entry.layoutId));
+  const available = layouts.filter((layout) => !onDevice.has(layout.id));
+
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -53,32 +62,73 @@ export function DeviceControls({
           </Button>
         </form>
       </div>
-      {layouts.length === 0 ? null : (
-        <form
-          action={setLayoutAction}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <input type="hidden" name="deviceId" value={device.id} />
-          <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            Layout
-          </span>
-          <select
-            name="layoutId"
-            defaultValue={device.activeLayoutId ?? ''}
-            className="h-8 rounded-md border bg-transparent px-2 text-sm"
-          >
-            <option value="">Rotation&apos;s first</option>
-            {layouts.map((layout) => (
-              <option key={layout.id} value={layout.id}>
-                {layout.name}
-              </option>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-xs uppercase tracking-wide text-muted-foreground">
+          Layouts
+        </span>
+        {device.layouts.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No layouts yet — showing Hello.
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-1 text-sm">
+            {device.layouts.map((entry) => (
+              <li
+                key={entry.layoutId}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>{entry.layoutName}</span>
+                <form action={showLayoutAction}>
+                  <input type="hidden" name="deviceId" value={device.id} />
+                  <input
+                    type="hidden"
+                    name="layoutId"
+                    value={entry.layoutId}
+                  />
+                  <Button type="submit" size="sm" variant="outline">
+                    Show now
+                  </Button>
+                </form>
+              </li>
             ))}
-          </select>
-          <Button type="submit" size="sm" variant="outline">
-            Switch
-          </Button>
-        </form>
-      )}
+          </ol>
+        )}
+
+        {available.length > 0 ? (
+          <form
+            action={addLayoutAction}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <input type="hidden" name="deviceId" value={device.id} />
+            <label
+              htmlFor={`add-layout-${device.id}`}
+              className="text-xs uppercase tracking-wide text-muted-foreground"
+            >
+              Add layout
+            </label>
+            <select
+              id={`add-layout-${device.id}`}
+              name="layoutId"
+              defaultValue={available[0]?.id}
+              className="h-8 rounded-md border bg-transparent px-2 text-sm"
+            >
+              {available.map((layout) => (
+                <option key={layout.id} value={layout.id}>
+                  {layout.name}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" size="sm" variant="outline">
+              Add
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Adds at the end with a{' '}
+              {Math.round(DEFAULT_DWELL_SECONDS / 60)}-minute dwell.
+            </span>
+          </form>
+        ) : null}
+      </div>
     </div>
   );
 }
