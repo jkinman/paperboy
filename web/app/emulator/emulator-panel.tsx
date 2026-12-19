@@ -10,7 +10,13 @@
  * nothing about React; this component is only the view onto it.
  */
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
 
@@ -27,6 +33,7 @@ import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
   browserStorage,
   createEmulator,
+  emulatorEntryState,
   FACTORY_RESET_HOLD_MS,
   type Emulator,
   type EmulatorFrame,
@@ -61,14 +68,50 @@ export function EmulatorPanel({ hwId }: { readonly hwId: string }) {
     emulator.getState,
     // The store's server snapshot is the storage-free state before the tab
     // starts, so the server render and the first client render agree; the
-    // effect below then starts the device and publishes the real values.
+    // effect below then checks this browser's record and starts the device.
     emulator.getServerSnapshot,
+  );
+  // Read storage only after mount: the server cannot know whether this browser
+  // has a record for the addressable id, so its first render stays neutral.
+  const [entry, setEntry] = useState<'checking' | 'stored' | 'unstored'>(
+    'checking',
   );
 
   useEffect(() => {
-    void emulator.start();
+    if (emulatorEntryState(browserStorage(), hwId) === 'unstored') {
+      setEntry('unstored');
+    } else {
+      setEntry('stored');
+      void emulator.start();
+    }
     return () => emulator.stop();
-  }, [emulator]);
+  }, [emulator, hwId]);
+
+  const pairAgain = () => {
+    setEntry('stored');
+    void emulator.start();
+  };
+
+  if (entry === 'unstored') {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>This emulator is not stored in this browser</CardTitle>
+          <CardDescription>
+            This browser has no saved pairing for this emulator URL. Pair again
+            to link the same device again; its name, rotation and settings stay
+            as they are.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col items-start gap-4">
+          <p className="font-mono text-sm text-muted-foreground">{hwId}</p>
+          <Button type="button" onClick={pairAgain}>
+            Pair again
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <>

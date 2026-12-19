@@ -23,6 +23,7 @@ import {
 } from '../src/emulator/device';
 import {
   createEmulatorRegistry,
+  emulatorEntryState,
   newEmulatorHwId,
 } from '../src/emulator/registry';
 import { createApiHarness, type ApiHarness } from './api-harness';
@@ -104,15 +105,23 @@ function openTab(
   const storage = options.storage ?? memoryStorage();
   const hwId = options.hwId ?? newEmulatorHwId();
   const timers = createFakeTimers();
+  const requests: {
+    readonly url: string;
+    readonly init: RequestInit | undefined;
+  }[] = [];
   return {
     storage,
     hwId,
     timers,
+    requests,
     emulator: createEmulator({
       storage,
       hwId,
       timers,
-      fetch: (input, init) => api.request(input, init),
+      fetch: (input, init) => {
+        requests.push({ url: input, init });
+        return api.request(input, init);
+      },
       ...(options.speed === undefined ? {} : { speed: options.speed }),
     }),
   };
@@ -599,6 +608,145 @@ describe('emulator status and offline behaviour', () => {
       path: '/api/v1/frame',
       status: 304,
     });
+  });
+});
+
+describe('recovering an emulator URL not stored in this browser', () => {
+  it('explains an unstored id and makes no pairing request until Pair again is clicked', async () => {
+    const api = await harness();
+    const storage = memoryStorage();
+    const hwId = 'emu-elsewhere';
+
+    // No saved record for this id in this browser: the page offers Pair again
+    // instead of starting a device on its own.
+    expect(emulatorEntryState(storage, hwId)).toBe('unstored');
+    const tab = openTab(api, { storage, hwId });
+    expect(tab.requests).toEqual([]);
+    expect(tab.emulator.getState().log).toEqual([]);
+    expect(createEmulatorRegistry(storage).list()).toEqual([]);
+
+    // Clicking Pair again starts pairing with that same hwId and saves its record.
+    await tab.emulator.start();
+    const state = tab.emulator.getState();
+    expect(state.phase).toBe('pairing');
+    expect(state.hwId).toBe(hwId);
+    expect(state.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
+    expect(tab.requests).toHaveLength(1);
+    expect(tab.requests[0]?.url).toBe(PAIR_PATH);
+    expect(JSON.parse(String(tab.requests[0]?.init?.body))).toMatchObject({
+      hwId,
+    });
+    expect(createEmulatorRegistry(storage).get(hwId)).not.toBeNull();
+  });
+
+  it('re-pairs the same hwId, preserving its Device row, name, rotation and state while invalidating the old token', async () => {
+    const api = await harness();
+    const originalStorage = memoryStorage();
+    const hwId = 'emu-recover';
+    const original = openTab(api, { storage: originalStorage, hwId });
+    await original.emulator.start();
+    await api.dashboard.pairByCode(original.emulator.getState().pairingCode!);
+    await original.timers.fire();
+    const deviceId = original.emulator.getState().deviceId!;
+    const oldToken = createEmulatorRegistry(originalStorage).get(hwId)!.token!;
+
+    // The owner customises the Device in the dashboard before recovery.
+    const layout = await api.seedLayout({ name: 'Health', widgets: [] });
+    const rotation = await api.dashboard.rotations.create('Work', [layout.id]);
+    expect(await api.dashboard.rename(deviceId, 'Kitchen')).toBe(true);
+    await api.dashboard.setRotation(deviceId, rotation.id);
+    await api.dashboard.setMode(deviceId, 'cycling');
+    await api.dashboard.setBadge(deviceId, false);
+    const before = (await api.deviceRecord(oldToken))!;
+    expect(before.rotationId).toBe(rotation.id);
+
+    // Another browser opens the same URL: no stored record and no request yet.
+    const newStorage = memoryStorage();
+    expect(emulatorEntryState(newStorage, hwId)).toBe('unstored');
+    const recovered = openTab(api, { storage: newStorage, hwId });
+    expect(recovered.requests).toEqual([]);
+
+    // Pair again uses the same hwId; claiming it collects a fresh token.
+    await recovered.emulator.start();
+    const pairAgainRequest = JSON.parse(
+      String(recovered.requests[0]?.init?.body),
+    );
+    expect(pairAgainRequest).toMatchObject({ hwId });
+    const recoveredCode = recovered.emulator.getState().pairingCode!;
+    expect(await api.dashboard.pairByCode(recoveredCode)).toMatchObject({
+      ok: true,
+    });
+    await recovered.timers.fire();
+
+    const recoveredState = recovered.emulator.getState();
+    expect(recoveredState.phase).toBe('ready');
+    expect(recoveredState.hwId).toBe(hwId);
+    expect(recoveredState.deviceId).toBe(deviceId);
+    const newToken = createEmulatorRegistry(newStorage).get(hwId)!.token!;
+    expect(newToken).toBeTruthy();
+    expect(newToken).not.toBe(oldToken);
+
+    // The existing Device row kept its identity, name, rotation and state.
+    const after = (await api.deviceRecord(newToken))!;
+    expect(after.id).toBe(before.id);
+    expect(after.name).toBe('Kitchen');
+    expect(after.rotationId).toBe(rotation.id);
+    expect(after.mode).toBe('cycling');
+    expect(after.badge).toBe(false);
+    expect(after.createdAt).toEqual(before.createdAt);
+    const rowsForHwId = (await api.dashboard.listDevices()).filter(
+      (device) => device.hwId === hwId,
+    );
+    expect(rowsForHwId).toHaveLength(1);
+    expect(rowsForHwId[0]?.id).toBe(deviceId);
+
+    // The old browser's token is dead: its next poll gets 401 and re-pairs.
+    expect(await api.deviceRecord(oldToken)).toBeNull();
+    const oldPoll = await api.request('/api/v1/frame', {
+      headers: { authorization: `Bearer ${oldToken}` },
+    });
+    expect(oldPoll.status).toBe(401);
+    await original.timers.fire();
+    expect(original.emulator.getState().log[1]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame',
+      status: 401,
+    });
+    expect(original.emulator.getState().phase).toBe('pairing');
+
+    // Reopening the recovered URL in the new browser resumes the same Device.
+    recovered.emulator.stop();
+    expect(emulatorEntryState(newStorage, hwId)).toBe('stored');
+    const reloaded = openTab(api, { storage: newStorage, hwId });
+    await reloaded.emulator.start();
+    const reloadedState = reloaded.emulator.getState();
+    expect(reloadedState.phase).toBe('ready');
+    expect(reloadedState.deviceId).toBe(deviceId);
+    expect(reloaded.requests.map((request) => request.url)).toEqual([
+      '/api/v1/frame',
+    ]);
+  });
+
+  it('pairs directly at the URL when a saved record exists with no token', async () => {
+    const api = await harness();
+    const storage = memoryStorage();
+    const hwId = 'emu-tokenless';
+    const registry = createEmulatorRegistry(storage, () => 12_345);
+    expect(registry.ensure(hwId)).toMatchObject({ token: null });
+    expect(emulatorEntryState(storage, hwId)).toBe('stored');
+
+    const tab = openTab(api, { storage, hwId });
+    await tab.emulator.start();
+
+    const state = tab.emulator.getState();
+    expect(state.phase).toBe('pairing');
+    expect(state.hwId).toBe(hwId);
+    expect(state.pairingCode).toMatch(/^[A-Z0-9]{6}$/);
+    expect(tab.requests.map((request) => request.url)).toEqual([PAIR_PATH]);
+    expect(JSON.parse(String(tab.requests[0]?.init?.body))).toMatchObject({
+      hwId,
+    });
+    expect(createEmulatorRegistry(storage).get(hwId)?.createdAt).toBe(12_345);
   });
 });
 

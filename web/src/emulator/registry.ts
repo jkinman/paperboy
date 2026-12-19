@@ -59,6 +59,24 @@ export function emulatorPath(hwId: string): string {
   return `/emulator/${encodeURIComponent(hwId)}`;
 }
 
+/**
+ * Whether `/emulator/<hwId>` opened in this browser has a saved record for the
+ * id. A saved record (paired or tokenless after factory reset) starts polling or
+ * pairing at once; an unstored id shows the recovery explainer and waits for
+ * Pair again before making any request.
+ */
+export type EmulatorEntryState = 'stored' | 'unstored';
+
+/** Resolves how the emulator page should enter for `hwId` in this browser. */
+export function emulatorEntryState(
+  storage: BrowserDeviceStorage,
+  hwId: string,
+): EmulatorEntryState {
+  return createEmulatorRegistry(storage).get(hwId) === null
+    ? 'unstored'
+    : 'stored';
+}
+
 /** One saved emulator's record, as localStorage keeps it. */
 export interface EmulatorRecord {
   readonly hwId: string;
