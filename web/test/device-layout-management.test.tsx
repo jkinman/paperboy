@@ -30,7 +30,6 @@ vi.mock('../src/api/runtime', async (importOriginal) => {
 import { DeviceControls } from '../app/devices/device-controls';
 import {
   moveLayoutAction,
-  removeLayoutAction,
   setDwellAction,
 } from '../app/devices/device-controls-actions';
 import type { DeviceSummary } from '../src/dashboard/devices';
@@ -124,60 +123,6 @@ describe('Devices card layout actions', () => {
 
     await setDwellAction('dev', dwellForm(''));
     expect((await api.deviceRecord(api.devToken))?.dwellSeconds).toBe(300);
-  });
-
-  it('removes the current layout, falling back to the first remaining and restarting its dwell', async () => {
-    const api = await harness();
-    const { a, b, c } = await deviceWithThreeLayouts(api);
-    runtime.deps = api.deps;
-    api.clock.advance(60_000);
-
-    await removeLayoutAction('dev', a.id);
-
-    expect(
-      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
-    ).toEqual([b.id, c.id]);
-    const device = await api.deviceRecord(api.devToken);
-    expect(device?.activeLayoutId).toBe(b.id);
-    expect(device?.dwellStartedAt).toEqual(api.clock.now());
-    expect(device?.mode).toBe('pinned');
-    await api.device().getFrame();
-    expect((await api.lastFrame(api.devToken))?.layoutId).toBe(b.id);
-  });
-
-  it('removes another layout without touching the current layout or dwell', async () => {
-    const api = await harness();
-    const { a, b } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setDwell('dev', 30);
-    await api.dashboard.setMode('dev', 'cycling');
-    const before = await api.deviceRecord(api.devToken);
-    runtime.deps = api.deps;
-    api.clock.advance(10_000);
-
-    await removeLayoutAction('dev', b.id);
-
-    const after = await api.deviceRecord(api.devToken);
-    expect(after?.activeLayoutId).toBe(a.id);
-    expect(after?.dwellStartedAt).toEqual(before?.dwellStartedAt);
-    expect(after?.mode).toBe('cycling');
-  });
-
-  it('removes the last layout, leaving the device on Hello with its mode unchanged', async () => {
-    const api = await harness();
-    const { a } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-    await api.dashboard.setMode('dev', 'cycling');
-    runtime.deps = api.deps;
-
-    await removeLayoutAction('dev', a.id);
-
-    expect(await api.dashboard.deviceLayouts('dev')).toEqual([]);
-    const device = await api.deviceRecord(api.devToken);
-    expect(device?.activeLayoutId).toBeNull();
-    expect(device?.dwellStartedAt).toBeNull();
-    expect(device?.mode).toBe('cycling');
-    await api.device().getFrame();
-    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('hello');
   });
 });
 

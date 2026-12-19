@@ -5,7 +5,7 @@ import {
   GRID_CELL_WIDTH,
   GRID_COLUMNS,
   GRID_ROWS,
-} from '../dashboard/layout-grid';
+} from '../layouts/grid';
 import { clamp } from './clamp';
 
 export type PanelZoom = 'fit' | 1 | 2;

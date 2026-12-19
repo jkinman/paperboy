@@ -17,7 +17,7 @@ import {
   getLayoutForEditor,
   previewPng,
   widgetOptions,
-} from '@/dashboard/layouts';
+} from '@/layouts';
 
 import { renameLayoutAction } from '../actions';
 import { LayoutEditor } from './layout-editor';

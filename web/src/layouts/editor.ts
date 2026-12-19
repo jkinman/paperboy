@@ -1,15 +1,6 @@
 import type { Db } from '../db/client';
 import { storedWidgetData } from '../frame/inputs';
 import {
-  createLayout,
-  getLayout,
-  listLayouts,
-  toRenderLayout,
-  updateLayout,
-  type LayoutRecord,
-} from '../layouts';
-import type { StoredWidgetInstance } from '../layouts/types';
-import {
   WIDGETS,
   render,
   type QuantiseMode,
@@ -17,26 +8,16 @@ import {
 } from '../rendering';
 import { parseWidgetSettings } from '../rendering/widget-settings';
 
-import { conflictingIds, snapBox } from './layout-grid';
-
-export {
-  GRID_CELL_HEIGHT,
-  GRID_CELL_WIDTH,
-  GRID_COLUMNS,
-  GRID_ROWS,
-  boxToCells,
-  cellsToBox,
-  conflictingIds,
-  findFreeSpot,
-  moveWidget,
-  overlaps,
-  placeWidget,
-  removeWidget,
-  resizeWidget,
-  setWidgetSettings,
-  snapBox,
-} from './layout-grid';
-export type { GridCells, PlacementResult } from './layout-grid';
+import { conflictingIds, snapBox } from './grid';
+import {
+  createLayout,
+  getLayout,
+  listLayouts,
+  toRenderLayout,
+  updateLayout,
+  type LayoutRecord,
+} from './store';
+import type { StoredWidgetInstance } from './types';
 
 export const PREVIEW_LAYOUT_ID = 'preview';
 

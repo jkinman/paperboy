@@ -2,8 +2,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { DeviceSummary } from '@/dashboard/devices';
-import type { LayoutOption } from '@/dashboard/layouts';
 import { MAX_DWELL_SECONDS, MIN_DWELL_SECONDS } from '@/device/dwell';
+import type { LayoutOption } from '@/layouts';
 
 import {
   addLayoutAction,
