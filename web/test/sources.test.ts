@@ -265,6 +265,7 @@ describe('settings', () => {
       units: 'metric',
       weatherLocation: null,
       budgets: {},
+      quietHours: { enabled: false, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
   });
 

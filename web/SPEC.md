@@ -35,7 +35,7 @@ One Next.js app does all the server-side work:
 - **Layout:** a grid of widget instances (position, size, settings). The grid is **4 × 3 cells of 200 × 160 px**, filling the 800 × 480 panel exactly; a widget snaps to whole cells and no two instances overlap.
 - **Device layouts:** each device owns an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout). The next-layout button steps through the list and wraps around at the end.
 - **Cycling / pinned:** per-device state, stored on the server. Cycling moves through the device's ordered layouts on a timer; pinned stays on one layout until the button is pressed. New devices start pinned.
-- **Quiet hours:** a night layout that overlays the device without changing its layouts, current layout or mode, plus a long `X-Paperboy-Next`. No attention requests are shown. Buttons still work, and the previous layout and mode resume afterwards.
+- **Quiet hours:** one nightly range on Settings (on/off, start and end, in the Settings timezone). During it the device keeps its last frame and the server sends a long `X-Paperboy-Next` until the range ends. No attention requests are shown. Buttons still work, and the device's layout and mode are untouched.
 - **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.
 - **Frame:** cached per device and keyed by a hash of its inputs (layout, widget data, badge, attention state). The server picks `full`, `fast` or `partial` by diffing against the device's last frame ([protocol](../protocol/SPEC.md#refresh-policy)).
 
@@ -101,7 +101,7 @@ Neither endpoint calls `frameFor`, `storeFrame`, `recordFrameSent`, `recordDevic
 | **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Legacy browser displays (`display-…` rows) and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that pre-authorizes `/emulator/<hwId>` to resume the existing Device without a pairing code. Every row has an **Open in browser** action that mints a view link and opens `/display/<deviceId>#k=<token>` (ADR 0013); each row that has view links lists them with their created and last-used times and a **Revoke** each |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
 | **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing. A Claude card gives the three setup steps (`claude setup-token`, Doppler, pick Claude as a gauge's source) |
-| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** with a night layout |
+| **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** (one on/off nightly range) |
 
 Mobile-friendly, so pairing and tweaks work from a phone.
 

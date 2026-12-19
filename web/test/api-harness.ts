@@ -78,13 +78,6 @@ import {
   type WidgetOption,
 } from '../src/dashboard/layouts';
 import {
-  createQuietHours,
-  listQuietHoursViews,
-  removeQuietHours,
-  type NewQuietHoursInput,
-  type QuietHoursView,
-} from '../src/dashboard/quiet-hours';
-import {
   lastFrame as lastFrameOf,
   type Frame,
 } from '../src/frame/frame-service';
@@ -178,12 +171,6 @@ export interface SeedLayoutOptions {
   readonly widgets: readonly StoredWidgetInstance[];
 }
 
-export interface QuietHoursActions {
-  createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
-  listQuietHours(): Promise<QuietHoursView[]>;
-  removeQuietHours(id: string): Promise<boolean>;
-}
-
 export interface LayoutActions {
   list(): Promise<LayoutSummary[]>;
   get(layoutId: string): Promise<LayoutRecord | null>;
@@ -260,7 +247,7 @@ export interface DashboardActions {
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
 
-export interface SettingsClient extends QuietHoursActions {
+export interface SettingsClient {
   read(): Promise<Settings>;
   write(patch: Partial<Settings>): Promise<Settings>;
   saveForm(form: FormData, geocode?: Geocoder): Promise<SettingsFormState>;
@@ -440,18 +427,6 @@ export async function createApiHarness(
     };
   }
 
-  const quietHoursActions: QuietHoursActions = {
-    createQuietHours(input) {
-      return createQuietHours(db, input, clock.now());
-    },
-    listQuietHours() {
-      return listQuietHoursViews(db);
-    },
-    removeQuietHours(id) {
-      return removeQuietHours(db, id);
-    },
-  };
-
   return {
     deps,
     clock,
@@ -497,7 +472,6 @@ export async function createApiHarness(
       saveForm(form, geocode) {
         return applySettingsForm(db, form, clock.now(), geocode);
       },
-      ...quietHoursActions,
     },
     gauges: {
       record(readings) {

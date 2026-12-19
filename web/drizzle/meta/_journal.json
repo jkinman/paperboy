@@ -113,6 +113,13 @@
       "when": 1797651560885,
       "tag": "0015_blue_leopardon",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797651878723,
+      "tag": "0016_small_raider",
+      "breakpoints": true
     }
   ]
 }

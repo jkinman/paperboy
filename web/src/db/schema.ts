@@ -148,25 +148,17 @@ export const settings = sqliteTable('settings', {
   units: text('units').notNull(),
   weatherLocation: text('weather_location'),
   budgets: text('budgets').notNull(),
+  quietHoursEnabled: integer('quiet_hours_enabled', { mode: 'boolean' })
+    .notNull()
+    .default(false),
+  quietHoursStartMinute: integer('quiet_hours_start_minute')
+    .notNull()
+    .default(22 * 60),
+  quietHoursEndMinute: integer('quiet_hours_end_minute').notNull().default(7 * 60),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });
 
 export type SettingsRow = typeof settings.$inferSelect;
-
-export const quietHours = sqliteTable('quiet_hours', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  layoutId: text('layout_id')
-    .notNull()
-    .references(() => layouts.id, { onDelete: 'cascade' }),
-  days: integer('days').notNull(),
-  startMinute: integer('start_minute').notNull(),
-  endMinute: integer('end_minute').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
-});
-
-export type QuietHoursRow = typeof quietHours.$inferSelect;
 
 export const reporters = sqliteTable(
   'reporters',

@@ -11,16 +11,17 @@ import {
   deviceLayouts,
   devices,
   layouts,
-  quietHours,
+  settings,
 } from '../src/db/schema';
 
 const POST_114_INDEX = 12;
+const POST_QUIET_HOURS_INDEX = 14;
 
 const openDbs: Db[] = [];
 const tempFolders: string[] = [];
 
-async function post114Db(): Promise<Db> {
-  const folder = await mkdtemp(join(tmpdir(), 'paperboy-post-114-'));
+async function migratedTo(index: number): Promise<Db> {
+  const folder = await mkdtemp(join(tmpdir(), 'paperboy-migration-'));
   tempFolders.push(folder);
   const metaDir = join(folder, 'meta');
   await mkdir(metaDir, { recursive: true });
@@ -28,9 +29,7 @@ async function post114Db(): Promise<Db> {
   const journal = JSON.parse(
     await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),
   ) as { entries: Array<{ idx: number; tag: string }> };
-  const entries = journal.entries.filter(
-    (entry) => entry.idx <= POST_114_INDEX,
-  );
+  const entries = journal.entries.filter((entry) => entry.idx <= index);
   await writeFile(
     join(metaDir, '_journal.json'),
     JSON.stringify({ ...journal, entries }),
@@ -72,8 +71,8 @@ async function columnNames(db: Db, table: string): Promise<string[]> {
 }
 
 describe('retiring rotations and schedules migration', () => {
-  it('preserves devices, layouts, device layouts and quiet hours while dropping the legacy model', async () => {
-    const db = await post114Db();
+  it('preserves devices, layouts and device layouts while dropping the legacy model', async () => {
+    const db = await migratedTo(POST_114_INDEX);
     const T0 = new Date('2025-12-01T00:00:00.000Z');
 
     await db.insert(layouts).values([
@@ -96,16 +95,6 @@ describe('retiring rotations and schedules migration', () => {
       layoutId: 'work',
       position: 0,
       dwellSeconds: 120,
-    });
-    await db.insert(quietHours).values({
-      id: 'night-window',
-      name: 'Night',
-      layoutId: 'night',
-      days: 127,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-      createdAt: T0,
-      updatedAt: T0,
     });
 
     await db.run(sql`INSERT INTO rotations (id, name, created_at, updated_at)
@@ -140,18 +129,6 @@ describe('retiring rotations and schedules migration', () => {
         dwellSeconds: 120,
       },
     ]);
-    expect(await db.select().from(quietHours)).toEqual([
-      {
-        id: 'night-window',
-        name: 'Night',
-        layoutId: 'night',
-        days: 127,
-        startMinute: 22 * 60,
-        endMinute: 7 * 60,
-        createdAt: T0,
-        updatedAt: T0,
-      },
-    ]);
 
     const tables = await tableNames(db);
     expect(tables).not.toContain('rotations');
@@ -170,10 +147,65 @@ describe('retiring rotations and schedules migration', () => {
     expect(tables).toContain('devices');
     expect(tables).toContain('layouts');
     expect(tables).toContain('device_layouts');
-    expect(tables).toContain('quiet_hours');
+    expect(tables).not.toContain('quiet_hours');
     expect(tables).not.toContain('rotations');
     expect(tables).not.toContain('rotation_layouts');
     expect(tables).not.toContain('schedules');
     expect(await columnNames(db, 'devices')).not.toContain('rotation_id');
+  });
+});
+
+describe('quiet hours settings migration', () => {
+  it('carries the first existing window into the settings row and drops the table', async () => {
+    const db = await migratedTo(POST_QUIET_HOURS_INDEX);
+    const T0 = new Date('2025-12-01T00:00:00.000Z');
+
+    await db.run(sql`INSERT INTO settings
+      (id, timezone, units, weather_location, budgets, updated_at)
+      VALUES ('app', 'Europe/London', 'metric', NULL, '{}', ${T0.getTime()})`);
+    await db.run(sql`INSERT INTO layouts (id, name, widgets, created_at, updated_at)
+      VALUES ('work', 'Work', '[]', ${T0.getTime()}, ${T0.getTime()})`);
+    await db.run(sql`INSERT INTO quiet_hours
+      (id, name, layout_id, days, start_minute, end_minute, created_at, updated_at)
+      VALUES ('later', 'Late', 'work', 127, 60, 420, ${T0.getTime() + 1000}, ${T0.getTime() + 1000})`);
+    await db.run(sql`INSERT INTO quiet_hours
+      (id, name, layout_id, days, start_minute, end_minute, created_at, updated_at)
+      VALUES ('first', 'Night', 'work', 127, 1380, 360, ${T0.getTime()}, ${T0.getTime()})`);
+
+    await migrateDb(db);
+
+    expect(await db.select().from(settings)).toEqual([
+      {
+        id: 'app',
+        timezone: 'Europe/London',
+        units: 'metric',
+        weatherLocation: null,
+        budgets: '{}',
+        quietHoursEnabled: true,
+        quietHoursStartMinute: 1380,
+        quietHoursEndMinute: 360,
+        updatedAt: T0,
+      },
+    ]);
+    expect(await tableNames(db)).not.toContain('quiet_hours');
+  });
+
+  it('leaves quiet hours off when no window existed', async () => {
+    const db = await migratedTo(POST_QUIET_HOURS_INDEX);
+    const T0 = new Date('2025-12-01T00:00:00.000Z');
+
+    await db.run(sql`INSERT INTO settings
+      (id, timezone, units, weather_location, budgets, updated_at)
+      VALUES ('app', 'UTC', 'metric', NULL, '{}', ${T0.getTime()})`);
+
+    await migrateDb(db);
+
+    const rows = await db.select().from(settings);
+    expect(rows[0]).toMatchObject({
+      quietHoursEnabled: false,
+      quietHoursStartMinute: 22 * 60,
+      quietHoursEndMinute: 7 * 60,
+    });
+    expect(await tableNames(db)).not.toContain('quiet_hours');
   });
 });

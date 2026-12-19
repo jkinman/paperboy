@@ -9,7 +9,6 @@ import {
   VIEW_FRAME_PATH,
   type BrowserViewOptions,
 } from '../src/browser-device/view';
-import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -162,19 +161,8 @@ describe('browser view core: polling and 304', () => {
       now: '2026-01-05T23:00:00.000Z',
       frameInputs: createFakeFrameInputs({}),
     });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: [
-        { id: 'hello', type: 'hello', box: { x: 0, y: 0, w: 800, h: 480 } },
-      ],
-    });
-    await api.settings.createQuietHours({
-      name: 'Night',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
+    await api.settings.write({
+      quietHours: { enabled: true, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
     const { token } = await api.viewLinks.mint('dev');
     const tab = openView(api, token);
