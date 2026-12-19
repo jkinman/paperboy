@@ -28,6 +28,7 @@ import {
 
 import type { Db } from '../db/client';
 import { devices, pairingCodes, type PairingCodeRow } from '../db/schema';
+import { deviceKind } from './kind';
 import { hashToken } from './tokens';
 
 /** How long a pairing code stays valid (protocol v1: 15 minutes). */
@@ -205,8 +206,7 @@ async function deliverToken(
  * hardware-id prefix, so no schema change is needed (ADR 0011).
  */
 function defaultDeviceName(pairing: PairingCodeRow): string {
-  return pairing.fw.startsWith('display/') ||
-    pairing.hwId.startsWith('display-')
+  return deviceKind(pairing.hwId, pairing.fw) === 'browser-display'
     ? 'Browser display'
     : 'New device';
 }

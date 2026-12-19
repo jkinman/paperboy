@@ -503,14 +503,15 @@ describe('browser-device core: offline, refresh policy and factory reset', () =>
     const state = tab.device.getState();
     expect(state.offlineBadge).toBe(false);
     expect(state.failedAttempts).toBe(0);
-    // Back online it polls again: the newest frame call is a real 304 poll.
+    // Back online it serves the pending full-frame request rather than a 304.
     expect(
-      state.log.find((entry) => entry.path === '/api/v1/frame'),
+      state.log.find((entry) => entry.path.startsWith('/api/v1/frame')),
     ).toMatchObject({
       method: 'GET',
-      path: '/api/v1/frame',
-      status: 304,
+      path: '/api/v1/frame?full=1',
+      status: 200,
     });
+    expect(state.frame!.refresh).toBe('full');
   });
 
   it('forces a full ?full=1 poll after five non-full refreshes', async () => {

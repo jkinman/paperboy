@@ -10,7 +10,7 @@
  * — the pairing code or the current Frame at 800×480, fitted at 5:3, centered
  * and letterboxed on black. Only the active tab polls and draws; a waiting or
  * paused tab shows the "already open" message with **Use this tab**. Frames
- * repaint quietly and immediately by default: a full or fast Refresh draws the
+ * redraw quietly and immediately by default: a full or fast Refresh draws the
  * whole panel, a partial Refresh only its window. An **E-ink flash** toggle in
  * the key strip plays the emulator's refresh animation at 1× when on; its
  * preference is remembered in the browser profile. Tapping the panel toggles a
@@ -30,12 +30,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 
-import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
+import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import {
   OFFLINE_BADGE_AFTER_FAILURES,
   displayStorage,
-  type DisplayFrame,
   type DisplayState,
 } from '@/display/device';
 import {
@@ -44,9 +43,9 @@ import {
   framePaintPlan,
   readEinkFlash,
   scheduleRefresh,
-  stepRegion,
   writeEinkFlash,
 } from '@/display/flash';
+import { drawFrame, paintStep } from '@/display/paint';
 import {
   browserInstallHintStorage,
   browserStandalone,
@@ -73,7 +72,6 @@ import {
   type DisplaySession,
 } from '@/display/session';
 import { createDisplayWakeLock } from '@/display/wake-lock';
-import type { RefreshStep } from '@/emulator/refresh';
 
 /** The message a waiting tab shows (web/SPEC.md → Browser display → Identity). */
 export const DISPLAY_ALREADY_OPEN_MESSAGE =
@@ -81,9 +79,6 @@ export const DISPLAY_ALREADY_OPEN_MESSAGE =
 /** The message a tab paused by a takeover shows. */
 export const DISPLAY_PAUSED_MESSAGE =
   'This browser display is paused while another tab is active';
-
-/** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
-const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 
 /** How often the held Full button advances its visible reset progress, in ms. */
 const HOLD_TICK_MS = 100;
@@ -107,7 +102,7 @@ export function DisplayPanel() {
 
   useEffect(() => {
     void session.start();
-    return () => session.stop();
+    return () => session.close();
   }, [session]);
 
   // Keep the panel awake while active and visible, releasing the lock during
@@ -183,14 +178,14 @@ function Stage({
   }, []);
 
   // Read the persisted E-ink flash preference only after mount so the server
-  // render and first client render agree (off, quiet repaint).
+  // render and first client render agree (off, quiet redraw).
   useEffect(() => {
     const enabled = readEinkFlash(browserEinkFlashStorage());
     einkFlashRef.current = enabled;
     setEinkFlash(enabled);
   }, []);
 
-  // Paint a new Frame when one arrives. Quiet repaint (the default) draws it
+  // Paint a new Frame when one arrives. Quiet redraw (the default) draws it
   // immediately, whole panel for full/fast and only its window for partial.
   // With E-ink flash on, the existing refresh animation plays at 1×. A 304
   // leaves the frame object untouched, so nothing is replayed, and the cleanup
@@ -592,69 +587,4 @@ function OfflineBadge() {
       Offline
     </div>
   );
-}
-
-/** Paints one step of a refresh onto the canvas. */
-function paintStep(
-  canvas: HTMLCanvasElement,
-  step: RefreshStep,
-  frame: DisplayFrame,
-): void {
-  const region = stepRegion(step, frame);
-  if (step.look === 'frame') {
-    drawFrame(canvas, frame, region);
-    return;
-  }
-  fillRegion(canvas, step.look === 'flash-black' ? 0x00 : 0xff, region);
-}
-
-/** Fills one rectangle with a solid gray, for a refresh's flash. */
-function fillRegion(
-  canvas: HTMLCanvasElement,
-  shade: number,
-  region: FrameWindow,
-): void {
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return;
-  }
-  context.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
-  context.fillRect(region.x, region.y, region.w, region.h);
-}
-
-/** Paints a decoded Frame onto the canvas, whole or only the Refresh's window. */
-function drawFrame(
-  canvas: HTMLCanvasElement,
-  frame: DisplayFrame | null,
-  window?: FrameWindow,
-): void {
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return;
-  }
-
-  const region = window ?? {
-    x: 0,
-    y: 0,
-    w: PANEL_WIDTH,
-    h: PANEL_HEIGHT,
-  };
-  const image = context.createImageData(region.w, region.h);
-  if (frame === null) {
-    image.data.fill(0xff);
-  } else {
-    for (let row = 0; row < region.h; row += 1) {
-      for (let column = 0; column < region.w; column += 1) {
-        const level =
-          frame.pixels[(region.y + row) * PANEL_WIDTH + region.x + column];
-        const shade = PANEL_SHADES[level] ?? 0xff;
-        const offset = (row * region.w + column) * 4;
-        image.data[offset] = shade;
-        image.data[offset + 1] = shade;
-        image.data[offset + 2] = shade;
-        image.data[offset + 3] = 0xff;
-      }
-    }
-  }
-  context.putImageData(image, region.x, region.y);
 }

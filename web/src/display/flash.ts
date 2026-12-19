@@ -2,7 +2,7 @@
  * The browser display's E-ink flash preference and refresh-paint policy
  * (ticket #102; web/SPEC.md → Browser display → Refresh look).
  *
- * Quiet repaint is the default: a new Frame paints immediately, whole panel for
+ * Quiet refresh is the default: a new Frame draws immediately, whole panel for
  * full/fast and only its window for partial, with no flash. When the owner
  * turns E-ink flash on, each new Refresh instead plays the emulator's existing
  * refresh animation at normal speed (1×): full flashes black then white before
@@ -21,12 +21,13 @@ import {
   type RefreshAnimation,
   type RefreshStep,
 } from '../emulator/refresh';
-import { WHOLE_PANEL, repaintRegion } from './paint';
+import { browserLocalStorage } from '../lib/browser-storage';
+import { refreshRegion } from './paint';
 
 /** The localStorage key the owner's E-ink flash choice is remembered under. */
 export const EINK_FLASH_KEY = 'paperboy.display.einkFlash';
 
-/** New profiles repaint quietly with no flash. */
+/** New profiles refresh quietly with no flash. */
 export const DEFAULT_EINK_FLASH = false;
 
 /** The slice of localStorage the E-ink flash preference uses. */
@@ -64,19 +65,7 @@ export function writeEinkFlash(
 
 /** The browser profile's localStorage, or null where unavailable. */
 export function browserEinkFlashStorage(): EinkFlashStorage | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  try {
-    const storage = window.localStorage;
-    storage.getItem(EINK_FLASH_KEY);
-    return {
-      getItem: (key) => storage.getItem(key),
-      setItem: (key, value) => storage.setItem(key, value),
-    };
-  } catch {
-    return null;
-  }
+  return browserLocalStorage();
 }
 
 /** What a new Frame should paint: immediately (quiet), or as an animation. */
@@ -93,22 +82,12 @@ export function framePaintPlan(
   einkFlash: boolean,
 ): FramePaintPlan {
   if (!einkFlash) {
-    return { mode: 'immediate', region: repaintRegion(frame) };
+    return { mode: 'immediate', region: refreshRegion(frame) };
   }
   return {
     mode: 'animated',
     animation: refreshAnimation(frame.refresh, 1),
   };
-}
-
-/** The rectangle one animation step paints: its window or the whole panel. */
-export function stepRegion(
-  step: Pick<RefreshStep, 'region'>,
-  frame: { readonly window?: FrameWindow },
-): FrameWindow {
-  return step.region === 'window' && frame.window !== undefined
-    ? frame.window
-    : WHOLE_PANEL;
 }
 
 /** The timer functions the paint schedule needs. */

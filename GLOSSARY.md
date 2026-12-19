@@ -5,7 +5,7 @@ A desk e-ink display that shows server-rendered information (calendar, AI usage,
 ## Hardware and delivery
 
 **Device**:
-One paperboy unit: either physical hardware (an EE05 board and its e-ink panel) or a browser display.
+One paperboy unit: either physical hardware (an EE05 board and its e-ink panel), a browser display, or an emulator.
 _Avoid_: display, screen, client
 
 **Browser display**:

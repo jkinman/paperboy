@@ -10,6 +10,8 @@
  * after mount, keeping its server render deterministic.
  */
 
+import { browserLocalStorage } from '../lib/browser-storage';
+
 /** Whether this page is running as an installed standalone web app. */
 export interface StandaloneSignals {
   readonly displayModeStandalone: boolean;
@@ -93,17 +95,5 @@ export function browserStandalone(): boolean {
 
 /** The browser's localStorage, or null where it is unavailable. */
 export function browserInstallHintStorage(): InstallHintStorage | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  try {
-    const storage = window.localStorage;
-    storage.getItem(INSTALL_HINT_DISMISSED_KEY);
-    return {
-      getItem: (key) => storage.getItem(key),
-      setItem: (key, value) => storage.setItem(key, value),
-    };
-  } catch {
-    return null;
-  }
+  return browserLocalStorage();
 }

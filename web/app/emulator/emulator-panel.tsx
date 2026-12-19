@@ -18,7 +18,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import { PANEL_HEIGHT, PANEL_WIDTH, type FrameWindow } from 'protocol';
+import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import {
   Card,
@@ -31,24 +31,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePanelZoom } from '@/components/use-panel-zoom';
 import {
+  NON_FULL_REFRESH_LIMIT,
+  shouldForceFull,
+} from '@/browser-device/core';
+import { drawFrame, paintStep } from '@/display/paint';
+import {
   browserStorage,
   createEmulator,
   emulatorEntryState,
   FACTORY_RESET_HOLD_MS,
   type Emulator,
-  type EmulatorFrame,
   type EmulatorState,
 } from '@/emulator/device';
-import {
-  NON_FULL_REFRESH_LIMIT,
-  refreshAnimation,
-  shouldForceFull,
-  type RefreshStep,
-} from '@/emulator/refresh';
+import { refreshAnimation } from '@/emulator/refresh';
 import { PANEL_ZOOMS, panelSize, zoomLabel } from '@/lib/panel-zoom';
-
-/** The panel's grays: black, dark gray, light gray, white — as e-ink shows them. */
-const PANEL_SHADES = [0x00, 0x55, 0xaa, 0xff] as const;
 
 /** How much faster than real time the debug controls can run the tab. */
 const SPEEDS = [1, 60, 600] as const;
@@ -586,74 +582,6 @@ function Fact({
       </dd>
     </div>
   );
-}
-
-/** The rectangle a refresh touches: a partial's window, or the whole panel. */
-function regionOf(window: FrameWindow | undefined): FrameWindow {
-  return window ?? { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT };
-}
-
-/** Paints one step of a refresh onto the canvas. */
-function paintStep(
-  canvas: HTMLCanvasElement,
-  step: RefreshStep,
-  frame: EmulatorFrame,
-): void {
-  const region = regionOf(step.region === 'window' ? frame.window : undefined);
-  if (step.look === 'frame') {
-    drawFrame(canvas, frame, region);
-    return;
-  }
-  fillRegion(canvas, step.look === 'flash-black' ? 0x00 : 0xff, region);
-}
-
-/** Paints a decoded frame onto the canvas, whole or only a partial's window. */
-function drawFrame(
-  canvas: HTMLCanvasElement | null,
-  frame: EmulatorFrame | null,
-  window?: FrameWindow,
-): void {
-  if (canvas === null) {
-    return;
-  }
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return;
-  }
-
-  const region = regionOf(window);
-  const image = context.createImageData(region.w, region.h);
-  if (frame === null) {
-    image.data.fill(0xff);
-  } else {
-    for (let row = 0; row < region.h; row += 1) {
-      for (let column = 0; column < region.w; column += 1) {
-        const level =
-          frame.pixels[(region.y + row) * PANEL_WIDTH + region.x + column];
-        const shade = PANEL_SHADES[level] ?? 0xff;
-        const offset = (row * region.w + column) * 4;
-        image.data[offset] = shade;
-        image.data[offset + 1] = shade;
-        image.data[offset + 2] = shade;
-        image.data[offset + 3] = 0xff;
-      }
-    }
-  }
-  context.putImageData(image, region.x, region.y);
-}
-
-/** Fills one rectangle with a solid gray, for a refresh's flash. */
-function fillRegion(
-  canvas: HTMLCanvasElement,
-  shade: number,
-  region: FrameWindow,
-): void {
-  const context = canvas.getContext('2d');
-  if (context === null) {
-    return;
-  }
-  context.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
-  context.fillRect(region.x, region.y, region.w, region.h);
 }
 
 /** A colour for the log's status, so a failure stands out. */

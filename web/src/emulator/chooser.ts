@@ -69,7 +69,13 @@ export function loadEmulatorChoices(
   return resolveEmulatorChoices(createEmulatorRegistry(storage).list(), devices);
 }
 
-/** The URL of a brand-new emulator: a fresh `emu-…` id at `/emulator/<hwId>`. */
-export function newEmulatorPath(): string {
-  return emulatorPath(newEmulatorHwId());
+/**
+ * Creates a brand-new emulator: mints a fresh `emu-…` id, saves its tokenless
+ * record in this browser so its URL enters normal pairing, and returns its
+ * `/emulator/<hwId>` path.
+ */
+export function createNewEmulatorPath(storage: BrowserDeviceStorage): string {
+  const hwId = newEmulatorHwId();
+  createEmulatorRegistry(storage).ensure(hwId);
+  return emulatorPath(hwId);
 }

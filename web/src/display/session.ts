@@ -21,10 +21,8 @@ import {
 import {
   createBrowserDisplay,
   type BrowserDisplay,
-  type DisplayFetch,
+  type BrowserDisplayOptions,
   type DisplayKey,
-  type DisplayStorage,
-  type DisplayTimers,
 } from './device';
 
 /** The tab guard scope shared by every `/display` tab in one browser profile. */
@@ -40,20 +38,7 @@ export interface DisplaySessionState {
   readonly display: BrowserDeviceState;
 }
 
-export interface DisplaySessionOptions {
-  /** The browser's `fetch`: the real one, or the in-process routes in a test. */
-  readonly fetch: DisplayFetch;
-  /** The browser profile's storage. */
-  readonly storage: DisplayStorage;
-  readonly timers?: DisplayTimers;
-  /** A fixed hardware id, for a test that wants a known unit. */
-  readonly hwId?: string;
-  /** Overrides the firmware identity the display reports. */
-  readonly fw?: string;
-  /** Starts with the network already simulated as down. */
-  readonly offline?: boolean;
-  /** Runs the device's clock this many times faster than real time (default 1). */
-  readonly speed?: number;
+export interface DisplaySessionOptions extends BrowserDisplayOptions {
   /** This tab's guard identity; generated when omitted. */
   readonly tabId?: string;
   /** The tab-coordination transport; the browser's when omitted. */
@@ -87,20 +72,9 @@ export interface DisplaySession {
 export function createDisplaySession(
   options: DisplaySessionOptions,
 ): DisplaySession {
-  const device: BrowserDisplay = createBrowserDisplay({
-    fetch: options.fetch,
-    storage: options.storage,
-    timers: options.timers,
-    hwId: options.hwId,
-    fw: options.fw,
-    offline: options.offline,
-    speed: options.speed,
-  });
-  const guard: TabGuard = createTabGuard({
-    scope: DISPLAY_TAB_SCOPE,
-    tabId: options.tabId,
-    transport: options.transport,
-  });
+  const { tabId, transport, ...displayOptions } = options;
+  const device: BrowserDisplay = createBrowserDisplay(displayOptions);
+  let guard: TabGuard | null = null;
 
   const serverState: DisplaySessionState = {
     tabStatus: 'idle',
@@ -108,7 +82,7 @@ export function createDisplaySession(
     display: device.getServerSnapshot(),
   };
   let state: DisplaySessionState = serverState;
-  let guardState: TabGuardState = guard.getState();
+  let guardState: TabGuardState = { status: 'idle', holderId: null };
   let activeStart: Promise<void> | null = null;
   const listeners = new Set<(state: DisplaySessionState) => void>();
 
@@ -143,29 +117,45 @@ export function createDisplaySession(
     await activeStart;
   }
 
+  function ensureGuard(): TabGuard {
+    if (guard !== null) {
+      return guard;
+    }
+    const created = createTabGuard({
+      scope: DISPLAY_TAB_SCOPE,
+      tabId,
+      transport,
+    });
+    created.subscribe((next) => {
+      guardState = next;
+      publish();
+      void syncActivity();
+    });
+    guard = created;
+    guardState = created.getState();
+    return created;
+  }
+
   device.subscribe(publish);
-  guard.subscribe((next) => {
-    guardState = next;
-    publish();
-    void syncActivity();
-  });
 
   return {
     async start() {
-      guard.acquire();
+      ensureGuard().acquire();
       await syncActivity();
     },
     async takeover() {
-      guard.takeover();
+      ensureGuard().takeover();
       await syncActivity();
     },
     stop() {
-      guard.release();
+      guard?.release();
       activeStart = null;
       device.stop();
     },
     close() {
-      guard.close();
+      const current = guard;
+      guard = null;
+      current?.close();
       activeStart = null;
       device.stop();
     },

@@ -12,7 +12,7 @@
 import { statusSchema, type PairRequest } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { BROWSER_DISPLAY_SETUP } from '../src/dashboard/devices';
+import { BROWSER_DISPLAY_PAIRING_GUIDE } from '../src/dashboard/devices';
 import { DEV_DEVICE_ID } from '../src/db/seed';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
@@ -363,10 +363,10 @@ describe('Devices page: browser Device presentation', () => {
   });
 });
 
-describe('Devices page: browser display setup card', () => {
+describe('Devices page: browser display pairing guide', () => {
   it('gives the /display URL, the Add to Home Screen step and the pairing-code step', () => {
-    expect(BROWSER_DISPLAY_SETUP.path).toBe('/display');
-    const steps = BROWSER_DISPLAY_SETUP.steps.join(' ');
+    expect(BROWSER_DISPLAY_PAIRING_GUIDE.path).toBe('/display');
+    const steps = BROWSER_DISPLAY_PAIRING_GUIDE.steps.join(' ');
     expect(steps).toContain('/display');
     expect(steps).toMatch(/Add to Home Screen/i);
     expect(steps).toMatch(/pairing code/i);
