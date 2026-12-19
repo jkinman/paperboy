@@ -296,6 +296,50 @@ describe('browser display status and lifecycle', () => {
     expect(state.frame!.pixels).toEqual(pixels);
     expect(state.lastError).toContain('network down');
   });
+
+  it('ignores Next and Mode after three failures but accepts Full with ?full=1 and retries', async () => {
+    const api = await harness();
+    let failing = false;
+    const tab = openDisplay(api, {
+      fetch: (input, init) =>
+        failing
+          ? Promise.reject(new Error('network down'))
+          : api.request(input, init),
+    });
+    await tab.display.start();
+    await api.dashboard.pairByCode(tab.display.getState().pairingCode!);
+    await tab.timers.fire();
+
+    failing = true;
+    await fireTimes(tab.timers, 3);
+    expect(tab.display.getState().failedAttempts).toBe(3);
+
+    // Key1 (`next`) and Key2 (`mode`) are ignored after three failures.
+    const requestsBefore = tab.requests.length;
+    await tab.display.pressKey('next');
+    await tab.display.pressKey('mode');
+    expect(tab.requests.length).toBe(requestsBefore);
+
+    // Key3's short press (`full`) still asks for `?full=1` and schedules a retry.
+    await tab.display.pressKey('full');
+    expect(
+      tab.requests.some((request) => request.input === '/api/v1/frame?full=1'),
+    ).toBe(true);
+    expect(tab.display.getState().failedAttempts).toBe(4);
+    expect(tab.timers.pendingMs).toBe(300_000);
+
+    // Recovering the network lets the retry succeed and clears the badge.
+    failing = false;
+    await tab.timers.fire();
+    const state = tab.display.getState();
+    expect(state.failedAttempts).toBe(0);
+    expect(state.offlineBadge).toBe(false);
+    expect(state.log[0]).toMatchObject({
+      method: 'GET',
+      path: '/api/v1/frame',
+      status: 304,
+    });
+  });
 });
 
 describe('browser display repaint', () => {
