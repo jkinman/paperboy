@@ -49,7 +49,7 @@ One Next.js app does all the server-side work:
 | Widget | Source(s) | Notes |
 |---|---|---|
 | **Calendar** | ICS private URLs (Doppler) | Agenda for today and the next few days; merges several calendars |
-| **Weather + precipitation** | Open-Meteo (no key) | Coarse location set in the dashboard. Today's high and low, current conditions, and a **24-hour precipitation-chance chart** (hourly probability bars, 0–100%) |
+| **Weather + precipitation** | Open-Meteo (no key) | Coarse location set in the dashboard. One Weather widget with per-instance choices for the location, condition icon, condition text, current temperature, today's high and low, and a **24-hour precipitation-chance chart** (bars or line, 0–100%) |
 | **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/credits`) | See below |
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 

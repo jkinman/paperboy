@@ -14,8 +14,10 @@ import {
   type WidgetData,
 } from '../src/rendering';
 import {
+  DEFAULT_WEATHER_SETTINGS,
   WIDGET_SETTINGS_SCHEMAS,
   parseWidgetSettings,
+  readWeatherSettings,
 } from '../src/rendering/widget-settings';
 
 const AT = new Date('2026-12-18T12:00:00.000Z');
@@ -111,6 +113,41 @@ describe('per-widget settings schemas', () => {
 
     const hello = parseWidgetSettings('hello', { days: 3 });
     expect(hello.ok).toBe(false);
+  });
+
+  it('accepts Weather display choices and rejects unknown or mistyped keys', () => {
+    const settings = {
+      showIcon: false,
+      showPrecipitation: true,
+      precipitationStyle: 'line',
+    };
+    expect(parseWidgetSettings('weather', settings)).toEqual({
+      ok: true,
+      settings,
+    });
+    expect(parseWidgetSettings('weather', {})).toEqual({
+      ok: true,
+      settings: undefined,
+    });
+    expect(
+      parseWidgetSettings('weather', { precipitationStyle: 'dots' }).ok,
+    ).toBe(false);
+    expect(parseWidgetSettings('weather', { showIcon: 'yes' }).ok).toBe(false);
+    expect(parseWidgetSettings('weather', { showRain: true }).ok).toBe(false);
+  });
+
+  it('fills Weather defaults for unset or invalid stored settings', () => {
+    expect(readWeatherSettings(undefined)).toEqual(DEFAULT_WEATHER_SETTINGS);
+    expect(
+      readWeatherSettings({ showIcon: false, precipitationStyle: 'line' }),
+    ).toEqual({
+      ...DEFAULT_WEATHER_SETTINGS,
+      showIcon: false,
+      precipitationStyle: 'line',
+    });
+    expect(readWeatherSettings({ precipitationStyle: 'dots' })).toEqual(
+      DEFAULT_WEATHER_SETTINGS,
+    );
   });
 });
 

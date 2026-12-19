@@ -24,6 +24,40 @@ export const gaugeSettingsSchema = z.strictObject({
 
 export type GaugeSettings = z.infer<typeof gaugeSettingsSchema>;
 
+/** The precipitation chart styles the Weather widget can draw. */
+export const PRECIPITATION_STYLES = ['bars', 'line'] as const;
+
+export type PrecipitationStyle = (typeof PRECIPITATION_STYLES)[number];
+
+/** The parts of the forecast a Weather widget can show or hide. */
+export const weatherSettingsSchema = z.strictObject({
+  showLocation: z.boolean().optional(),
+  showIcon: z.boolean().optional(),
+  showCondition: z.boolean().optional(),
+  showTemperature: z.boolean().optional(),
+  showHighLow: z.boolean().optional(),
+  showPrecipitation: z.boolean().optional(),
+  precipitationStyle: z.enum(PRECIPITATION_STYLES).optional(),
+});
+
+export type WeatherSettings = z.infer<typeof weatherSettingsSchema>;
+
+/** The complete Weather display choices after defaults are filled in. */
+export type ResolvedWeatherSettings = Readonly<
+  Required<WeatherSettings>
+>;
+
+/** What a Weather widget shows when it has no stored settings. */
+export const DEFAULT_WEATHER_SETTINGS: ResolvedWeatherSettings = {
+  showLocation: true,
+  showIcon: true,
+  showCondition: true,
+  showTemperature: true,
+  showHighLow: true,
+  showPrecipitation: true,
+  precipitationStyle: 'bars',
+};
+
 /** No options yet: empty objects only. */
 const noSettingsSchema = z.strictObject({});
 
@@ -33,7 +67,7 @@ export const WIDGET_SETTINGS_SCHEMAS: Readonly<
 > = {
   hello: noSettingsSchema,
   calendar: noSettingsSchema,
-  weather: noSettingsSchema,
+  weather: weatherSettingsSchema,
   gauge: gaugeSettingsSchema,
   'gauge-sparkline': gaugeSettingsSchema,
   'openrouter-models': noSettingsSchema,
@@ -81,4 +115,18 @@ export function readGaugeSettings(
 ): GaugeSettings {
   const parsed = gaugeSettingsSchema.safeParse(raw ?? {});
   return parsed.success ? parsed.data : {};
+}
+
+/**
+ * The weather display choices a rendered instance carries, with defaults filled
+ * in. Stored settings are already validated on save; invalid legacy data falls
+ * back to the defaults instead of breaking the whole frame.
+ */
+export function readWeatherSettings(
+  raw: Readonly<Record<string, unknown>> | undefined,
+): ResolvedWeatherSettings {
+  const parsed = weatherSettingsSchema.safeParse(raw ?? {});
+  return parsed.success
+    ? { ...DEFAULT_WEATHER_SETTINGS, ...parsed.data }
+    : DEFAULT_WEATHER_SETTINGS;
 }

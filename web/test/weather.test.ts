@@ -16,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  WIDGETS,
   render,
-  weatherConditionsWidget,
-  weatherPrecipitationWidget,
+  weatherQuantiseRegions,
   weatherWidget,
   type WidgetData,
 } from '../src/rendering';
@@ -247,47 +247,78 @@ describe('the weather layout golden frames', () => {
     expect(second.bw1).toEqual(first.bw1);
   });
 
-  it('draws the conditions and the chart from the single Weather widget', async () => {
-    const data = await weatherFrameData('open-meteo-rainy', LONDON);
-    const single = await render(
-      {
-        id: 'weather-widget',
-        widgets: [
-          {
-            id: 'weather',
-            type: 'weather',
-            widget: weatherWidget,
-            box: { x: 0, y: 0, w: 800, h: 480 },
-            quantise: 'threshold',
-          },
-        ],
-      },
-      data,
-    );
-    const split = await render(
-      {
-        id: 'weather-split',
-        widgets: [
-          {
-            id: 'conditions',
-            type: 'weather',
-            widget: weatherConditionsWidget,
-            box: { x: 0, y: 0, w: 800, h: 170 },
-            quantise: 'threshold',
-          },
-          {
-            id: 'chart',
-            type: 'weather-precipitation',
-            widget: weatherPrecipitationWidget,
-            box: { x: 0, y: 170, w: 800, h: 310 },
-            quantise: 'threshold',
-          },
-        ],
-      },
-      data,
-    );
+  it('offers one Weather widget with configurable sections', async () => {
+    expect(WIDGETS.weather).toBe(weatherWidget);
+    expect(WIDGETS['weather-precipitation']).toBeUndefined();
 
-    expect(single.gray2).toEqual(split.gray2);
-    expect(single.bw1).toEqual(split.bw1);
+    const data = await weatherFrameData('open-meteo-rainy', LONDON);
+    const full = await weatherFrame(data, undefined);
+    const conditionsOnly = await weatherFrame(data, { showPrecipitation: false });
+    const chartOnly = await weatherFrame(data, {
+      showLocation: false,
+      showIcon: false,
+      showCondition: false,
+      showTemperature: false,
+      showHighLow: false,
+    });
+    const lineChart = await weatherFrame(data, { precipitationStyle: 'line' });
+    const noIcon = await weatherFrame(data, { showIcon: false });
+
+    expect(conditionsOnly.gray2).not.toEqual(full.gray2);
+    expect(chartOnly.gray2).not.toEqual(full.gray2);
+    expect(lineChart.gray2).not.toEqual(full.gray2);
+    expect(noIcon.gray2).not.toEqual(full.gray2);
+
+    // Every section can be hidden without breaking the renderer.
+    const empty = await weatherFrame(data, {
+      showLocation: false,
+      showIcon: false,
+      showCondition: false,
+      showTemperature: false,
+      showHighLow: false,
+      showPrecipitation: false,
+    });
+    expect(empty.gray2).toHaveLength(96_000);
+  });
+
+  it('quantises weather text crisp and dithers only the chart', () => {
+    const box = { x: 0, y: 0, w: 800, h: 480 };
+    expect(weatherQuantiseRegions(box, undefined)).toEqual([
+      { x: 0, y: 0, w: 800, h: 170, mode: 'threshold' },
+      { x: 0, y: 170, w: 800, h: 310, mode: 'dither' },
+    ]);
+    expect(
+      weatherQuantiseRegions(box, { showPrecipitation: false }),
+    ).toEqual([{ ...box, mode: 'threshold' }]);
+    expect(
+      weatherQuantiseRegions(box, {
+        showLocation: false,
+        showIcon: false,
+        showCondition: false,
+        showTemperature: false,
+        showHighLow: false,
+      }),
+    ).toEqual([{ ...box, mode: 'dither' }]);
   });
 });
+
+async function weatherFrame(
+  data: WidgetData,
+  settings: Readonly<Record<string, unknown>> | undefined,
+): Promise<{ readonly gray2: Uint8Array }> {
+  return render(
+    {
+      id: 'weather-settings',
+      widgets: [
+        {
+          id: 'weather',
+          type: 'weather',
+          widget: weatherWidget,
+          settings,
+          box: { x: 0, y: 0, w: 800, h: 480 },
+        },
+      ],
+    },
+    data,
+  );
+}
