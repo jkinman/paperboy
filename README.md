@@ -5,7 +5,7 @@ A desk-sized e-ink smart display, built from scratch. Every few minutes it gets 
 - **Device:** a Seeed EE05 board (ESP32-S3 built in) driving a 7.5" 800×480 4-gray e-ink panel, powered by a single 18650 cell and recharged over USB-C.
 - **Web app:** one Next.js app on Vercel. It fetches data, renders frames, serves devices, and hosts the dashboard and a device emulator.
 
-> Status: early design. Nothing is built yet. See [`research/`](research/) and [`docs/`](docs/).
+> Status: the web app (server, dashboard, emulator, browser display) runs on Vercel; the firmware is in progress. See [`research/`](research/) and [`docs/`](docs/).
 
 ## How it works
 
