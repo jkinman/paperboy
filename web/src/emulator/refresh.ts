@@ -13,13 +13,17 @@
  *   real time.
  * - {@link shouldForceFull}: after five non-full refreshes the device turns the
  *   next one into a full by fetching `GET /frame?full=1` (protocol/SPEC.md →
- *   Refresh policy).
+ *   Refresh policy). The rule lives in the shared browser-device core and is
+ *   re-exported here for the emulator panel and tests.
  *
- * The device module ({@link ./device}) uses the rule to build its poll path; the
- * panel ({@link ../../app/emulator/emulator-panel}) uses the animation.
+ * The shared core ({@link ../browser-device/core}) uses the rule to build its
+ * poll path; the panel ({@link ../../app/emulator/emulator-panel}) uses the
+ * animation.
  */
 
 import type { RefreshKind } from 'protocol';
+
+export { NON_FULL_REFRESH_LIMIT, shouldForceFull } from '../browser-device/core';
 
 /**
  * How long each refresh takes on the panel, in real milliseconds, at normal
@@ -31,12 +35,6 @@ export const REFRESH_DURATIONS_MS: Readonly<Record<RefreshKind, number>> = {
   fast: 1_500,
   partial: 300,
 };
-
-/**
- * Consecutive non-full refreshes the device draws before it forces the next one
- * full (protocol/SPEC.md → Refresh policy: "after 5 non-full refreshes").
- */
-export const NON_FULL_REFRESH_LIMIT = 5;
 
 /** Where a step of a refresh paints. */
 export type RefreshRegion = 'panel' | 'window';
@@ -113,12 +111,4 @@ export function refreshAnimation(
       atMs: Math.round(step.atMs / scale),
     })),
   };
-}
-
-/**
- * Whether a device that has drawn `nonFullRefreshes` frames since its last full
- * must turn the next refresh into a full (`GET /frame?full=1`).
- */
-export function shouldForceFull(nonFullRefreshes: number): boolean {
-  return nonFullRefreshes >= NON_FULL_REFRESH_LIMIT;
 }
