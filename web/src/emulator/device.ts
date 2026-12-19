@@ -27,7 +27,7 @@ import {
 } from './registry';
 
 export * from '../browser-device/core';
-export { browserStorage } from './registry';
+export { browserStorage, emulatorEntryState } from './registry';
 
 /** The firmware version the emulator reports; like a device it always sends one. */
 export const EMULATOR_FW = 'emulator/0.1.0';
