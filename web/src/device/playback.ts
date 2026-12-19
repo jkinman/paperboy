@@ -29,6 +29,7 @@ import { readSettings } from '../settings/settings';
 import { findDeviceById } from './devices';
 import {
   listDeviceLayouts,
+  resolveDeviceLayoutIndex,
   showDeviceLayout,
   type DeviceLayoutEntry,
 } from './layouts';
@@ -94,7 +95,7 @@ export async function resolveDeviceLayout(
     return fallback(device);
   }
 
-  const entry = entries[resolveIndex(device, entries, now)];
+  const entry = entries[resolveDeviceLayoutIndex(device, entries, now)];
   const stored = await getLayout(db, entry.layoutId);
   if (stored === null) {
     return fallback(device);
@@ -187,53 +188,6 @@ export async function toggleDeviceMode(
   const mode: DeviceMode = device.mode === 'cycling' ? 'pinned' : 'cycling';
   await setDeviceMode(db, device.id, mode, now);
   return mode;
-}
-
-/** The index into `entries` the device is on at `now`. */
-function resolveIndex(
-  device: DeviceRecord,
-  entries: readonly DeviceLayoutEntry[],
-  now: Date,
-): number {
-  const found = entries.findIndex(
-    (entry) => entry.layoutId === device.activeLayoutId,
-  );
-  const start = found === -1 ? 0 : found;
-
-  if (device.mode === 'pinned') {
-    return start;
-  }
-
-  const anchor = device.dwellStartedAt ?? now;
-  let elapsedMs = now.getTime() - anchor.getTime();
-  if (elapsedMs <= 0) {
-    return start;
-  }
-
-  // Skip whole cycles first, so a device that has been away a long time lands in
-  // one pass rather than one step per dwell.
-  const cycleMs = entries.reduce(
-    (sum, entry) => sum + entry.dwellSeconds * 1000,
-    0,
-  );
-  if (cycleMs > 0) {
-    elapsedMs -= Math.floor(elapsedMs / cycleMs) * cycleMs;
-  }
-
-  let index = start;
-  let guard = 0;
-  while (
-    elapsedMs >= entries[index].dwellSeconds * 1000 &&
-    guard < entries.length
-  ) {
-    if (entries[index].dwellSeconds <= 0) {
-      break;
-    }
-    elapsedMs -= entries[index].dwellSeconds * 1000;
-    index = (index + 1) % entries.length;
-    guard += 1;
-  }
-  return index;
 }
 
 /** The hello layout, for a device with no layouts. */

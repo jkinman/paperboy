@@ -9,13 +9,19 @@
  */
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import type { DeviceSummary } from '@/dashboard/devices';
 import { DEFAULT_DWELL_SECONDS } from '@/layouts';
 import type { LayoutOption } from '@/dashboard/layouts';
+import { MAX_DWELL_SECONDS, MIN_DWELL_SECONDS } from '@/device/dwell';
 
 import {
   addLayoutAction,
+  moveLayoutAction,
+  removeLayoutAction,
   setBadgeAction,
+  setLayoutDwellAction,
   setModeAction,
   showLayoutAction,
 } from './device-controls-actions';
@@ -72,34 +78,127 @@ export function DeviceControls({
             No layouts yet — showing Hello.
           </p>
         ) : (
-          <ol className="flex flex-col gap-1 text-sm">
+          <ol className="flex flex-col gap-2 text-sm">
             {device.layouts.map((entry, index) => {
               const isCurrent =
                 device.activeLayoutId === entry.layoutId ||
                 (device.activeLayoutId === null && index === 0);
+              const isFirst = index === 0;
+              const isLast = index === device.layouts.length - 1;
+              const dwellFieldId = `dwell-${device.id}-${entry.layoutId}`;
               return (
                 <li
                   key={entry.layoutId}
-                  className="flex flex-wrap items-center justify-between gap-2"
+                  className="flex flex-col gap-2 border-t pt-2"
                 >
-                  <span>
-                    {entry.layoutName}
-                    {isCurrent ? (
-                      <span className="ml-2 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                        Current
-                      </span>
-                    ) : null}
-                  </span>
-                  <form action={showLayoutAction}>
-                    <input type="hidden" name="deviceId" value={device.id} />
-                    <input
-                      type="hidden"
-                      name="layoutId"
-                      value={entry.layoutId}
-                    />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {entry.layoutName}
+                      {isCurrent ? (
+                        <span className="ml-2 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+                          Current
+                        </span>
+                      ) : null}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <form
+                        action={moveLayoutAction.bind(
+                          null,
+                          device.id,
+                          entry.layoutId,
+                          'up',
+                        )}
+                      >
+                        <Button
+                          type="submit"
+                          size="icon"
+                          variant="outline"
+                          disabled={isFirst}
+                          aria-label={`Move ${entry.layoutName} up`}
+                        >
+                          ↑
+                        </Button>
+                      </form>
+                      <form
+                        action={moveLayoutAction.bind(
+                          null,
+                          device.id,
+                          entry.layoutId,
+                          'down',
+                        )}
+                      >
+                        <Button
+                          type="submit"
+                          size="icon"
+                          variant="outline"
+                          disabled={isLast}
+                          aria-label={`Move ${entry.layoutName} down`}
+                        >
+                          ↓
+                        </Button>
+                      </form>
+                      <form action={showLayoutAction}>
+                        <input
+                          type="hidden"
+                          name="deviceId"
+                          value={device.id}
+                        />
+                        <input
+                          type="hidden"
+                          name="layoutId"
+                          value={entry.layoutId}
+                        />
+                        <Button type="submit" size="sm" variant="outline">
+                          Show now
+                        </Button>
+                      </form>
+                      <form
+                        action={removeLayoutAction.bind(
+                          null,
+                          device.id,
+                          entry.layoutId,
+                        )}
+                      >
+                        <Button type="submit" size="sm" variant="outline">
+                          Remove
+                        </Button>
+                      </form>
+                    </div>
+                  </div>
+                  <form
+                    action={setLayoutDwellAction.bind(
+                      null,
+                      device.id,
+                      entry.layoutId,
+                    )}
+                    className="flex flex-wrap items-end gap-2"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <Label
+                        htmlFor={dwellFieldId}
+                        className="text-xs text-muted-foreground"
+                      >
+                        Dwell (s)
+                      </Label>
+                      <Input
+                        id={dwellFieldId}
+                        name="dwellSeconds"
+                        type="number"
+                        min={MIN_DWELL_SECONDS}
+                        max={MAX_DWELL_SECONDS}
+                        placeholder={String(DEFAULT_DWELL_SECONDS)}
+                        defaultValue={entry.dwellOverride ?? ''}
+                        className="h-8 w-24"
+                      />
+                    </div>
                     <Button type="submit" size="sm" variant="outline">
-                      Show now
+                      Save
                     </Button>
+                    <span className="text-xs text-muted-foreground">
+                      {entry.dwellOverride === null
+                        ? `Default (${Math.round(DEFAULT_DWELL_SECONDS / 60)} min)`
+                        : `${entry.dwellOverride} s`}
+                    </span>
                   </form>
                 </li>
               );
