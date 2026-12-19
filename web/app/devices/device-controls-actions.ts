@@ -6,13 +6,13 @@ import { runtimeDeps } from '@/api/runtime';
 import type { DeviceMode } from '@/db/schema';
 import { setDeviceBadge, setDeviceDwell } from '@/device/devices';
 import { parseDwell } from '@/device/dwell';
+import { setDeviceMode } from '@/device/playback';
 import {
+  DEFAULT_DWELL_SECONDS,
   addDeviceLayout,
   moveDeviceLayout,
   removeDeviceLayout,
-} from '@/device/layouts';
-import { setDeviceMode } from '@/device/playback';
-import { DEFAULT_DWELL_SECONDS } from '@/layouts';
+} from '@/layouts';
 
 export async function setModeAction(
   deviceId: string,

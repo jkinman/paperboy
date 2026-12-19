@@ -19,7 +19,7 @@ import {
   type DeviceSummary,
   type DeviceViewLinkSummary,
 } from '@/dashboard/devices';
-import { listLayoutOptions, type LayoutOption } from '@/dashboard/layouts';
+import { listLayoutOptions, type LayoutOption } from '@/layouts';
 
 import {
   forceFullRefreshAction,

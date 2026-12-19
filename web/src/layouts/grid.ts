@@ -1,8 +1,9 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
-import type { StoredWidgetInstance } from '../layouts/types';
 import { clamp } from '../lib/clamp';
 import type { WidgetBox } from '../rendering/types';
+
+import type { StoredWidgetInstance } from './types';
 
 export const GRID_COLUMNS = 4;
 export const GRID_ROWS = 3;

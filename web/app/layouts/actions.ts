@@ -9,7 +9,7 @@ import {
   previewPng,
   renameLayoutForEditor,
   saveLayout,
-} from '@/dashboard/layouts';
+} from '@/layouts';
 import type { StoredWidgetInstance } from '@/layouts/types';
 
 export interface SaveLayoutState {

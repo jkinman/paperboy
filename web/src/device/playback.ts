@@ -2,15 +2,15 @@ import { eq } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { devices, type DeviceMode, type DeviceRow } from '../db/schema';
-import { getLayout, toRenderLayout } from '../layouts';
-import { helloLayout, type Layout } from '../rendering';
-import { findDeviceById } from './devices';
 import {
   listDeviceLayouts,
   resolveDeviceLayoutIndex,
   showDeviceLayout,
   type DeviceLayoutEntry,
-} from './layouts';
+} from '../layouts/device';
+import { getLayout, toRenderLayout } from '../layouts/store';
+import { helloLayout, type Layout } from '../rendering';
+import { findDeviceById } from './devices';
 
 export type DeviceRecord = DeviceRow;
 

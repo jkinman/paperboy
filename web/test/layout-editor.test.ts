@@ -1,6 +1,7 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { storedWidgetData } from '../src/frame/inputs';
 import {
   GRID_CELL_HEIGHT,
   GRID_CELL_WIDTH,
@@ -15,11 +16,10 @@ import {
   resizeWidget,
   setWidgetSettings,
   snapBox,
-} from '../src/dashboard/layouts';
-import { storedWidgetData } from '../src/frame/inputs';
-import { toRenderLayout } from '../src/layouts';
+  toRenderLayout,
+} from '../src/layouts';
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { render, type WidgetBox } from '../src/rendering';
+import { WIDGETS, render, type WidgetBox } from '../src/rendering';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -54,6 +54,8 @@ async function deviceOn(
   await api.dashboard.addLayout('dev', layout.id);
   return layout.id;
 }
+
+const FULL = { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT };
 
 describe('the layout grid', () => {
   it('is 4 x 3 cells of 200 x 160 that fill the 800 x 480 panel', () => {
@@ -214,19 +216,213 @@ describe('placing widgets on the grid', () => {
   });
 });
 
+describe('the Layout editor screen', () => {
+  it('lists the layouts with their widget counts and creates a new one to edit', async () => {
+    const api = await harness();
+    const seeded = await api.seedLayout({
+      id: 'home',
+      name: 'Home',
+      widgets: [widget('a', cellsToBox({ col: 0, row: 0, cols: 1, rows: 1 }))],
+    });
+
+    const before = await api.dashboard.layouts.list();
+    expect(before.map((layout) => layout.id)).toEqual([seeded.id]);
+    expect(before[0].name).toBe('Home');
+    expect(before[0].widgetCount).toBe(1);
+    expect(before[0].updatedAt).toBeInstanceOf(Date);
+
+    const created = await api.dashboard.layouts.create('Desk');
+    expect(created.name).toBe('Desk');
+    expect(created.widgets).toEqual([]);
+
+    const listed = await api.dashboard.layouts.list();
+    expect(listed.map((layout) => layout.name)).toEqual(['Home', 'Desk']);
+
+    expect((await api.dashboard.layouts.get(created.id))?.id).toBe(created.id);
+    expect(await api.dashboard.layouts.get('missing')).toBeNull();
+
+    await api.dashboard.layouts.rename(created.id, 'Desk v2');
+    expect((await api.dashboard.layouts.get(created.id))?.name).toBe('Desk v2');
+    expect(await api.dashboard.layouts.rename('missing', 'Nope')).toBe(false);
+  });
+
+  it('offers every registered widget type to add, with a label and a default size', async () => {
+    const api = await harness();
+
+    const options = api.dashboard.layouts.options();
+
+    expect(options.map((option) => option.type).sort()).toEqual(
+      Object.keys(WIDGETS).sort(),
+    );
+    for (const option of options) {
+      expect(option.label).not.toBe('');
+      expect(option.defaultCols).toBeGreaterThanOrEqual(1);
+      expect(option.defaultRows).toBeGreaterThanOrEqual(1);
+      expect(option.defaultCols).toBeLessThanOrEqual(4);
+      expect(option.defaultRows).toBeLessThanOrEqual(3);
+      expect(Array.isArray(option.settingsFields)).toBe(true);
+      expect(option.settingsHelp).not.toBe('');
+    }
+
+    expect(options.some((option) => option.type === 'weather-precipitation')).toBe(
+      false,
+    );
+    const weather = options.find((option) => option.type === 'weather');
+    expect(weather).toEqual(
+      expect.objectContaining({
+        label: 'Weather',
+        defaultCols: 4,
+        defaultRows: 3,
+      }),
+    );
+    expect(weather?.settingsFields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showIcon',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showTemperature',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showPrecipitation',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'select',
+          name: 'precipitationStyle',
+          defaultValue: 'bars',
+          choices: [
+            { value: 'bars', label: 'Bars' },
+            { value: 'line', label: 'Line' },
+          ],
+        }),
+      ]),
+    );
+
+    const gauge = options.find((option) => option.type === 'gauge');
+    expect(gauge?.settingsFields).toEqual([
+      expect.objectContaining({
+        kind: 'select',
+        name: 'provider',
+        choices: expect.arrayContaining([
+          expect.objectContaining({ value: 'openrouter' }),
+          expect.objectContaining({ value: 'anthropic' }),
+        ]),
+      }),
+    ]);
+  });
+
+  it('re-renders the device on a settings-only edit', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'full',
+      name: 'Full',
+      widgets: [
+        widget('gauge', FULL, {
+          type: 'gauge',
+          settings: { provider: 'openrouter' },
+        }),
+      ],
+    });
+    await api.dashboard.addLayout('dev', layout.id);
+
+    const before = await api.device().getFrame();
+
+    const saved = await api.dashboard.layouts.save(layout.id, [
+      widget('gauge', FULL, { type: 'gauge', settings: { provider: 'anthropic' } }),
+    ]);
+    expect(saved.ok).toBe(true);
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(200);
+    expect(after.etag).not.toBe(before.etag);
+  });
+
+  it('saves Weather display choices and re-renders when they change', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'weather-layout',
+      name: 'Weather',
+      widgets: [
+        widget('weather', FULL, {
+          type: 'weather',
+          settings: { showIcon: false },
+        }),
+      ],
+    });
+    await api.dashboard.addLayout('dev', layout.id);
+    const before = await api.device().getFrame();
+
+    const settings = {
+      showIcon: false,
+      showPrecipitation: true,
+      precipitationStyle: 'line',
+    };
+    const saved = await api.dashboard.layouts.save(layout.id, [
+      widget('weather', FULL, { type: 'weather', settings }),
+    ]);
+    expect(saved.ok).toBe(true);
+    if (saved.ok) {
+      expect(saved.layout.widgets[0].settings).toEqual(settings);
+    }
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(200);
+    expect(after.etag).not.toBe(before.etag);
+  });
+
+  it('refuses invalid per-widget settings before writing anything', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'full',
+      name: 'Full',
+      widgets: [
+        widget('gauge', FULL, {
+          type: 'gauge',
+          settings: { provider: 'openrouter' },
+        }),
+      ],
+    });
+    await api.dashboard.addLayout('dev', layout.id);
+    const before = await api.device().getFrame();
+
+    const rejected = await api.dashboard.layouts.save(layout.id, [
+      widget('gauge', FULL, { type: 'gauge', settings: { provider: 'clog' } }),
+    ]);
+    expect(rejected).toEqual(
+      expect.objectContaining({
+        ok: false,
+        reason: 'invalidSettings',
+        id: 'gauge',
+      }),
+    );
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(304);
+  });
+});
+
 describe('saving a layout updates devices on their next poll', () => {
   it('re-renders the device showing an edited layout', async () => {
     const api = await harness();
-    const layoutId = await deviceOn(api, [
-      widget('hello', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }),
-    ]);
+    const layoutId = await deviceOn(api, [widget('hello', FULL)]);
 
     const before = await api.device().getFrame();
     expect(before.status).toBe(200);
     expect(before.refresh).toBe('full');
 
     const saved = await api.dashboard.layouts.save(layoutId, [
-      widget('hello', { x: PANEL_WIDTH / 2, y: 0, w: PANEL_WIDTH / 2, h: PANEL_HEIGHT }),
+      widget('hello', {
+        x: PANEL_WIDTH / 2,
+        y: 0,
+        w: PANEL_WIDTH / 2,
+        h: PANEL_HEIGHT,
+      }),
     ]);
     expect(saved.ok).toBe(true);
 
@@ -238,9 +434,7 @@ describe('saving a layout updates devices on their next poll', () => {
 
   it('refuses overlapping widgets, leaving the device frame unchanged', async () => {
     const api = await harness();
-    const layoutId = await deviceOn(api, [
-      widget('hello', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }),
-    ]);
+    const layoutId = await deviceOn(api, [widget('hello', FULL)]);
     const before = await api.device().getFrame();
 
     const clash = await api.dashboard.layouts.save(layoutId, [
@@ -273,9 +467,12 @@ describe('the editor preview is the real server-rendered frame', () => {
     expect(preview.png).toEqual(direct.png);
     expect(preview.gray2).toEqual(direct.gray2);
     expect(preview.bw1).toEqual(direct.bw1);
-
     expect(Array.from(preview.png.subarray(0, 8))).toEqual([
       137, 80, 78, 71, 13, 10, 26, 10,
     ]);
+
+    const png = await api.dashboard.layouts.previewPng(widgets);
+    expect(Buffer.from(png, 'base64')).toEqual(Buffer.from(direct.png));
+    expect(png.startsWith('data:image/png;base64,')).toBe(false);
   });
 });
