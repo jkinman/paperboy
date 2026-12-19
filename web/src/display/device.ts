@@ -11,8 +11,9 @@
 
 import {
   createBrowserDevice,
-  memoryStorage,
+  realTimers,
   type BrowserDevice,
+  type BrowserDeviceConnectionOptions,
   type BrowserDeviceFetch,
   type BrowserDeviceFrame,
   type BrowserDeviceKey,
@@ -21,11 +22,17 @@ import {
   type BrowserDeviceStorage,
   type BrowserDeviceTimers,
 } from '../browser-device/core';
+import {
+  BROWSER_DISPLAY_FW_PREFIX,
+  BROWSER_DISPLAY_HW_ID_PREFIX,
+} from '../device/kind';
+import { browserStorage } from '../lib/browser-storage';
+import { randomId } from '../lib/random-id';
 
 export * from '../browser-device/core';
 
 /** The firmware identity the browser display reports. */
-export const DISPLAY_FW = 'display/0.1.0';
+export const DISPLAY_FW = `${BROWSER_DISPLAY_FW_PREFIX}0.1.0`;
 
 /** The browser-profile keys: one identity per profile, shared by all tabs. */
 const TOKEN_KEY = 'paperboy.display.token';
@@ -48,14 +55,6 @@ export type DisplayStorage = BrowserDeviceStorage;
 /** The shell's timers; the browser's `setTimeout` outside tests. */
 export type DisplayTimers = BrowserDeviceTimers;
 
-/** The real timers, for the browser. */
-const realTimers: DisplayTimers = {
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => {
-    globalThis.clearTimeout(handle as number);
-  },
-};
-
 /** `pairing` until the token is collected, then `ready`. */
 export type DisplayPhase = BrowserDevicePhase;
 
@@ -68,20 +67,10 @@ export type DisplayFrame = BrowserDeviceFrame;
 /** Everything the `/display` shell renders from the device. */
 export type DisplayState = BrowserDeviceState;
 
-export interface BrowserDisplayOptions {
-  /** The browser's `fetch`: the real one, or the in-process routes in a test. */
-  readonly fetch: DisplayFetch;
-  /** The browser profile's storage. */
-  readonly storage: DisplayStorage;
-  readonly timers?: DisplayTimers;
+export interface BrowserDisplayOptions
+  extends BrowserDeviceConnectionOptions {
   /** A fixed hardware id, for a test that wants a known unit. */
   readonly hwId?: string;
-  /** Overrides the firmware identity the display reports. */
-  readonly fw?: string;
-  /** Starts with the network already simulated as down. */
-  readonly offline?: boolean;
-  /** Runs the device's clock this many times faster than real time (default 1). */
-  readonly speed?: number;
 }
 
 /** The browser device the `/display` shell drives. */
@@ -94,29 +83,7 @@ export type BrowserDisplay = BrowserDevice;
  * and lives only as long as the page.
  */
 export function displayStorage(): DisplayStorage {
-  if (typeof window === 'undefined') {
-    return memoryStorage();
-  }
-  try {
-    const storage = window.localStorage;
-    storage.getItem(TOKEN_KEY);
-    return {
-      get: (key) => storage.getItem(key),
-      set: (key, value) => storage.setItem(key, value),
-      remove: (key) => storage.removeItem(key),
-    };
-  } catch {
-    return memoryStorage();
-  }
-}
-
-/**
- * A random id for this profile's hardware id. `crypto.randomUUID` is missing in
- * a non-secure context (a phone over plain http on a LAN), so fall back to a
- * plain random string; a browser need not be cryptographic here.
- */
-function randomId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 12);
+  return browserStorage();
 }
 
 /** Reads this profile's hardware id from storage, or mints and saves one. */
@@ -125,7 +92,7 @@ function resolveHwId(storage: DisplayStorage, fixedHwId?: string): string {
   if (stored !== null) {
     return stored;
   }
-  const created = fixedHwId ?? `display-${randomId()}`;
+  const created = fixedHwId ?? `${BROWSER_DISPLAY_HW_ID_PREFIX}${randomId()}`;
   storage.set(HW_ID_KEY, created);
   return created;
 }
@@ -135,17 +102,14 @@ export function createBrowserDisplay(
   options: BrowserDisplayOptions,
 ): BrowserDisplay {
   const { storage } = options;
-  const timers = options.timers ?? realTimers;
   return createBrowserDevice({
     fetch: options.fetch,
     storage,
     storageKeys: DISPLAY_STORAGE_KEYS,
-    timers,
-    fw: options.fw ?? DISPLAY_FW,
+    timers: options.timers ?? realTimers,
+    fw: DISPLAY_FW,
     hwId: options.hwId,
     resolveHwId: () => resolveHwId(storage, options.hwId),
     reportBattery: false,
-    offline: options.offline,
-    speed: options.speed,
   });
 }

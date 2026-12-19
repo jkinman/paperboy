@@ -56,7 +56,7 @@ describe('browser display panel server render', () => {
     );
   });
 
-  it('starts from an idle, storage-free tab session snapshot', () => {
+  it('starts from an idle, storage-free tab snapshot', () => {
     const tabs = createMemoryTabTransports();
     const session = createDisplaySession({
       storage: memoryStorage(),

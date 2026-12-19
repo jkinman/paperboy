@@ -11,19 +11,14 @@
  *   over ~1.5 s, and a `partial` never flashes — it redraws only its window in
  *   ~0.3 s. Timings scale with the debug speed, so a 60× tab does not wait in
  *   real time.
- * - {@link shouldForceFull}: after five non-full refreshes the device turns the
- *   next one into a full by fetching `GET /frame?full=1` (protocol/SPEC.md →
- *   Refresh policy). The rule lives in the shared browser-device core and is
- *   re-exported here for the emulator panel and tests.
- *
- * The shared core ({@link ../browser-device/core}) uses the rule to build its
- * poll path; the panel ({@link ../../app/emulator/emulator-panel}) uses the
- * animation.
+ * - the panel-health rule (`shouldForceFull`, `NON_FULL_REFRESH_LIMIT`) lives
+ *   in the shared browser-device core ({@link ../browser-device/core}); the
+ *   panel ({@link ../../app/emulator/emulator-panel}) and tests import it there.
  */
 
 import type { RefreshKind } from 'protocol';
 
-export { NON_FULL_REFRESH_LIMIT, shouldForceFull } from '../browser-device/core';
+import { normaliseSpeed } from '../browser-device/core';
 
 /**
  * How long each refresh takes on the panel, in real milliseconds, at normal
@@ -88,11 +83,6 @@ const ANIMATIONS: Readonly<
     steps: [{ atMs: 0, look: 'frame', region: 'window' }],
   },
 };
-
-/** A positive, finite speed, or the real-time default (as the device uses). */
-function normaliseSpeed(speed: number): number {
-  return Number.isFinite(speed) && speed > 0 ? speed : 1;
-}
 
 /**
  * The animation a refresh of `kind` plays, with its timings divided by `speed`

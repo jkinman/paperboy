@@ -24,25 +24,31 @@ import { isPairingCode, type Status } from 'protocol';
 
 import type { Db } from '../db/client';
 import { devices, frames, type DeviceMode } from '../db/schema';
+import {
+  deviceKind,
+  type DeviceKind,
+} from '../device/kind';
 import { claimPairingCode } from '../device/pairing';
 import {
   renameDevice as renameDeviceRow,
   requestForceFull,
 } from '../device/devices';
 
+export { deviceKind, type DeviceKind };
+
 /** The longest name the owner can give a device, so the list stays readable. */
 export const MAX_DEVICE_NAME_LENGTH = 60;
 
 /**
- * The compact setup card's copy on the Devices page: where to open the browser
- * display, how to install it on the home screen and how pairing works.
+ * The compact pairing guide's copy on the Devices page: where to open the
+ * browser display, how to install it on the home screen and how pairing works.
  */
-export const BROWSER_DISPLAY_SETUP = {
+export const BROWSER_DISPLAY_PAIRING_GUIDE = {
   path: '/display',
   steps: [
     'Open /display on the iPad in Safari.',
     'Tap Share, then Add to Home Screen, and open paperboy from the home screen.',
-    'Type the pairing code shown on the display into Pair a device above.',
+    'Type the pairing code shown on the Browser display into Pair a device above.',
   ],
 } as const;
 
@@ -65,37 +71,6 @@ export function isDeviceOnline(
   }
   const silenceMs = now.getTime() - lastSeenAt.getTime();
   return silenceMs <= OFFLINE_AFTER_MISSED_POLLS * nextPollSeconds * 1000;
-}
-
-/**
- * What kind of Device a row is (ADR 0011): physical hardware, a browser
- * display, or an emulator. Derived from its hardware id and status firmware
- * prefixes because there is no schema column for it.
- */
-export type DeviceKind = 'hardware' | 'browser-display' | 'emulator';
-
-/**
- * The kind a Device's hardware-id and firmware prefixes identify. The hardware
- * id wins (`display-`, `emu-`), falling back to the last status firmware
- * (`display/`, `emulator/`); anything else is hardware.
- */
-export function deviceKind(
-  hwId: string | null,
-  firmware: string | undefined,
-): DeviceKind {
-  if (hwId?.startsWith('display-')) {
-    return 'browser-display';
-  }
-  if (hwId?.startsWith('emu-')) {
-    return 'emulator';
-  }
-  if (firmware?.startsWith('display/')) {
-    return 'browser-display';
-  }
-  if (firmware?.startsWith('emulator/')) {
-    return 'emulator';
-  }
-  return 'hardware';
 }
 
 /** One paired device, as the Devices page shows it. */

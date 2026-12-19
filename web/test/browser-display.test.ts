@@ -21,7 +21,7 @@ import {
   createBrowserDisplay,
   displayStorage,
 } from '../src/display/device';
-import { repaintRegion } from '../src/display/paint';
+import { refreshRegion } from '../src/display/paint';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { createFakeFrameInputs } from './fake-frame-inputs';
 import { createFakeTimers, type FakeTimers } from './fake-timers';
@@ -328,7 +328,8 @@ describe('browser display status and lifecycle', () => {
     expect(tab.display.getState().failedAttempts).toBe(4);
     expect(tab.timers.pendingMs).toBe(300_000);
 
-    // Recovering the network lets the retry succeed and clears the badge.
+    // Recovering the network lets the retry serve the pending full frame,
+    // clearing the badge and the forced-full request.
     failing = false;
     await tab.timers.fire();
     const state = tab.display.getState();
@@ -336,24 +337,25 @@ describe('browser display status and lifecycle', () => {
     expect(state.offlineBadge).toBe(false);
     expect(state.log[0]).toMatchObject({
       method: 'GET',
-      path: '/api/v1/frame',
-      status: 304,
+      path: '/api/v1/frame?full=1',
+      status: 200,
     });
+    expect(state.frame!.refresh).toBe('full');
   });
 });
 
-describe('browser display repaint', () => {
-  it('repaints the whole panel for full and fast, and only the window for partial', () => {
+describe('browser display refresh painting', () => {
+  it('redraws the whole panel for full and fast, and only the window for partial', () => {
     const wholePanel = { x: 0, y: 0, w: 800, h: 480 };
-    expect(repaintRegion({ refresh: 'full' })).toEqual(wholePanel);
-    expect(repaintRegion({ refresh: 'fast' })).toEqual(wholePanel);
+    expect(refreshRegion({ refresh: 'full' })).toEqual(wholePanel);
+    expect(refreshRegion({ refresh: 'fast' })).toEqual(wholePanel);
     expect(
-      repaintRegion({
+      refreshRegion({
         refresh: 'partial',
         window: { x: 10, y: 20, w: 30, h: 40 },
       }),
     ).toEqual({ x: 10, y: 20, w: 30, h: 40 });
-    expect(repaintRegion({ refresh: 'partial' })).toEqual(wholePanel);
+    expect(refreshRegion({ refresh: 'partial' })).toEqual(wholePanel);
   });
 
   it('applies a partial Refresh window over the retained Frame', async () => {

@@ -5,8 +5,9 @@
  *
  * Lists the emulators saved in this browser — their dashboard Device name,
  * hardware id and paired/unpaired state — each linking to `/emulator/<hwId>`,
- * plus a **New emulator** button that mints a fresh `emu-…` id and navigates to
- * its URL. The dashboard Device names arrive from the protected server page;
+ * plus a **New emulator** button that mints and saves a fresh tokenless `emu-…`
+ * record and navigates to its URL so it starts pairing. The dashboard Device
+ * names arrive from the protected server page;
  * the saved records are read from localStorage after mount, never during the
  * server render, so server and client markup agree.
  */
@@ -23,8 +24,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import {
+  createNewEmulatorPath,
   loadEmulatorChoices,
-  newEmulatorPath,
   type DashboardDeviceName,
   type EmulatorChoice,
 } from '@/emulator/chooser';
@@ -44,7 +45,7 @@ export function EmulatorChooser({
   }, [devices]);
 
   const startNew = () => {
-    window.location.assign(newEmulatorPath());
+    window.location.assign(createNewEmulatorPath(browserStorage()));
   };
 
   return <EmulatorChooserCard choices={choices} onNew={startNew} />;

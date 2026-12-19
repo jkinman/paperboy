@@ -2,7 +2,7 @@
  * The browser display's E-ink flash preference and animation policy (ticket
  * #102, web/SPEC.md → Browser display → Refresh look).
  *
- * Quiet repaint is the default: a new Frame paints immediately with no flash,
+ * Quiet redraw is the default: a new Frame paints immediately with no flash,
  * whole panel for full/fast and window-only for partial. When the owner turns
  * E-ink flash on, each new Refresh instead plays the emulator's existing
  * refresh animation at normal speed (1×): full flashes black then white before
@@ -23,11 +23,11 @@ import {
   framePaintPlan,
   readEinkFlash,
   scheduleRefresh,
-  stepRegion,
   writeEinkFlash,
   type EinkFlashStorage,
   type PaintTimers,
 } from '../src/display/flash';
+import { stepRegion } from '../src/display/paint';
 import { refreshAnimation } from '../src/emulator/refresh';
 
 /** An in-memory stand-in for `window.localStorage`. */

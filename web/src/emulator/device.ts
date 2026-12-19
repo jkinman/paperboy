@@ -12,7 +12,9 @@
 
 import {
   createBrowserDevice,
+  realTimers,
   type BrowserDevice,
+  type BrowserDeviceConnectionOptions,
   type BrowserDeviceFetch,
   type BrowserDeviceFrame,
   type BrowserDeviceKey,
@@ -21,6 +23,7 @@ import {
   type BrowserDeviceStorage,
   type BrowserDeviceTimers,
 } from '../browser-device/core';
+import { EMULATOR_FW_PREFIX } from '../device/kind';
 import {
   createTabGuard,
   type TabGuard,
@@ -36,7 +39,7 @@ export * from '../browser-device/core';
 export { browserStorage, emulatorEntryState } from './registry';
 
 /** The firmware version the emulator reports; like a device it always sends one. */
-export const EMULATOR_FW = 'emulator/0.1.0';
+export const EMULATOR_FW = `${EMULATOR_FW_PREFIX}0.1.0`;
 
 /** The shell's request, as the browser makes it (`fetch`'s first two arguments). */
 export type EmulatorFetch = BrowserDeviceFetch;
@@ -49,14 +52,6 @@ export type EmulatorStorage = BrowserDeviceStorage;
  * may return its promise, which a browser ignores and a test can await.
  */
 export type EmulatorTimers = BrowserDeviceTimers;
-
-/** The real timers, for the browser. */
-export const realTimers: EmulatorTimers = {
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
-  clearTimeout: (handle) => {
-    globalThis.clearTimeout(handle as number);
-  },
-};
 
 /** `pairing` until the token is collected, then `ready`. */
 export type EmulatorPhase = BrowserDevicePhase;
@@ -73,18 +68,9 @@ export type EmulatorFrame = BrowserDeviceFrame;
 /** Everything the fake panel and the request log render. */
 export type EmulatorState = BrowserDeviceState;
 
-export interface EmulatorOptions {
-  /** The emulator's `fetch`: the browser's, or the in-process routes in a test. */
-  readonly fetch: EmulatorFetch;
-  /**
-   * The browser profile's shared key/value storage (`localStorage`, or a
-   * memory stand-in in tests and when storage is blocked). The emulator keeps
-   * its own record in it, keyed by {@link hwId}.
-   */
-  readonly storage: EmulatorStorage;
+export interface EmulatorOptions extends BrowserDeviceConnectionOptions {
   /** The addressable hardware id from `/emulator/<hwId>` (`emu-…`). */
   readonly hwId: string;
-  readonly timers?: EmulatorTimers;
   /** Overrides the firmware version the emulator reports. */
   readonly fw?: string;
   /** Starts with the network already simulated as down. */

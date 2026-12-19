@@ -63,14 +63,13 @@ export const PAIR_PATH = '/api/v1/devices/pair';
 /** The frame poll's path. */
 export const FRAME_PATH = '/api/v1/frame';
 /**
- * The frame poll's path for a device: `?full=1` once {@link shouldForceFull},
- * so the server hands back a full `gray2` frame (protocol/SPEC.md → Refresh
- * policy). The request log then shows the rule in action.
+ * The frame poll's path for a device: `?full=1` when a full refresh is forced
+ * — either by Key3 or once {@link shouldForceFull} — so the server hands back a
+ * full `gray2` frame (protocol/SPEC.md → Refresh policy). The request log then
+ * shows the rule in action.
  */
-function framePollPath(nonFullRefreshes: number): string {
-  return shouldForceFull(nonFullRefreshes)
-    ? `${FRAME_PATH}?full=1`
-    : FRAME_PATH;
+function framePollPath(forceFull: boolean): string {
+  return forceFull ? `${FRAME_PATH}?full=1` : FRAME_PATH;
 }
 
 /** The status report's path. */
@@ -139,6 +138,24 @@ export interface BrowserDeviceStorage {
 export interface BrowserDeviceTimers {
   setTimeout(callback: () => void | Promise<void>, delayMs: number): unknown;
   clearTimeout(handle: unknown): void;
+}
+
+/** The real timers, for the browser. */
+export const realTimers: BrowserDeviceTimers = {
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+  clearTimeout: (handle) => {
+    globalThis.clearTimeout(handle as number);
+  },
+};
+
+/** The transport and storage configuration shared by the browser Device shells. */
+export interface BrowserDeviceConnectionOptions {
+  /** The shell's `fetch`: the browser's, or the in-process routes in a test. */
+  readonly fetch: BrowserDeviceFetch;
+  /** The shell's credential storage. */
+  readonly storage: BrowserDeviceStorage;
+  /** The shell's timers. */
+  readonly timers?: BrowserDeviceTimers;
 }
 
 /** The credential keys the shell owns, so its storage can scope them by profile or emulator id. */
@@ -219,11 +236,8 @@ export interface BrowserDeviceState {
   readonly speed: number;
 }
 
-export interface BrowserDeviceOptions {
-  /** The device's `fetch`: the browser's, or the in-process routes in a test. */
-  readonly fetch: BrowserDeviceFetch;
-  /** The shell's credential storage. */
-  readonly storage: BrowserDeviceStorage;
+export interface BrowserDeviceOptions
+  extends Omit<BrowserDeviceConnectionOptions, 'timers'> {
   /** The shell's credential keys. */
   readonly storageKeys: BrowserDeviceStorageKeys;
   /** The shell's timers. */
@@ -294,19 +308,7 @@ export interface BrowserDevice {
   subscribe(listener: (state: BrowserDeviceState) => void): () => void;
 }
 
-/** An in-memory `BrowserDeviceStorage`: one per tab in tests, and the fallback. */
-export function memoryStorage(): BrowserDeviceStorage {
-  const values = new Map<string, string>();
-  return {
-    get: (key) => values.get(key) ?? null,
-    set: (key, value) => {
-      values.set(key, value);
-    },
-    remove: (key) => {
-      values.delete(key);
-    },
-  };
-}
+export { memoryStorage } from '../lib/browser-storage';
 
 /** The backoff before the attempt after `failures` consecutive failures. */
 function backoffSeconds(failures: number): number {
@@ -318,7 +320,7 @@ function backoffSeconds(failures: number): number {
 }
 
 /** A positive, finite speed, or the real-time default. */
-function normaliseSpeed(speed: number): number {
+export function normaliseSpeed(speed: number): number {
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
 }
 
@@ -375,6 +377,12 @@ export function createBrowserDevice(
   let deviceMs = 0;
   /** When the last status report went out, on the device's clock. */
   let lastStatusMs = 0;
+  /**
+   * A Key3 full-frame request that has not yet been served. It survives offline
+   * and error retries until a full frame is actually accepted, so a recovered
+   * retry cannot fall back to a normal poll and take a `304`.
+   */
+  let pendingFull = false;
 
   function publish(patch: Partial<BrowserDeviceState>): void {
     state = { ...state, ...patch };
@@ -615,6 +623,9 @@ export function createBrowserDevice(
   ): Promise<void> {
     noteSuccess();
     const frame = decodeFrame(response, bytes, state.frame);
+    if (frame.refresh === 'full') {
+      pendingFull = false;
+    }
     const responseEtag = response.headers.get('etag');
     if (responseEtag === null) {
       storage.remove(keys.etag);
@@ -640,6 +651,7 @@ export function createBrowserDevice(
   /** The `401` path: the token is dead, so wipe it and pair again. */
   async function returnToPairing(): Promise<void> {
     noteSuccess();
+    pendingFull = false;
     wipeCredential();
     publish({
       phase: 'pairing',
@@ -667,11 +679,14 @@ export function createBrowserDevice(
       return;
     }
 
+    if (full) {
+      pendingFull = true;
+    }
     // Key3's short press forces a full; otherwise panel health does once the
     // non-full streak reaches its limit (protocol/SPEC.md → Refresh policy).
-    const path = full
-      ? `${FRAME_PATH}?full=1`
-      : framePollPath(state.nonFullRefreshes);
+    const path = framePollPath(
+      pendingFull || shouldForceFull(state.nonFullRefreshes),
+    );
 
     // The toggle makes the network fail like it would when unreachable.
     if (state.offline) {
@@ -798,6 +813,7 @@ export function createBrowserDevice(
    * id (the physical unit is unchanged). Key3 works offline too.
    */
   async function factoryReset(): Promise<void> {
+    pendingFull = false;
     wipeCredential();
     publish({
       phase: 'pairing',

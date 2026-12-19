@@ -12,7 +12,6 @@
 import { runtimeDeps } from '@/api/runtime';
 import { DashboardShell } from '@/components/dashboard-shell';
 import { listDevices } from '@/dashboard/devices';
-import { isEmulatorHwId } from '@/emulator/registry';
 
 import { EmulatorChooser } from './emulator-chooser';
 
@@ -23,8 +22,8 @@ export const metadata = { title: 'Emulator · paperboy' };
 export default async function EmulatorPage() {
   const { db, clock } = await runtimeDeps();
   const devices = await listDevices(db, clock.now());
-  const names = devices.flatMap(({ hwId, name }) =>
-    hwId !== null && isEmulatorHwId(hwId) ? [{ hwId, name }] : [],
+  const names = devices.flatMap(({ hwId, name, kind }) =>
+    hwId !== null && kind === 'emulator' ? [{ hwId, name }] : [],
   );
 
   return (

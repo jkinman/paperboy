@@ -9,17 +9,18 @@
  * clears the credential fields but leaves the record (and its `hwId`) in place.
  */
 
-import {
-  memoryStorage,
-  type BrowserDeviceStorage,
-  type BrowserDeviceStorageKeys,
+import type {
+  BrowserDeviceStorage,
+  BrowserDeviceStorageKeys,
 } from '../browser-device/core';
+import { EMULATOR_HW_ID_PREFIX, isEmulatorHwId } from '../device/kind';
+import { randomId } from '../lib/random-id';
+
+export { EMULATOR_HW_ID_PREFIX, isEmulatorHwId };
+export { browserStorage } from '../lib/browser-storage';
 
 /** The localStorage key holding the map of saved emulator records. */
 export const EMULATOR_RECORDS_KEY = 'paperboy.emulators';
-
-/** The prefix every emulator hardware id carries. */
-export const EMULATOR_HW_ID_PREFIX = 'emu-';
 
 /** The credential field names the shared browser-device core reads and writes. */
 export const EMULATOR_CREDENTIAL_KEYS: BrowserDeviceStorageKeys = {
@@ -27,27 +28,6 @@ export const EMULATOR_CREDENTIAL_KEYS: BrowserDeviceStorageKeys = {
   deviceId: 'deviceId',
   etag: 'etag',
 };
-
-/** The shape of an addressable emulator hardware id. */
-const HW_ID_PATTERN = /^emu-[A-Za-z0-9-]{1,64}$/;
-
-/** Whether `value` is a well-formed emulator hardware id. */
-export function isEmulatorHwId(value: string): boolean {
-  return HW_ID_PATTERN.test(value);
-}
-
-/**
- * A random suffix for a new hardware id. `crypto.randomUUID` is missing in a
- * non-secure context — the dashboard/emulator run from a phone over a plain
- * http LAN address — so fall back to a plain random string; a browser need not
- * be cryptographic here.
- */
-function randomId(): string {
-  return (
-    globalThis.crypto?.randomUUID?.() ??
-    `${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`
-  );
-}
 
 /** Mints a fresh emulator hardware id for a new emulator. */
 export function newEmulatorHwId(): string {
@@ -94,8 +74,6 @@ export interface EmulatorRegistry {
   get(hwId: string): EmulatorRecord | null;
   /** Creates the record for `hwId` if missing, and returns it unchanged otherwise. */
   ensure(hwId: string): EmulatorRecord;
-  /** Removes a saved record entirely (not needed for factory reset). */
-  remove(hwId: string): void;
   /** The shared core's credential storage scoped to one record. */
   storageFor(hwId: string): BrowserDeviceStorage;
 }
@@ -201,12 +179,6 @@ export function createEmulatorRegistry(
       writeRecords(storage, records);
       return record;
     },
-    remove(hwId) {
-      const records = readRecords(storage);
-      if (records.delete(hwId)) {
-        writeRecords(storage, records);
-      }
-    },
     storageFor(hwId) {
       assertHwId(hwId);
       return {
@@ -243,43 +215,4 @@ export function createEmulatorRegistry(
       };
     },
   };
-}
-
-/** The slice of `window.localStorage` the browser storage adapter uses. */
-export interface StorageLike {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
-function defaultLocalStorage(): StorageLike | null {
-  return typeof window === 'undefined' ? null : window.localStorage;
-}
-
-/**
- * The browser profile's `localStorage`, falling back to working in-memory
- * storage when it is unavailable (server rendering, private mode, blocked
- * storage). The probe is done up front so a blocked localStorage never throws
- * mid-session.
- */
-export function browserStorage(
-  readStorage: () => StorageLike | null = defaultLocalStorage,
-): BrowserDeviceStorage {
-  try {
-    const storage = readStorage();
-    if (storage !== null) {
-      const probeKey = `${EMULATOR_RECORDS_KEY}.probe`;
-      storage.setItem(probeKey, '1');
-      storage.getItem(probeKey);
-      storage.removeItem(probeKey);
-      return {
-        get: (key) => storage.getItem(key),
-        set: (key, value) => storage.setItem(key, value),
-        remove: (key) => storage.removeItem(key),
-      };
-    }
-  } catch {
-    // Blocked or missing storage: fall through to the in-memory fallback.
-  }
-  return memoryStorage();
 }

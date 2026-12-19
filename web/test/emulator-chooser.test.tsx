@@ -19,16 +19,19 @@ import {
 import { memoryStorage } from '../src/browser-device/core';
 import {
   CHOOSER_FALLBACK_NAME,
+  createNewEmulatorPath,
   loadEmulatorChoices,
-  newEmulatorPath,
   resolveEmulatorChoices,
   type DashboardDeviceName,
 } from '../src/emulator/chooser';
+import { createEmulator } from '../src/emulator/device';
 import {
   createEmulatorRegistry,
+  emulatorEntryState,
   isEmulatorHwId,
   type EmulatorRecord,
 } from '../src/emulator/registry';
+import { createFakeTimers } from './fake-timers';
 
 /** A saved record as localStorage holds it, with overrides for the fields under test. */
 function record(
@@ -130,9 +133,10 @@ describe('emulator chooser resolution', () => {
 });
 
 describe('new emulator navigation', () => {
-  it('mints a fresh emu-… id at its /emulator/<hwId> URL', () => {
-    const first = newEmulatorPath();
-    const second = newEmulatorPath();
+  it('mints and saves a fresh tokenless emulator at its /emulator/<hwId> URL', () => {
+    const storage = memoryStorage();
+    const first = createNewEmulatorPath(storage);
+    const second = createNewEmulatorPath(storage);
 
     const firstId = first.replace('/emulator/', '');
     const secondId = second.replace('/emulator/', '');
@@ -140,6 +144,49 @@ describe('new emulator navigation', () => {
     expect(isEmulatorHwId(firstId)).toBe(true);
     expect(isEmulatorHwId(secondId)).toBe(true);
     expect(first).not.toBe(second);
+
+    const registry = createEmulatorRegistry(storage);
+    for (const hwId of [firstId, secondId]) {
+      expect(registry.get(hwId)).toMatchObject({
+        hwId,
+        token: null,
+        deviceId: null,
+        etag: null,
+      });
+      expect(emulatorEntryState(storage, hwId)).toBe('stored');
+    }
+  });
+
+  it('enters normal pairing at a URL created by New emulator', async () => {
+    const storage = memoryStorage();
+    const path = createNewEmulatorPath(storage);
+    const hwId = path.replace('/emulator/', '');
+    const requests: string[] = [];
+    const timers = createFakeTimers();
+    const emulator = createEmulator({
+      storage,
+      hwId,
+      timers,
+      fetch: async (input) => {
+        requests.push(input);
+        return new Response(
+          JSON.stringify({ pairingCode: 'ABC234', expiresS: 900 }),
+          {
+            status: 202,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      },
+    });
+
+    await emulator.start();
+
+    expect(requests).toEqual(['/api/v1/devices/pair']);
+    const state = emulator.getState();
+    expect(state.phase).toBe('pairing');
+    expect(state.hwId).toBe(hwId);
+    expect(state.pairingCode).toBe('ABC234');
+    emulator.stop();
   });
 });
 

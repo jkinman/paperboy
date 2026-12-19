@@ -14,6 +14,9 @@
  * available. Tests inject an in-memory hub through the same transport seam.
  */
 
+import { safeBrowserStorage } from './browser-storage';
+import { randomId } from './random-id';
+
 /** What this tab is doing in the scope. */
 export type TabGuardStatus = 'idle' | 'active' | 'waiting' | 'passive';
 
@@ -198,16 +201,7 @@ function browserEnvironment(): BrowserTabEnvironment {
   if (typeof window === 'undefined') {
     return { storage: null, BroadcastChannel: null };
   }
-  let storage: TabLeaseStorage | null = null;
-  try {
-    const candidate = window.localStorage;
-    const probe = `${LEASE_KEY_PREFIX}__probe__`;
-    candidate.setItem(probe, '1');
-    candidate.removeItem(probe);
-    storage = candidate;
-  } catch {
-    storage = null;
-  }
+  const storage = safeBrowserStorage();
   const channel =
     typeof globalThis.BroadcastChannel === 'function'
       ? (globalThis.BroadcastChannel as unknown as BroadcastChannelFactory)
@@ -409,18 +403,10 @@ function defaultTransport(scope: string): TabLeaseTransport {
     : createBrowserTabTransport(scope);
 }
 
-/** A random per-tab id, when the caller does not supply one. */
-function randomTabId(): string {
-  return (
-    globalThis.crypto?.randomUUID?.() ??
-    `tab-${Math.random().toString(36).slice(2, 12)}`
-  );
-}
-
 /** Creates one tab's guard for a scope. */
 export function createTabGuard(options: TabGuardOptions): TabGuard {
   const scope = options.scope;
-  const tabId = options.tabId ?? randomTabId();
+  const tabId = options.tabId ?? `tab-${randomId()}`;
   const transport = options.transport ?? defaultTransport(scope);
 
   let status: TabGuardStatus = 'idle';

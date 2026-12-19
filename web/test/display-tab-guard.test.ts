@@ -188,6 +188,35 @@ describe('browser display single-tab guard', () => {
     expect(second.session.getState().display.frame).not.toBeNull();
   });
 
+  it('closes its tab guard transport and releases the lease on close', async () => {
+    const api = await harness();
+    const tabs = createMemoryTabTransports();
+    const base = tabs.connect('display');
+    let closed = 0;
+    const session = createDisplaySession({
+      storage: memoryStorage(),
+      timers: createFakeTimers(),
+      tabId: 'tab-close',
+      transport: {
+        read: () => base.read(),
+        write: (holderId) => base.write(holderId),
+        subscribe: (listener) => base.subscribe(listener),
+        close: () => {
+          closed += 1;
+          base.close();
+        },
+      },
+      fetch: (input, init) => api.request(input, init),
+    });
+    await session.start();
+    expect(session.getState().tabStatus).toBe('active');
+
+    session.close();
+
+    expect(closed).toBe(1);
+    expect(session.getState().tabStatus).toBe('idle');
+  });
+
   it('reclaims the lease cleanly when the active tab reloads', async () => {
     const api = await harness();
     const tabs = createMemoryTabTransports();
