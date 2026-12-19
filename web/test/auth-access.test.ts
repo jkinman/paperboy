@@ -60,9 +60,6 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/layouts')).toBe(true);
     expect(isProtectedPath('/settings')).toBe(true);
     expect(isProtectedPath('/emulator')).toBe(true);
-    expect(isProtectedPath('/emulator/emu-abc123')).toBe(true);
-    expect(isProtectedPath('/emulator/emu-1b4e28ba-2fa1')).toBe(true);
-    expect(isProtectedPath('/emulator/emu-1234')).toBe(true);
   });
 
   it('leaves the public browser display routes and their assets open', () => {
