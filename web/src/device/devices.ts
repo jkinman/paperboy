@@ -63,6 +63,19 @@ export async function setDeviceBadge(
   await db.update(devices).set({ badge }).where(eq(devices.id, id));
 }
 
+export async function setDeviceDwell(
+  db: Db,
+  id: string,
+  dwellSeconds: number,
+): Promise<boolean> {
+  const updated = await db
+    .update(devices)
+    .set({ dwellSeconds })
+    .where(eq(devices.id, id))
+    .returning({ id: devices.id });
+  return updated.length > 0;
+}
+
 export async function renameDevice(
   db: Db,
   id: string,

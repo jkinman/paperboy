@@ -31,7 +31,7 @@ import { DeviceControls } from '../app/devices/device-controls';
 import {
   moveLayoutAction,
   removeLayoutAction,
-  setLayoutDwellAction,
+  setDwellAction,
 } from '../app/devices/device-controls-actions';
 import type { DeviceSummary } from '../src/dashboard/devices';
 
@@ -71,6 +71,7 @@ function summary(overrides: Partial<DeviceSummary> = {}): DeviceSummary {
     lastSeenAt: null,
     nextPollSeconds: 60,
     mode: 'pinned',
+    dwellSeconds: 300,
     activeLayoutId: null,
     layouts: [],
     badge: true,
@@ -112,25 +113,17 @@ describe('Devices card layout actions', () => {
     expect((await api.deviceRecord(api.devToken))?.mode).toBe('pinned');
   });
 
-  it('saves and clears a dwell override from the form', async () => {
+  it('saves one dwell for the device from the form', async () => {
     const api = await harness();
     const { a } = await threeLayouts(api);
     await api.dashboard.addLayout('dev', a.id);
     runtime.deps = api.deps;
 
-    await setLayoutDwellAction('dev', a.id, dwellForm('45'));
-    expect(
-      (await api.dashboard.deviceLayouts('dev')).find(
-        (entry) => entry.layoutId === a.id,
-      ),
-    ).toMatchObject({ dwellSeconds: 45, dwellOverride: 45 });
+    await setDwellAction('dev', dwellForm('45'));
+    expect((await api.deviceRecord(api.devToken))?.dwellSeconds).toBe(45);
 
-    await setLayoutDwellAction('dev', a.id, dwellForm(''));
-    expect(
-      (await api.dashboard.deviceLayouts('dev')).find(
-        (entry) => entry.layoutId === a.id,
-      ),
-    ).toMatchObject({ dwellSeconds: 300, dwellOverride: null });
+    await setDwellAction('dev', dwellForm(''));
+    expect((await api.deviceRecord(api.devToken))?.dwellSeconds).toBe(300);
   });
 
   it('removes the current layout, falling back to the first remaining and restarting its dwell', async () => {
@@ -155,7 +148,7 @@ describe('Devices card layout actions', () => {
   it('removes another layout without touching the current layout or dwell', async () => {
     const api = await harness();
     const { a, b } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
     const before = await api.deviceRecord(api.devToken);
     runtime.deps = api.deps;
@@ -189,25 +182,22 @@ describe('Devices card layout actions', () => {
 });
 
 describe('Devices card layout controls', () => {
-  it('renders reorder, dwell and remove controls on each layout row', () => {
+  it('renders one dwell input, reorder and remove controls', () => {
     const html = renderToStaticMarkup(
       <DeviceControls
         device={summary({
+          dwellSeconds: 120,
           activeLayoutId: 'work',
           layouts: [
             {
               layoutId: 'work',
               layoutName: 'Work',
               position: 0,
-              dwellSeconds: 120,
-              dwellOverride: 120,
             },
             {
               layoutId: 'home',
               layoutName: 'Home',
               position: 1,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
           ],
         })}
@@ -219,16 +209,12 @@ describe('Devices card layout controls', () => {
     );
     const plain = html.replace(/<!-- -->/g, '');
 
-    expect(plain.match(/>Show now</g)).toHaveLength(2);
     expect(plain.match(/>Remove</g)).toHaveLength(2);
-    expect(plain.match(/>Save</g)).toHaveLength(2);
-    expect(plain.match(/name="dwellSeconds"/g)).toHaveLength(2);
-    expect(plain.match(/placeholder="300"/g)).toHaveLength(2);
+    expect(plain.match(/>Save</g)).toHaveLength(1);
+    expect(plain.match(/name="dwellSeconds"/g)).toHaveLength(1);
     expect(plain).toContain('Dwell (s)');
     expect(plain).toContain('value="120"');
-    expect(plain).not.toContain('value="300"');
-    expect(plain).toContain('120 s');
-    expect(plain).toContain('Default');
+    expect(plain).not.toContain('Show now');
 
     const button = (label: string) =>
       new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(html)?.[0] ??

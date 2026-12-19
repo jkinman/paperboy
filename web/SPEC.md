@@ -33,7 +33,7 @@ One Next.js app does all the server-side work:
 - **Source:** a fetcher with an interval and a zod schema. It stores its last good value, a timestamp and its last error. Reporter-fed sources receive pushes instead of fetching.
 - **Widget:** a TSX component `(data, size) → JSX`. It reads source data and never fetches. It renders within Satori's CSS subset: flexbox, no grid, SVG for charts.
 - **Layout:** a grid of widget instances (position, size, settings). The grid is **4 × 3 cells of 200 × 160 px**, filling the 800 × 480 panel exactly; a widget snaps to whole cells and no two instances overlap.
-- **Device layouts:** each device owns an ordered list of layouts. Each has a dwell time (5 minutes by default, overridable per layout). The next-layout button steps through the list and wraps around at the end.
+- **Device layouts:** each device owns an ordered list of layouts and one dwell time (5 minutes by default, editable on the device card). The next-layout button steps through the list and wraps around at the end.
 - **Cycling / pinned:** per-device state, stored on the server. Cycling moves through the device's ordered layouts on a timer; pinned stays on one layout until the button is pressed. New devices start pinned.
 - **Quiet hours:** one nightly range on Settings (on/off, start and end, in the Settings timezone). During it the device keeps its last frame and the server sends a long `X-Paperboy-Next` until the range ends. No attention requests are shown. Buttons still work, and the device's layout and mode are untouched.
 - **Badge:** ↻ or 📌 in a corner of every frame, which can be turned off per device.

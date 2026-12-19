@@ -17,6 +17,7 @@ function summary(overrides: Partial<DeviceSummary> = {}): DeviceSummary {
     lastSeenAt: null,
     nextPollSeconds: 60,
     mode: 'pinned',
+    dwellSeconds: 300,
     activeLayoutId: null,
     layouts: [],
     badge: true,
@@ -36,7 +37,7 @@ const layoutOptions = [
 ];
 
 describe('Devices card controls', () => {
-  it('lists the device layouts in order with Show now and an Add layout picker', () => {
+  it('lists the device layouts in order with one dwell input and an Add layout picker', () => {
     const html = renderToString(
       <DeviceControls
         device={summary({
@@ -45,15 +46,11 @@ describe('Devices card controls', () => {
               layoutId: 'work',
               layoutName: 'Work',
               position: 0,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
             {
               layoutId: 'home',
               layoutName: 'Home',
               position: 1,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
           ],
         })}
@@ -63,9 +60,10 @@ describe('Devices card controls', () => {
 
     expect(html.indexOf('Work')).toBeLessThan(html.indexOf('Home'));
     expect(html).toContain('Current');
-    expect(html.match(/>Show now</g)).toHaveLength(2);
+    expect(html).not.toContain('Show now');
+    expect(html.match(/name="dwellSeconds"/g)).toHaveLength(1);
+    expect(html).toContain('value="300"');
     expect(html).toContain('Add layout');
-    expect(html.replace(/<!-- -->/g, '')).toContain('5-minute dwell');
     expect(html).not.toContain("Rotation's first");
     expect(html).not.toMatch(/rotation/i);
     expect(html).toMatch(/<option value="extra"[^>]*>Extra<\/option>/);
@@ -94,8 +92,6 @@ describe('Devices card controls', () => {
               layoutId: 'home',
               layoutName: 'Home',
               position: 0,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
           ],
         })}

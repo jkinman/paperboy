@@ -74,8 +74,6 @@ describe('a new device and its own layouts', () => {
       half.id,
     ]);
     expect(device.layouts.map((entry) => entry.position)).toEqual([0, 1]);
-    expect(device.layouts[0]?.dwellSeconds).toBe(300);
-    expect(device.layouts[0]?.dwellOverride).toBeNull();
 
     const shown = await api.device().getFrame();
     expect(shown.status).toBe(200);
@@ -134,29 +132,28 @@ describe('cycling', () => {
     expect(wrapped.gray2).toEqual(onFirst.gray2);
   });
 
-  it('respects a per-layout dwell override on the device layout list', async () => {
+  it('cycles on the one dwell set for the device', async () => {
     const api = await harness();
-    const { full, half } = await twoLayouts(api);
-    await api.dashboard.addLayout('dev', full.id, 30);
-    await api.dashboard.addLayout('dev', half.id, 600);
+    await deviceWithTwoLayouts(api);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
 
     const onFirst = await api.device().getFrame();
 
-    api.clock.advance(31_000);
+    api.clock.advance(29_000);
+    const stillFirst = await api.device().getFrame({
+      ifNoneMatch: onFirst.etag!,
+    });
+    expect(stillFirst.status).toBe(304);
+
+    api.clock.advance(2_000);
     const onSecond = await api.device().getFrame({
       ifNoneMatch: onFirst.etag!,
     });
     expect(onSecond.status).toBe(200);
     expect(onSecond.gray2).not.toEqual(onFirst.gray2);
 
-    api.clock.advance(600_000 - 2000);
-    const stillSecond = await api.device().getFrame({
-      ifNoneMatch: onSecond.etag!,
-    });
-    expect(stillSecond.status).toBe(304);
-
-    api.clock.advance(2000);
+    api.clock.advance(30_000);
     const wrapped = await api.device().getFrame({ ifNoneMatch: onSecond.etag! });
     expect(wrapped.etag).toBe(onFirst.etag);
   });
@@ -181,60 +178,5 @@ describe('cycling', () => {
     const settled = await api.device().getFrame({ ifNoneMatch: frozen.etag! });
     expect(settled.status).toBe(304);
     expect(settled.etag).toBe(frozen.etag);
-  });
-});
-
-describe('Show now', () => {
-  it('makes the chosen layout current and restarts its dwell, keeping the mode', async () => {
-    const api = await harness();
-    const { half } = await deviceWithTwoLayouts(api);
-    await api.dashboard.setMode('dev', 'cycling');
-
-    const onFirst = await api.device().getFrame();
-
-    api.clock.advance(4 * 60 * 1000);
-    expect(await api.dashboard.setLayout('dev', half.id)).toBe(true);
-    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
-    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('half');
-
-    const onSecond = await api.device().getFrame({ ifNoneMatch: onFirst.etag! });
-    expect(onSecond.status).toBe(200);
-    expect(onSecond.refresh).toBe('full');
-
-    api.clock.advance(5 * 60 * 1000 - 1000);
-    const stillSecond = await api.device().getFrame({
-      ifNoneMatch: onSecond.etag!,
-    });
-    expect(stillSecond.status).toBe(304);
-
-    api.clock.advance(2000);
-    const advanced = await api.device().getFrame({
-      ifNoneMatch: onSecond.etag!,
-    });
-    expect(advanced.status).toBe(200);
-    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('full');
-  });
-
-  it('keeps a pinned device pinned', async () => {
-    const api = await harness();
-    const { full, half } = await twoLayouts(api);
-    await api.dashboard.addLayout('dev', full.id);
-    await api.dashboard.addLayout('dev', half.id);
-
-    await api.dashboard.setLayout('dev', half.id);
-
-    expect((await api.deviceRecord(api.devToken))?.mode).toBe('pinned');
-    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('half');
-    await api.device().getFrame();
-    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('half');
-  });
-
-  it('does not show a layout that is not on the device', async () => {
-    const api = await harness();
-    const { full, half } = await twoLayouts(api);
-    await api.dashboard.addLayout('dev', full.id);
-
-    expect(await api.dashboard.setLayout('dev', half.id)).toBe(false);
-    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe('full');
   });
 });
