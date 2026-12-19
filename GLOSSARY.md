@@ -9,7 +9,7 @@ One paperboy unit: either physical hardware (an EE05 board and its e-ink panel) 
 _Avoid_: display, screen, client
 
 **Browser display**:
-A full-screen browser view of one existing Device, opened from its row on the Devices page; it mirrors what the Device shows and drives its Next and Mode keys.
+A full-screen browser view of one existing Device, opened from its row on the Devices page; it mirrors what the Device shows and drives its Next and Mode keys. In the code a browser display's client is a **view** (`createBrowserView`, `/api/v1/view/*`).
 _Avoid_: iPad app, kiosk mode
 
 **View link**:

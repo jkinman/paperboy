@@ -45,7 +45,7 @@ import {
   type ViewSession,
   type ViewSessionState,
 } from '@/display/view-session';
-import { clearViewToken, resolveViewToken } from '@/display/view-token';
+import { clearViewToken, resolveViewName, resolveViewToken } from '@/display/view-token';
 import { createDisplayWakeLock } from '@/display/wake-lock';
 
 /** The message a waiting view tab shows. */
@@ -57,6 +57,9 @@ export const VIEW_PAUSED_MESSAGE =
 /** The message the revoked-link screen shows (ticket #129). */
 export const VIEW_REVOKED_MESSAGE =
   'This view link was revoked or the device was removed. Open it again from the Devices page.';
+/** The message the missing-link screen shows: no link was ever stored here. */
+export const VIEW_MISSING_MESSAGE =
+  'This browser has no view link for this device. Open it from the Devices page.';
 
 export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
   const session = useMemo(
@@ -87,6 +90,20 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
     return () => session.close();
   }, [session]);
 
+  // Title the tab with the Device's name when this browser knows it: the
+  // fragment's on an Open in browser launch (saved beside the token), or the
+  // remembered one on a later reload.
+  useEffect(() => {
+    const name = resolveViewName({
+      storage: browserLocalStorage(),
+      deviceId,
+      fragment: window.location.hash,
+    });
+    if (name !== null) {
+      document.title = name;
+    }
+  }, [deviceId]);
+
   // Keep the panel awake while active and visible, releasing the lock during a
   // quiet-hours sleep or when hidden; returning to view wakes and polls at
   // once. Missing or refused Wake Lock support is silent.
@@ -112,6 +129,9 @@ export function ViewPanel({ deviceId }: { readonly deviceId: string }) {
   if (state.display.status === 'revoked') {
     return <RevokedView />;
   }
+  if (state.display.status === 'missing') {
+    return <MissingLinkView />;
+  }
   return <ViewStage session={session} state={state.display} />;
 }
 
@@ -120,6 +140,18 @@ export function RevokedView() {
   return (
     <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-3 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
       <p className="max-w-md text-lg font-medium">{VIEW_REVOKED_MESSAGE}</p>
+    </main>
+  );
+}
+
+/**
+ * The missing-link screen: this browser never had a view link for the Device,
+ * so nothing was cleared and only the Devices page helps.
+ */
+export function MissingLinkView() {
+  return (
+    <main className="fixed inset-0 flex touch-none flex-col items-center justify-center gap-3 overflow-hidden overscroll-none bg-black px-6 text-center text-white select-none">
+      <p className="max-w-md text-lg font-medium">{VIEW_MISSING_MESSAGE}</p>
     </main>
   );
 }

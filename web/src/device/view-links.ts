@@ -77,6 +77,28 @@ export async function listViewLinks(
     .orderBy(asc(deviceViewLinks.createdAt));
 }
 
+/**
+ * Every Device's view links in one query, keyed by device id, each Device's
+ * links oldest first. Devices with none are absent from the map; callers
+ * default them to an empty list.
+ */
+export async function listAllViewLinks(
+  db: Db,
+): Promise<Map<string, DeviceViewLinkRow[]>> {
+  const rows = await db
+    .select()
+    .from(deviceViewLinks)
+    .orderBy(asc(deviceViewLinks.createdAt));
+
+  const byDevice = new Map<string, DeviceViewLinkRow[]>();
+  for (const row of rows) {
+    const links = byDevice.get(row.deviceId) ?? [];
+    links.push(row);
+    byDevice.set(row.deviceId, links);
+  }
+  return byDevice;
+}
+
 /** Revokes a view link by deleting its row. Returns whether one was removed. */
 export async function revokeViewLink(db: Db, id: string): Promise<boolean> {
   const removed = await db

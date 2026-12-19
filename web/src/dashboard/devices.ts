@@ -24,7 +24,7 @@ import { desc, eq } from 'drizzle-orm';
 import { isPairingCode, PANEL_ID, type Status } from 'protocol';
 
 import type { Db } from '../db/client';
-import { devices, frames, type DeviceMode } from '../db/schema';
+import { devices, frames, type DeviceMode, type DeviceViewLinkRow } from '../db/schema';
 import {
   deviceKind,
   EMULATOR_FW_PREFIX,
@@ -44,7 +44,7 @@ import {
   listAllDeviceLayouts,
   type DeviceLayoutEntry,
 } from '../device/layouts';
-import { listViewLinks, mintViewLink } from '../device/view-links';
+import { listAllViewLinks, mintViewLink } from '../device/view-links';
 import { emulatorPath } from '../emulator/registry';
 
 export { deviceKind, type DeviceKind };
@@ -210,8 +210,9 @@ export async function openEmulator(
  * Prepares the dashboard's Open in browser action for one Device (#128, ADR
  * 0013): mints a fresh view link and returns the URL that opens that Device as a
  * full-screen browser view. The token travels in the URL fragment so it never
- * reaches server logs, and opening a view never creates a Device. Returns null
- * when the id is not a Device.
+ * reaches server logs, and the Device's name rides beside it so the view can
+ * title itself and the bare `/display` list can name it. Opening a view never
+ * creates a Device. Returns null when the id is not a Device.
  */
 export async function openInBrowser(
   db: Db,
@@ -223,12 +224,12 @@ export async function openInBrowser(
     return null;
   }
   const { token } = await mintViewLink(db, deviceId, now);
-  return viewHref(deviceId, token);
+  return viewHref(deviceId, token, device.name);
 }
 
-/** The `/display/<deviceId>#k=<token>` URL one view link opens. */
-function viewHref(deviceId: string, token: string): string {
-  return `/display/${encodeURIComponent(deviceId)}#k=${encodeURIComponent(token)}`;
+/** The `/display/<deviceId>#k=<token>&n=<name>` URL one view link opens. */
+function viewHref(deviceId: string, token: string, name: string): string {
+  return `/display/${encodeURIComponent(deviceId)}#k=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
 }
 
 /**
@@ -238,7 +239,7 @@ function viewHref(deviceId: string, token: string): string {
  * owner sees is what is on the panel right now.
  */
 export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
-  const [rows, layoutsByDevice] = await Promise.all([
+  const [rows, layoutsByDevice, viewLinksByDevice] = await Promise.all([
     db
       .select({
         id: devices.id,
@@ -258,11 +259,8 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
       .leftJoin(frames, eq(frames.deviceId, devices.id))
       .orderBy(desc(devices.createdAt)),
     listAllDeviceLayouts(db),
+    listAllViewLinks(db),
   ]);
-  const viewLinksByDevice = await loadViewLinks(
-    db,
-    rows.map((row) => row.id),
-  );
 
   return rows.map((row) => {
     const kind = deviceKind(row.hwId, row.status?.fw);
@@ -278,34 +276,18 @@ export async function listDevices(db: Db, now: Date): Promise<DeviceSummary[]> {
           : null,
       thumbnail: row.thumbnail === null ? null : new Uint8Array(row.thumbnail),
       online: isDeviceOnline(row.lastSeenAt, row.nextPollSeconds, now),
-      viewLinks: viewLinksByDevice.get(row.id) ?? [],
+      viewLinks: (viewLinksByDevice.get(row.id) ?? []).map(viewLinkSummary),
     };
   });
 }
 
-/**
- * One Device's view links as the page lists them, keyed by device id. It reads
- * each Device through the view-link module's own small interface (#128), so the
- * stored token hash stays behind that boundary.
- */
-async function loadViewLinks(
-  db: Db,
-  deviceIds: readonly string[],
-): Promise<Map<string, DeviceViewLinkSummary[]>> {
-  const entries = await Promise.all(
-    deviceIds.map(async (id) => {
-      const links = await listViewLinks(db, id);
-      return [
-        id,
-        links.map((link) => ({
-          id: link.id,
-          createdAt: link.createdAt,
-          lastUsedAt: link.lastUsedAt,
-        })),
-      ] as const;
-    }),
-  );
-  return new Map(entries);
+/** One view-link row as the page lists it, dropping the stored token hash. */
+function viewLinkSummary(link: DeviceViewLinkRow): DeviceViewLinkSummary {
+  return {
+    id: link.id,
+    createdAt: link.createdAt,
+    lastUsedAt: link.lastUsedAt,
+  };
 }
 
 function kindLabel(kind: DeviceKind): string | null {

@@ -4,8 +4,9 @@
  *
  * `/display/<deviceId>` shows one Device full-screen through a view link: no
  * pairing, no hardware id and no status reports — the token travels in the
- * `#k=` fragment and is remembered per Device id. It stays outside the
- * dashboard session, like the bare `/display` list.
+ * `#k=` fragment, with the Device's name in `n`, and both are remembered per
+ * Device id. It stays outside the dashboard session, like the bare `/display`
+ * list.
  *
  * It carries the `paperboy` name, icons and Apple meta tags and the same black,
  * landscape viewport as `/display`, with its own manifest (`/view.webmanifest`)

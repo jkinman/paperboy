@@ -57,6 +57,25 @@ import {
   type Status,
 } from 'protocol';
 
+import {
+  backoffSeconds,
+  createPollLoop,
+  describeError,
+  ERROR_RETRY_MS,
+  OFFLINE_BADGE_AFTER_FAILURES,
+  OFFLINE_BACKOFF_SECONDS,
+  type BrowserDeviceTimers,
+} from './poll-loop';
+
+export {
+  backoffSeconds,
+  describeError,
+  ERROR_RETRY_MS,
+  OFFLINE_BACKOFF_SECONDS,
+  OFFLINE_BADGE_AFTER_FAILURES,
+};
+export type { BrowserDeviceTimers };
+
 /** The pairing call's path (protocol v1: every path is under `/api/v1`). */
 export const PAIR_PATH = '/api/v1/devices/pair';
 /** The frame poll's path. */
@@ -84,14 +103,8 @@ export const FACTORY_RESET_HOLD_MS = 10_000;
 export const PAIR_RETRY_MS = 5_000;
 /** Seconds until the next poll when the server sends no `X-Paperboy-Next`. */
 export const DEFAULT_NEXT_POLL_SECONDS = 60;
-/** How long to wait after a failed call before trying again, in ms. */
-export const ERROR_RETRY_MS = 60_000;
 /** How often a healthy device reports its status (protocol v1: 15 minutes). */
 export const STATUS_REPORT_INTERVAL_MS = 15 * 60 * 1000;
-/** The retry delays after failed attempts while unreachable, in seconds. */
-export const OFFLINE_BACKOFF_SECONDS = [60, 120, 300] as const;
-/** Consecutive failures before the device draws its offline badge. */
-export const OFFLINE_BADGE_AFTER_FAILURES = 3;
 /** A plausible `awakeMs` for the emulated device. */
 export const EMULATED_AWAKE_MS = 4_200;
 /** A plausible Wi-Fi signal, in dBm. */
@@ -128,15 +141,6 @@ export interface BrowserDeviceStorage {
   get(key: string): string | null;
   set(key: string, value: string): void;
   remove(key: string): void;
-}
-
-/**
- * The shell's timers; the browser's `setTimeout` outside tests. The callback may
- * return its promise, which a browser ignores and a test can await.
- */
-export interface BrowserDeviceTimers {
-  setTimeout(callback: () => void | Promise<void>, delayMs: number): unknown;
-  clearTimeout(handle: unknown): void;
 }
 
 /** The real timers, for the browser. */
@@ -309,15 +313,6 @@ export interface BrowserDevice {
 
 export { memoryStorage } from '../lib/browser-storage';
 
-/** The backoff before the attempt after `failures` consecutive failures. */
-export function backoffSeconds(failures: number): number {
-  const index = Math.min(
-    Math.max(failures - 1, 0),
-    OFFLINE_BACKOFF_SECONDS.length - 1,
-  );
-  return OFFLINE_BACKOFF_SECONDS[index];
-}
-
 /** A positive, finite speed, or the real-time default. */
 export function normaliseSpeed(speed: number): number {
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
@@ -366,14 +361,6 @@ export function createBrowserDevice(
   };
   let state: BrowserDeviceState = serverState;
   const listeners = new Set<(next: BrowserDeviceState) => void>();
-  let running = false;
-  let timer: unknown = null;
-  /**
-   * The device's own clock, in milliseconds. It advances as the device sleeps,
-   * so "every 15 minutes" stays 15 of the device's minutes however fast the tab
-   * is being run.
-   */
-  let deviceMs = 0;
   /** When the last status report went out, on the device's clock. */
   let lastStatusMs = 0;
   /**
@@ -413,65 +400,21 @@ export function createBrowserDevice(
     return { response, bytes };
   }
 
-  /** Runs `next` after `delayMs` of the device's time, unless stopped. */
-  function schedule(delayMs: number, next: () => Promise<void>): void {
-    if (!running) {
-      return;
-    }
-    clearTimer();
-    deviceMs += delayMs;
-    // Run the device's clock fast for manual testing; it still thinks in its
-    // own (unscaled) milliseconds.
-    const realDelayMs = Math.max(0, Math.round(delayMs / state.speed));
-    timer = timers.setTimeout(() => {
-      timer = null;
-      return run(next);
-    }, realDelayMs);
-  }
-
-  function clearTimer(): void {
-    if (timer !== null) {
-      timers.clearTimeout(timer);
-      timer = null;
-    }
-  }
-
-  /** Runs `next`, recording any failure and arranging another try. */
-  async function run(next: () => Promise<void>): Promise<void> {
-    try {
-      await next();
-    } catch (error) {
-      retryWith(describeError(error), ERROR_RETRY_MS, next);
-    }
-  }
-
-  /** Reports a failed call and tries again later. */
-  function retryWith(
-    message: string,
-    delayMs: number,
-    next: () => Promise<void>,
-  ): void {
-    publish({ lastError: message });
-    schedule(delayMs, next);
-  }
-
-  /** Counts a failed attempt and shows the badge once three have passed. */
-  function noteFailure(): number {
-    const failedAttempts = state.failedAttempts + 1;
-    publish({
-      failedAttempts,
-      offlineBadge: failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES,
-    });
-    return failedAttempts;
-  }
-
-  /** A successful call clears the failure streak and the badge. */
-  function noteSuccess(): void {
-    if (state.failedAttempts === 0 && !state.offlineBadge) {
-      return;
-    }
-    publish({ failedAttempts: 0, offlineBadge: false });
-  }
+  /**
+   * The shared poll loop: the scaled timer, backoff schedule and failure streak
+   * the Emulator and a view both use ({@link createPollLoop}). The device also
+   * annotates the failed call it is retrying and reports the error, as firmware
+   * does at the end of a wake that hit one.
+   */
+  const loop = createPollLoop({
+    timers,
+    getState: () => state,
+    publish,
+    speed: () => state.speed,
+    onRetry: markRetry,
+    // At the end of a wake that hit an error, the device reports it.
+    onFailure: (message) => reportStatus(message),
+  });
 
   /** Annotates the newest log entry with the backoff it is being retried after. */
   function markRetry(retryInSeconds: number): void {
@@ -488,22 +431,9 @@ export function createBrowserDevice(
     path: string,
     next: () => Promise<void>,
   ): Promise<void> {
-    const retryInSeconds = backoffSeconds(noteFailure());
+    const retryInSeconds = backoffSeconds(loop.noteFailure());
     logEntry({ method, path, status: 0, bytes: 0, retryInSeconds, note: 'offline' });
-    schedule(retryInSeconds * 1000, next);
-  }
-
-  /** Handles a real failed attempt: report it, then back off. */
-  async function pollFailed(
-    message: string,
-    next: () => Promise<void>,
-  ): Promise<void> {
-    const retryInSeconds = backoffSeconds(noteFailure());
-    markRetry(retryInSeconds);
-    publish({ lastError: message });
-    // At the end of a wake that hit an error, the device reports it.
-    await reportStatus(message);
-    schedule(retryInSeconds * 1000, next);
+    loop.schedule(retryInSeconds * 1000, next);
   }
 
   /** The status body, validated against the shared protocol schema. */
@@ -538,7 +468,7 @@ export function createBrowserDevice(
         },
         body: JSON.stringify(buildStatus(error ?? state.lastError)),
       });
-      lastStatusMs = deviceMs;
+      lastStatusMs = loop.elapsedMs();
     } catch (reportError) {
       publish({ lastError: describeError(reportError) });
     }
@@ -546,7 +476,7 @@ export function createBrowserDevice(
 
   /** Reports the status when 15 of the device's minutes have passed. */
   async function reportStatusIfDue(): Promise<void> {
-    if (deviceMs - lastStatusMs < STATUS_REPORT_INTERVAL_MS) {
+    if (loop.elapsedMs() - lastStatusMs < STATUS_REPORT_INTERVAL_MS) {
       return;
     }
     await reportStatus(state.lastError);
@@ -562,7 +492,7 @@ export function createBrowserDevice(
 
   /** Posts the pairing request and handles whichever answer comes back. */
   async function requestPairing(): Promise<void> {
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
     if (state.offline) {
@@ -573,7 +503,7 @@ export function createBrowserDevice(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ hwId: state.hwId, fw, panel: PANEL_ID }),
     });
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
 
@@ -588,7 +518,7 @@ export function createBrowserDevice(
         nextPollSeconds: null,
         lastError: null,
       });
-      schedule(PAIR_RETRY_MS, requestPairing);
+      loop.schedule(PAIR_RETRY_MS, requestPairing);
       return;
     }
 
@@ -608,7 +538,7 @@ export function createBrowserDevice(
       return;
     }
 
-    retryWith(
+    loop.retryWith(
       `pairing failed with ${response.status}`,
       ERROR_RETRY_MS,
       requestPairing,
@@ -620,7 +550,7 @@ export function createBrowserDevice(
     response: Response,
     bytes: Uint8Array,
   ): Promise<void> {
-    noteSuccess();
+    loop.noteSuccess();
     const frame = decodeFrame(response, bytes, state.frame);
     if (frame.refresh === 'full') {
       pendingFull = false;
@@ -644,12 +574,12 @@ export function createBrowserDevice(
         frame.refresh === 'full' ? 0 : state.nonFullRefreshes + 1,
     });
     await reportStatusIfDue();
-    schedule(next * 1000, pollFrame);
+    loop.schedule(next * 1000, pollFrame);
   }
 
   /** The `401` path: the token is dead, so wipe it and pair again. */
   async function returnToPairing(): Promise<void> {
-    noteSuccess();
+    loop.noteSuccess();
     pendingFull = false;
     wipeCredential();
     publish({
@@ -669,7 +599,7 @@ export function createBrowserDevice(
    * clears ghosting (protocol/SPEC.md → Buttons).
    */
   async function pollFrame(full = false): Promise<void> {
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
     const token = storage.get(keys.token);
@@ -709,10 +639,10 @@ export function createBrowserDevice(
         },
       }));
     } catch (error) {
-      await pollFailed(describeError(error), pollFrame);
+      await loop.pollFailed(describeError(error), pollFrame);
       return;
     }
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
 
@@ -724,11 +654,11 @@ export function createBrowserDevice(
     // Nothing changed: the panel keeps what it has, and the server still says
     // when to come back.
     if (response.status === 304) {
-      noteSuccess();
+      loop.noteSuccess();
       const next = nextPollSeconds(response);
       publish({ phase: 'ready', nextPollSeconds: next, lastError: null });
       await reportStatusIfDue();
-      schedule(next * 1000, pollFrame);
+      loop.schedule(next * 1000, pollFrame);
       return;
     }
 
@@ -738,7 +668,7 @@ export function createBrowserDevice(
       return;
     }
 
-    await pollFailed(`frame poll failed with ${response.status}`, pollFrame);
+    await loop.pollFailed(`frame poll failed with ${response.status}`, pollFrame);
   }
 
   /**
@@ -763,10 +693,10 @@ export function createBrowserDevice(
         body: JSON.stringify({ key }),
       }));
     } catch (error) {
-      await pollFailed(describeError(error), pollFrame);
+      await loop.pollFailed(describeError(error), pollFrame);
       return;
     }
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
 
@@ -779,7 +709,7 @@ export function createBrowserDevice(
       return;
     }
 
-    await pollFailed(`button press failed with ${response.status}`, pollFrame);
+    await loop.pollFailed(`button press failed with ${response.status}`, pollFrame);
   }
 
   /**
@@ -789,7 +719,7 @@ export function createBrowserDevice(
    * Key3's short press (`full`) is local and always works.
    */
   async function pressKey(key: BrowserDeviceKey): Promise<void> {
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
     if (key === 'full') {
@@ -824,11 +754,11 @@ export function createBrowserDevice(
       failedAttempts: 0,
       offlineBadge: false,
     });
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
-    clearTimer();
-    await run(() => requestPairing());
+    loop.clearTimer();
+    await loop.run(() => requestPairing());
   }
 
   function wipeCredential(): void {
@@ -838,24 +768,23 @@ export function createBrowserDevice(
   }
 
   async function start(): Promise<void> {
-    if (running) {
+    if (loop.isRunning()) {
       return;
     }
-    running = true;
+    loop.start();
     // The shell touches its storage for the first time here, after mount: its
     // hardware id (found or minted) and its stored device id are published in
     // one update, so the first client render — which matched the server's —
     // gives way to the real values at once.
     const hwId = options.resolveHwId ? options.resolveHwId() : initialHwId;
     publish({ hwId, deviceId: storage.get(keys.deviceId) });
-    await run(() =>
+    await loop.run(() =>
       storage.get(keys.token) === null ? requestPairing() : pollFrame(),
     );
   }
 
   function stop(): void {
-    running = false;
-    clearTimer();
+    loop.stop();
   }
 
   /**
@@ -864,11 +793,11 @@ export function createBrowserDevice(
    * or re-posts pairing while pairing, then follows the server's schedule.
    */
   async function wake(): Promise<void> {
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
-    clearTimer();
-    await run(() =>
+    loop.clearTimer();
+    await loop.run(() =>
       storage.get(keys.token) === null ? requestPairing() : pollFrame(),
     );
   }
@@ -878,12 +807,12 @@ export function createBrowserDevice(
       return;
     }
     publish({ offline });
-    if (!running) {
+    if (!loop.isRunning()) {
       return;
     }
     // Fail (or retry) at once rather than waiting on the previous timer.
-    clearTimer();
-    await run(() =>
+    loop.clearTimer();
+    await loop.run(() =>
       storage.get(keys.token) === null ? requestPairing() : pollFrame(),
     );
   }
@@ -989,9 +918,4 @@ export function nextPollSeconds(response: Response): number {
 /** Parses a JSON response body. */
 function parseJson(bytes: Uint8Array): unknown {
   return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-/** A one-line description of an unknown thrown value. */
-export function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

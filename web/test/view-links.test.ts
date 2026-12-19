@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { frames } from '../src/db/schema';
 import { removeDevice } from '../src/device/devices';
 import { hashToken } from '../src/device/tokens';
+import { listAllViewLinks } from '../src/device/view-links';
 import type { StoredWidgetInstance } from '../src/layouts/types';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
@@ -125,6 +126,26 @@ describe('minting a view link', () => {
     expect(first.id).not.toBe(second.id);
     expect(first.token).not.toBe(second.token);
     expect(await api.viewLinks.list('dev')).toHaveLength(2);
+  });
+
+  it('lists every Device\u2019s links in one call, grouped by Device, oldest first', async () => {
+    const api = await harness();
+    await api.seedDevice({ id: 'other', token: 'other-token' });
+
+    // Two links for one Device, one for another, and a Device with none.
+    const first = await api.viewLinks.mint('dev');
+    api.clock.advance(60_000);
+    const second = await api.viewLinks.mint('dev');
+    const other = await api.viewLinks.mint('other');
+
+    const byDevice = await listAllViewLinks(api.deps.db);
+
+    expect(byDevice.has('no-links')).toBe(false);
+    expect(byDevice.get('dev')!.map((link) => link.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+    expect(byDevice.get('other')!.map((link) => link.id)).toEqual([other.id]);
   });
 });
 

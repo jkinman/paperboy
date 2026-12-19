@@ -14,7 +14,11 @@ import { describe, expect, it } from 'vitest';
 import { DisplayLinks, ViewLinkList } from '../app/display/display-links';
 import DisplayPage from '../app/display/page';
 import type { BrowserStorageLike } from '../src/lib/browser-storage';
-import { storedViewDeviceIds, writeViewToken } from '../src/display/view-token';
+import {
+  storedViewLinks,
+  writeViewName,
+  writeViewToken,
+} from '../src/display/view-token';
 
 /** An enumerable `localStorage` slice, like the browser's. */
 function enumerableStorage(): BrowserStorageLike {
@@ -56,7 +60,7 @@ describe('the bare /display page', () => {
   });
 
   it('points at the Devices page when this browser has no view links', () => {
-    const html = renderToString(<ViewLinkList deviceIds={[]} />);
+    const html = renderToString(<ViewLinkList links={[]} />);
 
     expect(html).toContain('Open a device from the');
     expect(html).toContain('Devices page');
@@ -66,14 +70,21 @@ describe('the bare /display page', () => {
   it('lists a link to each Device this browser holds a view token for', () => {
     const storage = enumerableStorage();
     writeViewToken(storage, 'dev_abc123', 'token-a');
+    writeViewName(storage, 'dev_abc123', 'Kitchen');
     writeViewToken(storage, 'dev_def456', 'token-b');
 
-    const ids = storedViewDeviceIds(storage);
-    expect(ids).toEqual(['dev_abc123', 'dev_def456']);
+    const links = storedViewLinks(storage);
+    expect(links).toEqual([
+      { deviceId: 'dev_abc123', name: 'Kitchen' },
+      { deviceId: 'dev_def456', name: null },
+    ]);
 
-    const html = renderToString(<ViewLinkList deviceIds={ids} />);
+    const html = renderToString(<ViewLinkList links={links} />);
     expect(html).toContain('href="/display/dev_abc123"');
     expect(html).toContain('href="/display/dev_def456"');
+    // The name is shown when known; the id is the fallback.
+    expect(html).toContain('Kitchen');
+    expect(html).toContain('dev_def456');
     expect(html).not.toContain('Devices page');
   });
 });

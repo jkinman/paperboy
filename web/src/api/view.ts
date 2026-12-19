@@ -17,13 +17,10 @@
  * poll; a poll records only the link's `lastUsedAt`.
  */
 
-import { buttonRequestSchema } from 'protocol';
-
 import type { Db } from '../db/client';
 import type { DeviceViewLinkRow } from '../db/schema';
 import type { DeviceRecord } from '../device/devices';
 import { findDeviceById } from '../device/devices';
-import { pressNextLayout, toggleDeviceMode } from '../device/playback';
 import { bearerToken } from '../device/tokens';
 import { findViewLinkByToken, touchViewLink } from '../device/view-links';
 import {
@@ -32,11 +29,12 @@ import {
   renderFullFrame,
 } from '../frame/frame-service';
 import type { ApiDeps } from './deps';
+import { applyButtonPress, readButtonKey } from './button-press';
 import { encodeFrame, nextPollSeconds, notModified } from './frame';
-import { badRequest, readJson, unauthorized } from './responses';
+import { badRequest, unauthorized } from './responses';
 
 /** A view link resolved to the Device it may read and press keys for. */
-interface ViewSession {
+interface AuthenticatedView {
   readonly link: DeviceViewLinkRow;
   readonly device: DeviceRecord;
 }
@@ -79,25 +77,16 @@ export async function handleViewButton(
     return unauthorized('unknown view token');
   }
 
-  const body = await readJson(request);
-  const parsed = buttonRequestSchema.safeParse(body);
-  if (!parsed.success) {
+  const key = await readButtonKey(request);
+  if (key === null) {
     return badRequest('the body must be {"key":"next"} or {"key":"mode"}');
   }
 
   const now = deps.clock.now();
-  if (parsed.data.key === 'next') {
-    await pressNextLayout(deps.db, session.device, now);
-  } else {
-    await toggleDeviceMode(deps.db, session.device, now);
-  }
-
-  // Re-read the Device: the press changed its layout or mode, and the frame's
-  // inputs (its layout and its badge) come from that row. Unlike a device
-  // press, this records no poll and no sent frame — the key press's own change
-  // is the only state it writes.
-  const updated =
-    (await findDeviceById(deps.db, session.device.id)) ?? session.device;
+  // The press changed the Device's layout or mode; the returned row is what the
+  // frame's inputs come from. Unlike a device press, this records no poll and no
+  // sent frame — the key press's own change is the only state it writes.
+  const updated = await applyButtonPress(deps.db, session.device, key, now);
   const inputs = await deps.frameInputs(updated, now);
   const frame = await renderFullFrame(inputs, now);
   return encodeFrame(frame, await nextPollSeconds(deps.db, now));
@@ -111,7 +100,7 @@ export async function handleViewButton(
 async function authenticateView(
   request: Request,
   db: Db,
-): Promise<ViewSession | null> {
+): Promise<AuthenticatedView | null> {
   const token = bearerToken(request.headers.get('authorization'));
   if (token === null) {
     return null;

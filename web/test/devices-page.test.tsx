@@ -116,11 +116,13 @@ function pairedDeviceRow(html: string, hwId: string): string {
   return paired.slice(start);
 }
 
-/** The plaintext token carried in a `/display/<id>#k=<token>` URL. */
+/** The plaintext token carried in a `/display/<id>#k=<token>&n=<name>` URL. */
 function tokenFromHref(href: string): string {
-  const marker = '#k=';
-  const at = href.indexOf(marker);
-  return at === -1 ? '' : decodeURIComponent(href.slice(at + marker.length));
+  const at = href.indexOf('#');
+  if (at === -1) {
+    return '';
+  }
+  return new URLSearchParams(href.slice(at + 1)).get('k') ?? '';
 }
 
 describe('Devices page: Open in browser', () => {
@@ -151,14 +153,13 @@ describe('Devices page: Open in browser', () => {
 
     expect(redirectMock).toHaveBeenCalledTimes(1);
     const href = String(redirectMock.mock.calls[0]![0]);
+    const token = tokenFromHref(href);
     expect(href).toBe(
-      `/display/${encodeURIComponent(DEV_DEVICE_ID)}#k=${encodeURIComponent(
-        tokenFromHref(href),
-      )}`,
+      `/display/${encodeURIComponent(DEV_DEVICE_ID)}#k=${encodeURIComponent(token)}` +
+        `&n=${encodeURIComponent('Development device')}`,
     );
 
     // The fragment token is the plaintext whose hash was stored, and it works.
-    const token = tokenFromHref(href);
     expect(hashToken(token)).toBe(links[0]!.tokenHash);
     expect((await api.view(token).getFrame()).status).toBe(200);
 
