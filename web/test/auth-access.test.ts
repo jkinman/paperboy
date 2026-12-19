@@ -79,8 +79,10 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/api/auth/callback/github')).toBe(false);
   });
 
-  it('leaves Next.js assets public', () => {
+  it('leaves Next.js assets and the install manifest public', () => {
     expect(isProtectedPath('/_next/static/chunk.js')).toBe(false);
     expect(isProtectedPath('/favicon.ico')).toBe(false);
+    expect(isProtectedPath('/site.webmanifest')).toBe(false);
+    expect(isProtectedPath('/apple-touch-icon.png')).toBe(false);
   });
 });
