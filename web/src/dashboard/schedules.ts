@@ -1,9 +1,9 @@
 /**
- * The Schedules screen's server-side module (web/SPEC.md → Dashboard screens →
- * Schedules, → Schedule, → Quiet hours).
+ * The Schedules and Settings screens' server-side module (web/SPEC.md →
+ * Dashboard screens → Schedules, Settings, → Schedule, → Quiet hours).
  *
  * Like the Rotations page module, this is the dashboard-facing face of the
- * schedule store: it lists the small shapes the page renders and wraps the
+ * schedule store: it lists the small shapes the pages render and wraps the
  * writes. It takes the database and the clock as arguments, so tests drive it
  * against an in-memory database and a fake clock, then poll as a device to see
  * the effect.
@@ -11,6 +11,7 @@
 
 import type { Db } from '../db/client';
 import {
+  WEEKDAY_LABELS,
   createQuietHours as createQuietHoursInStore,
   createSchedule as createScheduleInStore,
   listQuietHours as listQuietHoursInStore,
@@ -180,6 +181,18 @@ export function formatTimeOfDay(minutes: number): string {
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** "Mon–Fri 08:00–18:00", or every day when all seven are ticked. */
+export function describeTimeWindow(window: TimeWindow): string {
+  const days = WEEKDAY_LABELS.filter(
+    (_label, day) => (window.days & (1 << day)) !== 0,
+  );
+  const dayLabel =
+    days.length === 7 ? 'Every day' : days.length === 0 ? 'No days' : days.join(', ');
+  return `${dayLabel} ${formatTimeOfDay(window.startMinute)}–${formatTimeOfDay(
+    window.endMinute,
+  )}`;
 }
 
 /** Ticked weekday checkboxes (values `0`…`6`) as a day mask. */

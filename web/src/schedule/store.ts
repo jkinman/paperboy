@@ -3,8 +3,9 @@
  *
  * A deep module behind a small interface: rules are weekly windows, with the
  * rotation a matching schedule selects or the night layout quiet hours show.
- * The device state machine reads them; the Schedules screen writes them. All
- * writes take the clock as an argument, so tests stay off the wall clock.
+ * The device state machine reads them; the Schedules and Settings screens write
+ * them. All writes take the clock as an argument, so tests stay off the wall
+ * clock.
  */
 
 import { randomUUID } from 'node:crypto';

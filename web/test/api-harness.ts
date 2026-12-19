@@ -318,7 +318,7 @@ export interface DashboardActions {
   setBadge(deviceId: string, badge: boolean): Promise<void>;
 }
 
-/** The Settings page's server-side read, write and form save. */
+/** The Settings page's server-side read, write, form save and quiet hours. */
 export interface SettingsClient {
   /** Reads the persisted settings (or the defaults before anything is saved). */
   read(): Promise<Settings>;
@@ -326,6 +326,12 @@ export interface SettingsClient {
   write(patch: Partial<Settings>): Promise<Settings>;
   /** Saves the Settings form exactly as the page's action does. */
   saveForm(form: FormData, geocode?: Geocoder): Promise<SettingsFormState>;
+  /** Creates a quiet-hours window from the Settings screen (#113). */
+  createQuietHours(input: NewQuietHoursInput): Promise<QuietHoursView>;
+  /** Lists quiet-hours windows as the Settings screen shows them (#113). */
+  listQuietHours(): Promise<QuietHoursView[]>;
+  /** Removes a quiet-hours window from the Settings screen (#113). */
+  removeQuietHours(id: string): Promise<boolean>;
 }
 
 /**
@@ -567,6 +573,15 @@ export async function createApiHarness(
       },
       saveForm(form, geocode) {
         return applySettingsForm(db, form, clock.now(), geocode);
+      },
+      createQuietHours(input) {
+        return createQuietHours(db, input, clock.now());
+      },
+      listQuietHours() {
+        return listQuietHoursViews(db);
+      },
+      removeQuietHours(id) {
+        return removeQuietHours(db, id);
       },
     },
     gauges: {

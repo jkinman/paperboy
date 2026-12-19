@@ -66,8 +66,7 @@ export default function DashboardHome() {
             <CardHeader>
               <CardTitle>Schedules</CardTitle>
               <CardDescription>
-                Choose a rotation by time and day, and set quiet hours with a
-                night layout.
+                Choose a rotation by time and day.
               </CardDescription>
             </CardHeader>
           </Card>

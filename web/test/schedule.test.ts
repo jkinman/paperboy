@@ -176,7 +176,7 @@ describe('schedules', () => {
     expect(quiet.next).toBe(untilDawn);
 
     // Key1's `next` arrives over HTTP during quiet hours. It advances the
-    // device's stored rotation (work1 → work2), not the night layout, and the
+    // device's stored layout (work1 → work2), not the night layout, and the
     // response still draws the night layout with a next-poll that lasts to the
     // end of quiet hours — never the usual minute.
     const pressed = await api.device().pressButton('next');
@@ -201,8 +201,8 @@ describe('schedules', () => {
       work2.id,
     );
 
-    // After quiet hours the pre-quiet rotation and mode resume, on the layout
-    // the button moved to.
+    // After quiet hours the device's stored layout and mode resume, on the
+    // layout the button moved to.
     api.clock.set('2026-01-06T07:00:30.000Z');
     const after = await api.device().getFrame();
     expect(after.status).toBe(200);
