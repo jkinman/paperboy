@@ -4,7 +4,7 @@ import {
   refreshAnimation,
   type RefreshAnimation,
   type RefreshStep,
-} from '../emulator/refresh';
+} from './refresh';
 import { browserLocalStorage } from '../lib/browser-storage';
 import { refreshRegion } from './paint';
 
@@ -58,7 +58,7 @@ export function framePaintPlan(
   }
   return {
     mode: 'animated',
-    animation: refreshAnimation(frame.refresh, 1),
+    animation: refreshAnimation(frame.refresh),
   };
 }
 

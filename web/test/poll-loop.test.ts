@@ -1,51 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  backoffSeconds,
   createPollLoop,
   ERROR_RETRY_MS,
-  OFFLINE_BADGE_AFTER_FAILURES,
   type PollLoopState,
 } from '../src/browser-device/poll-loop';
 import { createFakeTimers } from './fake-timers';
 
-function shell(): {
-  readonly state: PollLoopState;
-  readonly patch: (next: Partial<PollLoopState>) => void;
-} {
-  let state: PollLoopState = {
-    failedAttempts: 0,
-    offlineBadge: false,
-    lastError: null,
-  };
-  return {
-    get state() {
-      return state;
-    },
-    patch(next) {
-      state = { ...state, ...next };
-    },
-  };
-}
-
-function loopWith(
-  options: { readonly speed?: number; readonly onRetry?: () => void; readonly onFailure?: () => void } = {},
-) {
+function loopWith() {
   const timers = createFakeTimers();
-  const store = shell();
+  const store = {
+    state: { lastError: null } as PollLoopState,
+    patch(next: Partial<PollLoopState>) {
+      store.state = { ...store.state, ...next };
+    },
+  };
   const loop = createPollLoop({
     timers,
-    getState: () => store.state,
     publish: store.patch,
-    ...(options.speed === undefined ? {} : { speed: () => options.speed! }),
-    ...(options.onRetry === undefined ? {} : { onRetry: options.onRetry }),
-    ...(options.onFailure === undefined ? {} : { onFailure: options.onFailure }),
   });
   return { loop, timers, store };
 }
 
 describe('the poll loop timer', () => {
-  it('runs the scheduled callback after its delay, and advances its own clock', async () => {
+  it('runs the scheduled callback after its delay', async () => {
     const { loop, timers } = loopWith();
     let ran = 0;
     loop.start();
@@ -53,20 +31,10 @@ describe('the poll loop timer', () => {
     loop.schedule(60_000, async () => {
       ran += 1;
     });
-    expect(loop.elapsedMs()).toBe(60_000);
     expect(timers.pendingMs).toBe(60_000);
 
     await timers.fire();
     expect(ran).toBe(1);
-  });
-
-  it('scales the real delay by the shell speed but keeps its own clock unscaled', async () => {
-    const { loop, timers } = loopWith({ speed: 60 });
-    loop.start();
-
-    loop.schedule(60_000, async () => {});
-    expect(timers.pendingMs).toBe(1_000);
-    expect(loop.elapsedMs()).toBe(60_000);
   });
 
   it('does nothing after stop, and clearTimer cancels a pending wait', async () => {
@@ -90,7 +58,7 @@ describe('the poll loop timer', () => {
 });
 
 describe('the poll loop failures', () => {
-  it('backs off a thrown call with the error retry delay', async () => {
+  it('retries a thrown call with the error retry delay and records it', async () => {
     const { loop, timers, store } = loopWith();
     loop.start();
 
@@ -102,49 +70,19 @@ describe('the poll loop failures', () => {
     expect(timers.pendingMs).toBe(ERROR_RETRY_MS);
   });
 
-  it('counts consecutive failures, showing the badge at three, and clears them on success', () => {
-    const { loop, store } = loopWith();
+  it('retryWith publishes the message and schedules the next run', async () => {
+    const { loop, timers, store } = loopWith();
+    let ran = 0;
+    loop.start();
 
-    expect(loop.noteFailure()).toBe(1);
-    expect(store.state.offlineBadge).toBe(false);
-    expect(loop.noteFailure()).toBe(2);
-    expect(loop.noteFailure()).toBe(3);
-    expect(store.state.offlineBadge).toBe(true);
-
-    loop.noteSuccess();
-    expect(store.state.failedAttempts).toBe(0);
-    expect(store.state.offlineBadge).toBe(false);
-  });
-
-  it('publishes the error, hooks the retry, and schedules the protocol backoff', async () => {
-    const { timers, store } = loopWith();
-    const retries: number[] = [];
-    let reported: string | null = null;
-    const hooked = createPollLoop({
-      timers,
-      getState: () => store.state,
-      publish: store.patch,
-      speed: () => 60,
-      onRetry: (seconds) => retries.push(seconds),
-      onFailure: (message) => {
-        reported = message;
-      },
+    loop.retryWith('poll failed', ERROR_RETRY_MS, async () => {
+      ran += 1;
     });
-    hooked.start();
 
-    await hooked.pollFailed('poll failed', async () => {});
-
-    expect(store.state.failedAttempts).toBe(1);
     expect(store.state.lastError).toBe('poll failed');
-    expect(retries).toEqual([backoffSeconds(1)]);
-    expect(reported).toBe('poll failed');
-    expect(timers.pendingMs).toBe((backoffSeconds(1) * 1000) / 60);
-  });
+    expect(timers.pendingMs).toBe(ERROR_RETRY_MS);
 
-  it('caps the backoff at the last protocol delay', () => {
-    expect(backoffSeconds(1)).toBe(60);
-    expect(backoffSeconds(2)).toBe(120);
-    expect(backoffSeconds(9)).toBe(300);
-    expect(OFFLINE_BADGE_AFTER_FAILURES).toBe(3);
+    await timers.fire();
+    expect(ran).toBe(1);
   });
 });

@@ -178,7 +178,7 @@ describe('listing the stored view links', () => {
     writeViewToken(store, 'dev-1', 'token-1');
     writeViewToken(store, 'dev-2', 'token-2');
     store.setItem('paperboy.display.einkFlash', '1');
-    store.setItem('paperboy.emulators', '{}');
+    store.setItem('paperboy.emulator.hwId', 'emu-other');
 
     expect(storedViewDeviceIds(store)).toEqual(['dev-1', 'dev-2']);
   });

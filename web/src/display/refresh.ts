@@ -1,7 +1,5 @@
 import type { RefreshKind } from 'protocol';
 
-import { normaliseSpeed } from '../browser-device/core';
-
 export const REFRESH_DURATIONS_MS: Readonly<Record<RefreshKind, number>> = {
   full: 3_000,
   fast: 1_500,
@@ -23,12 +21,7 @@ export interface RefreshAnimation {
   readonly steps: readonly RefreshStep[];
 }
 
-const ANIMATIONS: Readonly<
-  Record<
-    RefreshKind,
-    { readonly durationMs: number; readonly steps: readonly RefreshStep[] }
-  >
-> = {
+const ANIMATIONS: Readonly<Record<RefreshKind, RefreshAnimation>> = {
   full: {
     durationMs: REFRESH_DURATIONS_MS.full,
     steps: [
@@ -50,17 +43,6 @@ const ANIMATIONS: Readonly<
   },
 };
 
-export function refreshAnimation(
-  kind: RefreshKind,
-  speed = 1,
-): RefreshAnimation {
-  const scale = normaliseSpeed(speed);
-  const animation = ANIMATIONS[kind];
-  return {
-    durationMs: Math.round(animation.durationMs / scale),
-    steps: animation.steps.map((step) => ({
-      ...step,
-      atMs: Math.round(step.atMs / scale),
-    })),
-  };
+export function refreshAnimation(kind: RefreshKind): RefreshAnimation {
+  return ANIMATIONS[kind];
 }

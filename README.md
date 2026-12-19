@@ -55,7 +55,7 @@ for every request and response body, the `X-Paperboy-*` header names, and the
 Two ways to use paperboy without the hardware: an **emulator**, an ordinary Device exercised behind the dashboard sign-in, and a **browser display**, a full-screen view of one Device you already have ([ADR 0011](docs/adr/0011-browser-displays-and-addressable-emulators.md), [ADR 0013](docs/adr/0013-browser-display-views-an-existing-device.md)):
 
 - **Browser display** (`/display/<deviceId>`): open on an iPad in Safari from **Open in browser** on a Device's row on the Devices page. It runs full-screen landscape, fits the 800×480 panel centered on black, stays awake with Screen Wake Lock (iPadOS 18.4+; Guided Access hides the status bar) and repaints quietly by default. Tap the panel for Next / Mode / Full and the opt-in E-ink flash toggle; Next and Mode change the real Device. The credential travels in the URL fragment as a revocable **view link**, so Add to Home Screen and a lapsed dashboard session both keep working. The bare `/display` lists the view links this browser holds. It never pairs and never creates a Device row.
-- **Emulator** (`/emulator`): behind the dashboard sign-in. `/emulator` picks a saved emulator in this browser or starts a new one; each lives at `/emulator/<hwId>` and keeps its pairing across reloads. The Devices page links emulator rows to theirs.
+- **Emulator** (`/emulator`): behind the dashboard sign-in. It keeps one emulator per browser — a stored hardware id and token — pairs with a code on the Devices page, and resumes across reloads. **Reset emulator** forgets it and pairs a fresh one. The Devices page links emulator rows to `/emulator`.
 
 ## Hardware to buy
 

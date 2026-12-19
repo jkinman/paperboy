@@ -9,12 +9,22 @@ import {
 import {
   createPollLoop,
   describeError,
-  OFFLINE_BADGE_AFTER_FAILURES,
   type PollLoop,
 } from './poll-loop';
 
 export const VIEW_FRAME_PATH = '/api/v1/view/frame';
 export const VIEW_BUTTON_PATH = '/api/v1/view/button';
+
+export const OFFLINE_BACKOFF_SECONDS = [60, 120, 300] as const;
+export const OFFLINE_BADGE_AFTER_FAILURES = 3;
+
+export function backoffSeconds(failures: number): number {
+  const index = Math.min(
+    Math.max(failures - 1, 0),
+    OFFLINE_BACKOFF_SECONDS.length - 1,
+  );
+  return OFFLINE_BACKOFF_SECONDS[index];
+}
 
 export type BrowserViewStatus = 'loading' | 'ready' | 'revoked' | 'missing';
 
@@ -67,11 +77,27 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     }
   }
 
-  const loop: PollLoop = createPollLoop({
-    timers,
-    getState: () => state,
-    publish,
-  });
+  const loop: PollLoop = createPollLoop({ timers, publish });
+
+  function noteSuccess(): void {
+    if (state.failedAttempts === 0 && !state.offlineBadge) {
+      return;
+    }
+    publish({ failedAttempts: 0, offlineBadge: false });
+  }
+
+  async function pollFailed(
+    message: string,
+    next: () => Promise<void>,
+  ): Promise<void> {
+    const failedAttempts = state.failedAttempts + 1;
+    publish({
+      failedAttempts,
+      offlineBadge: failedAttempts >= OFFLINE_BADGE_AFTER_FAILURES,
+      lastError: message,
+    });
+    loop.schedule(backoffSeconds(failedAttempts) * 1000, next);
+  }
 
   async function call(
     method: string,
@@ -87,7 +113,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     response: Response,
     bytes: Uint8Array,
   ): Promise<void> {
-    loop.noteSuccess();
+    noteSuccess();
     const frame = decodeFrame(response, bytes, state.frame);
     etag = response.headers.get('etag');
     const next = nextPollSeconds(response);
@@ -141,7 +167,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
         },
       }));
     } catch (error) {
-      await loop.pollFailed(describeError(error), pollFrame);
+      await pollFailed(describeError(error), pollFrame);
       return;
     }
     if (!loop.isRunning()) {
@@ -154,7 +180,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     }
 
     if (response.status === 304) {
-      loop.noteSuccess();
+      noteSuccess();
       const next = nextPollSeconds(response);
       publish({ status: 'ready', nextPollSeconds: next, lastError: null });
       loop.schedule(next * 1000, pollFrame);
@@ -166,7 +192,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       return;
     }
 
-    await loop.pollFailed(`frame poll failed with ${response.status}`, pollFrame);
+    await pollFailed(`frame poll failed with ${response.status}`, pollFrame);
   }
 
   async function sendButton(key: 'next' | 'mode'): Promise<void> {
@@ -185,7 +211,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
         body: JSON.stringify({ key }),
       }));
     } catch (error) {
-      await loop.pollFailed(describeError(error), pollFrame);
+      await pollFailed(describeError(error), pollFrame);
       return;
     }
     if (!loop.isRunning()) {
@@ -201,7 +227,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       return;
     }
 
-    await loop.pollFailed(`key press failed with ${response.status}`, pollFrame);
+    await pollFailed(`key press failed with ${response.status}`, pollFrame);
   }
 
   async function pressKey(key: BrowserDeviceKey): Promise<void> {

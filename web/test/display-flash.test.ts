@@ -13,7 +13,7 @@ import {
   type PaintTimers,
 } from '../src/display/flash';
 import { stepRegion } from '../src/display/paint';
-import { refreshAnimation } from '../src/emulator/refresh';
+import { refreshAnimation } from '../src/display/refresh';
 
 function memoryFlashStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -144,7 +144,7 @@ describe('the refresh paint policy', () => {
     const full = framePaintPlan({ refresh: 'full' }, true);
     expect(full).toEqual({
       mode: 'animated',
-      animation: refreshAnimation('full', 1),
+      animation: refreshAnimation('full'),
     });
     if (full.mode !== 'animated') {
       throw new Error('expected full to animate');
@@ -159,7 +159,7 @@ describe('the refresh paint policy', () => {
     const fast = framePaintPlan({ refresh: 'fast' }, true);
     expect(fast).toEqual({
       mode: 'animated',
-      animation: refreshAnimation('fast', 1),
+      animation: refreshAnimation('fast'),
     });
     if (fast.mode !== 'animated') {
       throw new Error('expected fast to animate');
@@ -178,7 +178,7 @@ describe('the refresh paint policy', () => {
     );
     expect(partial).toEqual({
       mode: 'animated',
-      animation: refreshAnimation('partial', 1),
+      animation: refreshAnimation('partial'),
     });
     if (partial.mode !== 'animated') {
       throw new Error('expected partial to animate');
@@ -210,7 +210,7 @@ describe('refresh animation timers', () => {
     const clock = fakePaintTimers();
     const painted: string[] = [];
     const cancel = scheduleRefresh(
-      refreshAnimation('full', 1),
+      refreshAnimation('full'),
       clock.timers,
       (step) => painted.push(`${step.look}@${step.atMs}`),
     );
@@ -235,7 +235,7 @@ describe('refresh animation timers', () => {
     const clock = fakePaintTimers();
     const painted: string[] = [];
     const cancelFull = scheduleRefresh(
-      refreshAnimation('full', 1),
+      refreshAnimation('full'),
       clock.timers,
       (step) => painted.push(`old:${step.look}`),
     );
@@ -243,7 +243,7 @@ describe('refresh animation timers', () => {
 
     cancelFull();
     scheduleRefresh(
-      refreshAnimation('fast', 1),
+      refreshAnimation('fast'),
       clock.timers,
       (step) => painted.push(`new:${step.look}`),
     );
