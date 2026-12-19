@@ -12,7 +12,7 @@
 import { z } from 'zod';
 
 /** The providers a gauge widget can be pinned to. */
-export const GAUGE_PROVIDERS = ['openrouter', 'anthropic'] as const;
+export const GAUGE_PROVIDERS = ['openrouter', 'anthropic', 'grok'] as const;
 
 /** A provider id as stored on a gauge reading. */
 export type GaugeProvider = (typeof GAUGE_PROVIDERS)[number];
@@ -68,6 +68,7 @@ export const WIDGET_SETTINGS_SCHEMAS: Readonly<
   hello: noSettingsSchema,
   calendar: noSettingsSchema,
   weather: weatherSettingsSchema,
+  'ai-usage': noSettingsSchema,
   gauge: gaugeSettingsSchema,
   'gauge-sparkline': gaugeSettingsSchema,
   'openrouter-models': noSettingsSchema,
