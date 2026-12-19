@@ -23,7 +23,7 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 |---|---|
 | [`firmware/`](firmware/) | ESP32-S3 code (C++17, ESP-IDF 6.1): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
 | [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, the browser **device emulator** and the full-screen **browser display** |
-| [`reporter/`](reporter/) | A helper on your computers that pushes local Claude Code and Codex plan limits to the server |
+| [`reporter/`](reporter/) | On hold: a planned helper for data only your computers have. Claude plan limits no longer need it; the server fetches them |
 | [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
 | [`hardware/`](hardware/) | Parts list, wiring, datasheet links |
 | [`cad/`](cad/) | 3D-printed desk stand and enclosure: CAD source, STL/STEP exports, print logs |

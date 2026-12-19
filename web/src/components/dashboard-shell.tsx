@@ -10,7 +10,6 @@ const NAV = [
   { href: '/devices', label: 'Devices' },
   { href: '/layouts', label: 'Layouts' },
   { href: '/sources', label: 'Sources' },
-  { href: '/reporters', label: 'Reporters' },
   { href: '/settings', label: 'Settings' },
   { href: '/emulator', label: 'Emulator' },
 ] as const;

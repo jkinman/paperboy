@@ -50,7 +50,7 @@ One Next.js app does all the server-side work:
 |---|---|---|
 | **Calendar** | ICS private URLs (Doppler) | Agenda for today and the next few days; merges several calendars |
 | **Weather + precipitation** | Open-Meteo (no key) | Coarse location set in the dashboard. One Weather widget with per-instance choices for the location, condition icon, condition text, current temperature, today's high and low, and a **24-hour precipitation-chance chart** (bars or line, 0–100%) |
-| **AI gauges** ("gas gauge") | Claude Code allowances (from the reporter); OpenRouter balance (`GET /api/v1/credits`) | See below |
+| **AI gauges** ("gas gauge") | Claude plan usage (server probe, below); OpenRouter balance (`GET /api/v1/credits`) | See below |
 | Badge / attention banner | internal | Drawn by the frame compositor, not by widgets |
 
 ### Gauges
@@ -58,6 +58,7 @@ One Next.js app does all the server-side work:
 - **Gauge** = remaining (never used). Show **burn rate** and a **projection**, for example "empty Thu 14:00 · reset Fri 09:00". Switch to a warning style when the projection lands before the reset.
 - The main gauge is each provider's **weekly** allowance. Shorter windows (Claude's 5-hour limit) appear as a smaller secondary gauge. A small sparkline shows this week's drain.
 - Adding a provider means adding one source module; no widget changes.
+- **Claude plan usage** is fetched by the server, with nothing running on the owner's computers. Anthropic has no public API for plan limits, and a `claude setup-token` token lacks the scope the `/api/oauth/usage` endpoint needs. Instead, every 5 minutes the server sends a 1-token Haiku request with that token (Doppler: `CLAUDE_CODE_OAUTH_TOKEN`, valid a year) and reads the account's usage from the undocumented `anthropic-ratelimit-unified-{5h,7d}-{utilization,reset}` response headers. The usage is account-wide, so it covers every machine, the web and the phone. A `429` still carries the headers and reads as 100%.
 
 ### Research and stretch
 - **Grok (research ticket):** check Grok Build's open-source CLI for usage or limit data and for hooks. If either exists, the reporter feeds a Grok gauge and agent sessions; otherwise there's no Grok in v1. If the xAI API is used with prepaid credit, add a balance through the xAI Management API (management key).
@@ -68,7 +69,7 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 
 ## APIs
 - **Device API:** implements [`../protocol/SPEC.md`](../protocol/SPEC.md) v1.
-- **Ingest API:** `POST /api/v1/ingest/:source` with a reporter token. Pushes from several machines are summed per source; agent-session events go to `/api/v1/ingest/agent-events`.
+- **Ingest API:** `POST /api/v1/ingest/:source` with a reporter token. No shipped source uses it yet (Claude usage moved to a server probe, and the Reporters screen was removed with it); it stays for the stretch agent-session events. Pushes from several machines are combined per source; agent-session events go to `/api/v1/ingest/agent-events`.
 - **Dashboard API:** server actions and route handlers behind Auth.js.
 
 ## Dashboard screens
@@ -77,8 +78,7 @@ Email (new-mail count) and to-dos (Google Tasks: needs an OAuth app set to "In p
 |---|---|
 | **Devices** | Status (online / last seen, RSSI, firmware), current frame thumbnail, the device's ordered layouts and current layout, cycling/pinned toggle, badge on/off, force full refresh, rename, **pair by code**. Browser displays and emulators carry their kind label and hide fake hardware telemetry; emulator rows have an **Open emulator** action that pre-authorizes `/emulator/<hwId>` to resume the existing Device without a pairing code. A compact Browser display setup card has an **Open browser display** primary button that launches `/display` in a new tab, with condensed Add to Home Screen and pairing-code steps |
 | **Layout editor** | An 800×480 canvas on the **4 × 3 grid** (cells of 200 × 160 px); add, move and resize widgets and edit their settings. Placements snap to whole cells and can't overlap. **Live preview = the real server-rendered frame**, fitted to the width by default and at 1:1 or 2× on demand |
-| **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing |
-| **Reporters** | Create or revoke reporter tokens; the last push per machine |
+| **Sources** | Each source's status: last fetch, last error, sample data. Credentials live in Doppler; the page shows which are missing. A Claude card gives the three setup steps (`claude setup-token`, Doppler, pick Claude as a gauge's source) |
 | **Settings** | Timezone, units, weather location, weekly budgets, and **quiet hours** with a night layout |
 
 Mobile-friendly, so pairing and tweaks work from a phone.

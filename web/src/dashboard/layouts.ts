@@ -281,7 +281,7 @@ const GAUGE_SOURCE_FIELD: WidgetSettingSelectField = {
   choices: [
     { value: '', label: 'Auto (all sources)' },
     { value: 'openrouter', label: 'OpenRouter' },
-    { value: 'anthropic', label: 'Claude Code' },
+    { value: 'anthropic', label: 'Claude' },
   ],
 };
 
