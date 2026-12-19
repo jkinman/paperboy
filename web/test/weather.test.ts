@@ -25,6 +25,8 @@ import {
 import { weatherLayout } from '../src/rendering/layouts/weather';
 import type { Settings, WeatherLocation } from '../src/settings/settings';
 import {
+  OPEN_METEO_GEOCODING_URL,
+  createGeocoder,
   createWeatherFetcher,
   weatherRequestUrl,
   weatherSource,
@@ -156,6 +158,35 @@ describe('the weather request follows Settings', () => {
     await expect(
       fetcher({ now: FETCHED_AT, settings: { ...settingsFor(ASWAN, 'metric'), weatherLocation: null } }),
     ).rejects.toThrow(/weather location/i);
+  });
+});
+
+describe('looking up a city name', () => {
+  it('asks Open-Meteo geocoding for the name and returns its coordinates', async () => {
+    let requested: URL | undefined;
+    const geocode = createGeocoder(async (input) => {
+      requested = new URL(String(input));
+      return jsonResponse({
+        results: [{ name: 'London', latitude: 51.5072, longitude: -0.1276, country: 'UK' }],
+      });
+    });
+
+    const location = await geocode('London');
+
+    expect(`${requested?.origin}${requested?.pathname}`).toBe(OPEN_METEO_GEOCODING_URL);
+    expect(requested?.searchParams.get('name')).toBe('London');
+    expect(requested?.searchParams.get('count')).toBe('1');
+    expect(location).toEqual({ name: 'London', latitude: 51.5072, longitude: -0.1276 });
+  });
+
+  it('returns null when Open-Meteo knows no such place', async () => {
+    const geocode = createGeocoder(async () => jsonResponse({}));
+    await expect(geocode('Nowhereville')).resolves.toBeNull();
+  });
+
+  it('throws when the geocoding request fails', async () => {
+    const geocode = createGeocoder(async () => new Response('down', { status: 503 }));
+    await expect(geocode('London')).rejects.toThrow(/geocoding responded 503/);
   });
 });
 

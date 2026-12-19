@@ -99,6 +99,60 @@ const openMeteoSchema = z.object({
 /** The Open-Meteo forecast endpoint; no key, no host to configure. */
 export const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
+/** The keyless Open-Meteo geocoding endpoint: a city name in, coordinates out. */
+export const OPEN_METEO_GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+
+/** The subset of a geocoding response this app needs. */
+const geocodingSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        name: z.string(),
+        latitude: z.number(),
+        longitude: z.number(),
+      }),
+    )
+    .optional(),
+});
+
+/** Resolves a place name to a coarse {@link WeatherLocation}, or null if unknown. */
+export type Geocoder = (name: string) => Promise<WeatherLocation | null>;
+
+/**
+ * Builds the geocoder, with the network injected so tests can drive it from a
+ * recorded response. The first match is used; the stored name is the
+ * geocoder's canonical spelling of the place.
+ */
+export function createGeocoder(
+  fetchGeocode: typeof globalThis.fetch = globalThis.fetch,
+): Geocoder {
+  return async (name) => {
+    const params = new URLSearchParams({
+      name,
+      count: '1',
+      language: 'en',
+      format: 'json',
+    });
+    const response = await fetchGeocode(`${OPEN_METEO_GEOCODING_URL}?${params.toString()}`);
+    if (!response.ok) {
+      throw new Error(`open-meteo geocoding responded ${response.status}`);
+    }
+    const parsed = geocodingSchema.parse(await response.json());
+    const match = parsed.results?.[0];
+    if (match === undefined) {
+      return null;
+    }
+    return {
+      name: match.name,
+      latitude: match.latitude,
+      longitude: match.longitude,
+    };
+  };
+}
+
+/** The real geocoder the Settings form uses. */
+export const geocodeLocation = createGeocoder();
+
 /** The request for `location`, in the units the owner reads. */
 export function weatherRequestUrl(location: WeatherLocation, units: Units): string {
   const params = new URLSearchParams({

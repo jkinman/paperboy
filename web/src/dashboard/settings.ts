@@ -17,6 +17,7 @@ import {
   type Units,
   type WeatherLocation,
 } from '../settings/settings';
+import { geocodeLocation, type Geocoder } from '../sources/weather';
 
 /** What the Settings form shows after a submit. */
 export interface SettingsFormState {
@@ -32,17 +33,35 @@ export async function applySettingsForm(
   db: Db,
   form: FormData,
   now: Date,
+  geocode: Geocoder = geocodeLocation,
 ): Promise<SettingsFormState> {
   const parsed = settingsFromForm(form);
   if (!parsed.ok) {
     return { ok: false, message: parsed.message, settings: await readSettings(db) };
   }
-  const settings = await writeSettings(db, parsed.patch, now);
+  const current = await readSettings(db);
+  const resolved = await resolveLocation(
+    parsed.weatherLocationName,
+    current.weatherLocation,
+    geocode,
+  );
+  if (!resolved.ok) {
+    return { ok: false, message: resolved.message, settings: current };
+  }
+  const settings = await writeSettings(
+    db,
+    { ...parsed.patch, weatherLocation: resolved.location },
+    now,
+  );
   return { ok: true, message: 'Saved.', settings };
 }
 
 type ParseResult =
-  | { readonly ok: true; readonly patch: Partial<Settings> }
+  | {
+      readonly ok: true;
+      readonly patch: Partial<Omit<Settings, 'weatherLocation'>>;
+      readonly weatherLocationName: string;
+    }
   | { readonly ok: false; readonly message: string };
 
 /** Turns the Settings form's fields into a typed patch, or the first problem. */
@@ -58,11 +77,6 @@ export function settingsFromForm(form: FormData): ParseResult {
   }
   const units: Units = unitsField;
 
-  const location = weatherLocationFromForm(form);
-  if (!location.ok) {
-    return { ok: false, message: location.message };
-  }
-
   const budgets = budgetsFromForm(field(form, 'budgets'));
   if (!budgets.ok) {
     return { ok: false, message: budgets.message };
@@ -73,9 +87,9 @@ export function settingsFromForm(form: FormData): ParseResult {
     patch: {
       timezone,
       units,
-      weatherLocation: location.location,
       budgets: budgets.budgets,
     },
+    weatherLocationName: field(form, 'weatherLocationName').trim(),
   };
 }
 
@@ -83,27 +97,38 @@ type LocationResult =
   | { readonly ok: true; readonly location: WeatherLocation | null }
   | { readonly ok: false; readonly message: string };
 
-/** All three fields blank means "no location"; otherwise all three must parse. */
-function weatherLocationFromForm(form: FormData): LocationResult {
-  const name = field(form, 'weatherLocationName').trim();
-  const latitude = field(form, 'weatherLocationLatitude').trim();
-  const longitude = field(form, 'weatherLocationLongitude').trim();
-
-  if (name === '' && latitude === '' && longitude === '') {
+/**
+ * Turns the typed city name into coordinates: blank turns weather off, an
+ * unchanged name keeps the stored coordinates (no needless lookup), and a new
+ * name is geocoded.
+ */
+async function resolveLocation(
+  name: string,
+  current: WeatherLocation | null,
+  geocode: Geocoder,
+): Promise<LocationResult> {
+  if (name === '') {
     return { ok: true, location: null };
   }
-  const lat = Number(latitude);
-  const lon = Number(longitude);
-  if (name === '' || latitude === '' || longitude === '' || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+  if (current !== null && current.name.toLowerCase() === name.toLowerCase()) {
+    return { ok: true, location: current };
+  }
+  let found: WeatherLocation | null;
+  try {
+    found = await geocode(name);
+  } catch {
     return {
       ok: false,
-      message: 'A location needs a name, a latitude and a longitude.',
+      message: `Could not look up “${name}”. Check the server's network connection and try again.`,
     };
   }
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-    return { ok: false, message: 'Latitude is −90…90 and longitude is −180…180.' };
+  if (found === null) {
+    return {
+      ok: false,
+      message: `Could not find a place called “${name}”. Try a city name, e.g. London.`,
+    };
   }
-  return { ok: true, location: { name, latitude: lat, longitude: lon } };
+  return { ok: true, location: found };
 }
 
 type BudgetsResult =
