@@ -32,6 +32,7 @@ const TRACK = '#d0d0d0';
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   openrouter: 'OpenRouter',
   anthropic: 'Anthropic',
+  grok: 'Grok',
 };
 
 /** The gauges a frame carries, in the order the widget shows them. */

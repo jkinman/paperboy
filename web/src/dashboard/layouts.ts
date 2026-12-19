@@ -282,6 +282,7 @@ const GAUGE_SOURCE_FIELD: WidgetSettingSelectField = {
     { value: '', label: 'Auto (all sources)' },
     { value: 'openrouter', label: 'OpenRouter' },
     { value: 'anthropic', label: 'Claude' },
+    { value: 'grok', label: 'Grok' },
   ],
 };
 
@@ -375,6 +376,13 @@ const WIDGET_METADATA: Readonly<
     settingsFields: WEATHER_SETTING_FIELDS,
     settingsHelp:
       'Choose which parts of the forecast this widget shows. Location and units are set on the Settings page.',
+  },
+  'ai-usage': {
+    label: 'AI usage',
+    cols: 4,
+    rows: 3,
+    settingsHelp:
+      'Anthropic weekly and 5-hour limits, OpenRouter and Grok spend today, this week and this month, and balances. No per-widget options.',
   },
   gauge: {
     label: 'Gauge',
