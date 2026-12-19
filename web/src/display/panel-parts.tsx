@@ -1,9 +1,7 @@
 'use client';
 
 import {
-  useCallback,
   useEffect,
-  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -12,29 +10,12 @@ import {
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 
 import type { BrowserDeviceFrame as DisplayFrame } from '../browser-device/core';
-import {
-  DEFAULT_EINK_FLASH,
-  browserEinkFlashStorage,
-  framePaintPlan,
-  readEinkFlash,
-  scheduleRefresh,
-  writeEinkFlash,
-} from './flash';
-import {
-  browserInstallHintStorage,
-  browserStandalone,
-  readInstallHintDismissed,
-  shouldShowInstallHint,
-  writeInstallHintDismissed,
-} from './install';
-import {
-  ageKeyStrip,
-  hiddenKeyStrip,
-  toggleKeyStrip,
-  touchKeyStrip,
-  type KeyStripState,
-} from './key-strip';
-import { drawFrame, paintStep } from './paint';
+import { browserLocalStorage } from '../lib/browser-storage';
+import { drawFrame } from './paint';
+
+export const KEY_STRIP_HIDE_MS = 5_000;
+export const INSTALL_HINT_DISMISSED_KEY =
+  'paperboy.display.installHintDismissed';
 
 export function PanelStage({
   onTap,
@@ -72,93 +53,34 @@ export function PanelStage({
   );
 }
 
-export function useEinkFlash(): {
-  readonly enabled: boolean;
-  readonly enabledRef: RefObject<boolean>;
-  toggle(): void;
-} {
-  const [enabled, setEnabled] = useState(DEFAULT_EINK_FLASH);
-  const enabledRef = useRef(DEFAULT_EINK_FLASH);
-
-  useEffect(() => {
-    const stored = readEinkFlash(browserEinkFlashStorage());
-    enabledRef.current = stored;
-    setEnabled(stored);
-  }, []);
-
-  const toggle = useCallback(() => {
-    const next = !enabledRef.current;
-    enabledRef.current = next;
-    setEnabled(next);
-    writeEinkFlash(browserEinkFlashStorage(), next);
-  }, []);
-
-  return { enabled, enabledRef, toggle };
-}
-
 export function useFramePaint(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   frame: DisplayFrame | null,
-  einkFlashRef: RefObject<boolean>,
 ): void {
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (canvas === null) {
-      return;
-    }
-    if (frame === null) {
-      drawFrame(canvas, null);
-      return;
-    }
-    const plan = framePaintPlan(frame, einkFlashRef.current);
-    if (plan.mode === 'immediate') {
-      drawFrame(canvas, frame, plan.region);
-      return;
-    }
-    return scheduleRefresh(
-      plan.animation,
-      {
-        setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
-        clearTimeout: (handle) => window.clearTimeout(handle),
-      },
-      (step) => paintStep(canvas, step, frame),
-    );
-  }, [frame, canvasRef, einkFlashRef]);
+    drawFrame(canvasRef.current, frame);
+  }, [frame, canvasRef]);
 }
 
-export function useKeyStrip(paused = false): {
-  readonly strip: KeyStripState;
+export function useKeyStrip(): {
+  readonly visible: boolean;
   toggle(): void;
-  touch(): void;
-  hide(): void;
 } {
-  const [strip, setStrip] = useState<KeyStripState>(hiddenKeyStrip);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!strip.visible || paused) {
+    if (!visible) {
       return;
     }
     const handle = window.setTimeout(() => {
-      setStrip((current) => ageKeyStrip(current, current.remainingMs));
-    }, strip.remainingMs);
+      setVisible(false);
+    }, KEY_STRIP_HIDE_MS);
     return () => window.clearTimeout(handle);
-  }, [strip, paused]);
-
-  const toggle = useCallback(() => {
-    setStrip((current) => toggleKeyStrip(current));
-  }, []);
-  const touch = useCallback(() => {
-    setStrip((current) => (current.visible ? touchKeyStrip(current) : current));
-  }, []);
-  const hide = useCallback(() => {
-    setStrip(hiddenKeyStrip());
-  }, []);
+  }, [visible]);
 
   return {
-    strip,
-    toggle,
-    touch,
-    hide,
+    visible,
+    toggle: () => setVisible((current) => !current),
   };
 }
 
@@ -200,28 +122,6 @@ export function StripButton({
   );
 }
 
-export function EinkFlashButton({
-  enabled,
-  onToggle,
-}: {
-  readonly enabled: boolean;
-  readonly onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      className={`min-w-24 rounded-lg border px-3 py-2 text-sm font-medium tracking-wide uppercase active:bg-white/20 ${
-        enabled ? 'border-sky-400 bg-sky-500/25' : 'border-white/25'
-      }`}
-      onClick={onToggle}
-    >
-      E-ink flash {enabled ? 'on' : 'off'}
-    </button>
-  );
-}
-
 export function OfflineBadge() {
   return (
     <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-2 rounded border border-amber-500 bg-white/90 px-2 py-1 text-xs font-medium text-amber-700">
@@ -236,10 +136,7 @@ export function InstallHint() {
 
   useEffect(() => {
     setVisible(
-      shouldShowInstallHint({
-        standalone: browserStandalone(),
-        dismissed: readInstallHintDismissed(browserInstallHintStorage()),
-      }),
+      !browserStandalone() && !readDismissed(browserLocalStorage()),
     );
   }, []);
 
@@ -258,12 +155,54 @@ export function InstallHint() {
         aria-label="Dismiss Add to Home Screen hint"
         className="rounded-full px-1 text-sm leading-none text-white/70 hover:text-white"
         onClick={() => {
-          writeInstallHintDismissed(browserInstallHintStorage());
+          writeDismissed(browserLocalStorage());
           setVisible(false);
         }}
       >
         ×
       </button>
     </div>
+  );
+}
+
+interface InstallHintStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function readDismissed(storage: InstallHintStorage | null): boolean {
+  if (storage === null) {
+    return false;
+  }
+  try {
+    return storage.getItem(INSTALL_HINT_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeDismissed(storage: InstallHintStorage | null): void {
+  if (storage === null) {
+    return;
+  }
+  try {
+    storage.setItem(INSTALL_HINT_DISMISSED_KEY, '1');
+  } catch {
+  }
+}
+
+function browserStandalone(): boolean {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      if (window.matchMedia('(display-mode: standalone)').matches) {
+        return true;
+      }
+    } catch {
+    }
+  }
+  return (
+    typeof navigator !== 'undefined' &&
+    (navigator as Navigator & { readonly standalone?: boolean }).standalone ===
+      true
   );
 }

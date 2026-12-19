@@ -24,6 +24,9 @@ describe('view panel server render', () => {
     expect(first).not.toContain('>Mode<');
     expect(first).not.toContain('>Full<');
     expect(first).not.toContain('E-ink flash');
+    expect(first).not.toContain('1×');
+    expect(first).not.toContain('2×');
+    expect(first).not.toContain('Fit');
     expect(first).not.toContain('Pairing code');
   });
 
