@@ -364,10 +364,11 @@ describe('Devices page: browser Device presentation', () => {
 });
 
 describe('Devices page: browser display pairing guide', () => {
-  it('gives the /display URL, the Add to Home Screen step and the pairing-code step', () => {
+  it('keeps the /display path with condensed Add to Home Screen and pairing-code steps', () => {
     expect(BROWSER_DISPLAY_PAIRING_GUIDE.path).toBe('/display');
+    expect(BROWSER_DISPLAY_PAIRING_GUIDE.steps).toHaveLength(2);
     const steps = BROWSER_DISPLAY_PAIRING_GUIDE.steps.join(' ');
-    expect(steps).toContain('/display');
+    expect(steps).not.toContain('/display');
     expect(steps).toMatch(/Add to Home Screen/i);
     expect(steps).toMatch(/pairing code/i);
   });
