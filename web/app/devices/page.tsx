@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Status } from 'protocol';
 
 import { DashboardShell } from '@/components/dashboard-shell';
-import { Button } from '@/components/ui/button';
+import { SubmitButton } from '@/components/submit-button';
 import {
   Card,
   CardContent,
@@ -184,9 +184,9 @@ function DeviceViewLinks({
             </span>
             <form action={revokeViewLinkAction}>
               <input type="hidden" name="id" value={link.id} />
-              <Button type="submit" variant="outline" size="sm">
+              <SubmitButton variant="outline" size="sm">
                 Revoke
-              </Button>
+              </SubmitButton>
             </form>
           </li>
         ))}
@@ -212,39 +212,40 @@ function DeviceActions({ device }: { readonly device: DeviceSummary }) {
             name="name"
             defaultValue={device.name}
             maxLength={MAX_DEVICE_NAME_LENGTH}
+            required
             className="h-9 w-44"
           />
         </div>
-        <Button type="submit" variant="outline" size="sm">
+        <SubmitButton variant="outline" size="sm">
           Rename
-        </Button>
+        </SubmitButton>
       </form>
       <div className="flex flex-wrap items-center gap-2">
         {device.emulatorHref ? (
           <form action={openEmulatorAction}>
             <input type="hidden" name="id" value={device.id} />
-            <Button type="submit" variant="outline" size="sm">
+            <SubmitButton variant="outline" size="sm">
               Open emulator
-            </Button>
+            </SubmitButton>
           </form>
         ) : null}
         <form action={openInBrowserAction}>
           <input type="hidden" name="id" value={device.id} />
-          <Button type="submit" variant="outline" size="sm">
+          <SubmitButton variant="outline" size="sm">
             Open in browser
-          </Button>
+          </SubmitButton>
         </form>
         <form action={forceFullRefreshAction}>
           <input type="hidden" name="id" value={device.id} />
-          <Button type="submit" variant="outline" size="sm">
+          <SubmitButton variant="outline" size="sm">
             Force full refresh
-          </Button>
+          </SubmitButton>
         </form>
         <form action={removeDeviceAction}>
           <input type="hidden" name="id" value={device.id} />
-          <Button type="submit" variant="destructive" size="sm">
+          <SubmitButton variant="destructive" size="sm">
             Remove
-          </Button>
+          </SubmitButton>
         </form>
       </div>
     </div>

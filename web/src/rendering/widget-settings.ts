@@ -71,7 +71,12 @@ export const WIDGET_SETTINGS_SCHEMAS: Readonly<
 
 export type ParsedWidgetSettings =
   | { readonly ok: true; readonly settings: Readonly<Record<string, unknown>> | undefined }
-  | { readonly ok: false; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly field: string | null;
+      readonly reason: string;
+    };
 
 export function parseWidgetSettings(
   type: string,
@@ -79,15 +84,19 @@ export function parseWidgetSettings(
 ): ParsedWidgetSettings {
   const schema = WIDGET_SETTINGS_SCHEMAS[type];
   if (schema === undefined) {
-    return { ok: false, message: `unknown widget type “${type}”` };
+    const reason = `unknown widget type “${type}”`;
+    return { ok: false, message: reason, field: null, reason };
   }
   const parsed = schema.safeParse(raw ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const path = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+    const field = issue?.path.length ? issue.path.join('.') : null;
+    const reason = issue?.message ?? 'invalid settings';
     return {
       ok: false,
-      message: `${path}${issue?.message ?? 'invalid settings'}`,
+      message: field === null ? reason : `${field}: ${reason}`,
+      field,
+      reason,
     };
   }
   return {

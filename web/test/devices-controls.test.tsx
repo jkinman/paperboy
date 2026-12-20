@@ -124,6 +124,6 @@ describe('Devices card controls', () => {
       />,
     );
 
-    expect(html).toContain('All layouts are already on this device');
+    expect(html).toContain('Every layout is already on this device');
   });
 });
