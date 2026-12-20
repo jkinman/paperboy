@@ -37,7 +37,7 @@ function sheetLink(parsed: URL, segments: readonly string[]): NormalisedTodoLink
     return null;
   }
   if (segments[2] === 'e' && segments[3] !== undefined) {
-    return { kind: 'sheet', url: publishedUrl('spreadsheets', parsed, segments[3], 'csv') };
+    return { kind: 'sheet', url: publishedSheetUrl(parsed, segments[3]) };
   }
   if (segments[2] === undefined || segments[2] === '') {
     return null;
@@ -45,7 +45,7 @@ function sheetLink(parsed: URL, segments: readonly string[]): NormalisedTodoLink
   const gid = gidOf(parsed) ?? '0';
   return {
     kind: 'sheet',
-    url: `https://docs.google.com/spreadsheets/d/${segments[2]}/export?format=csv&gid=${gid}`,
+    url: `https://docs.google.com/spreadsheets/d/${segments[2]}/htmlview/sheet?headers=false&gid=${gid}`,
   };
 }
 
@@ -54,29 +54,24 @@ function docLink(parsed: URL, segments: readonly string[]): NormalisedTodoLink |
     return null;
   }
   if (segments[2] === 'e' && segments[3] !== undefined) {
-    return { kind: 'doc', url: publishedUrl('document', parsed, segments[3], 'txt') };
+    return { kind: 'doc', url: `https://docs.google.com/document/d/e/${segments[3]}/pub` };
   }
   if (segments[2] === undefined || segments[2] === '') {
     return null;
   }
   return {
     kind: 'doc',
-    url: `https://docs.google.com/document/d/${segments[2]}/export?format=txt`,
+    url: `https://docs.google.com/document/d/${segments[2]}/export?format=html`,
   };
 }
 
-function publishedUrl(
-  kindPath: 'spreadsheets' | 'document',
-  parsed: URL,
-  pubId: string,
-  output: string,
-): string {
-  const url = new URL(`https://docs.google.com/${kindPath}/d/e/${pubId}/pub`);
+function publishedSheetUrl(parsed: URL, pubId: string): string {
+  const url = new URL(`https://docs.google.com/spreadsheets/d/e/${pubId}/pubhtml`);
   const gid = gidOf(parsed);
-  if (kindPath === 'spreadsheets' && gid !== null) {
+  if (gid !== null) {
     url.searchParams.set('gid', gid);
+    url.searchParams.set('single', 'true');
   }
-  url.searchParams.set('output', output);
   return url.toString();
 }
 
