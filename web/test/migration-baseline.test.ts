@@ -9,7 +9,7 @@ import { closeDb, createInMemoryDb, type Db } from '../src/db/client';
 import { MIGRATIONS_FOLDER, migrateDb } from '../src/db/migrate';
 import * as schema from '../src/db/schema';
 
-const MAIN_BASELINE_WHEN = 1797648198027;
+const MAIN_BASELINE_WHEN = 1797769908615;
 
 const openDbs: Db[] = [];
 

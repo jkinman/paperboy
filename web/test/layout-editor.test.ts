@@ -295,8 +295,9 @@ describe('the Layout editor screen', () => {
         expect.objectContaining({
           kind: 'select',
           name: 'precipitationStyle',
-          defaultValue: 'bars',
+          defaultValue: 'curve',
           choices: [
+            { value: 'curve', label: 'Curve' },
             { value: 'bars', label: 'Bars' },
             { value: 'line', label: 'Line' },
           ],

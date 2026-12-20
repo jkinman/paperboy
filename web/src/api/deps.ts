@@ -9,6 +9,7 @@ import type { Clock } from '../time/clock';
 export interface SourceFetchContext {
   readonly signal?: AbortSignal;
   readonly now: Date;
+  readonly previous?: unknown;
   readonly settings: Settings;
 }
 

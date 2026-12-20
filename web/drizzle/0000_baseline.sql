@@ -1,3 +1,11 @@
+CREATE TABLE IF NOT EXISTS `calendar_links` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`url` text NOT NULL,
+	`created_at` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS `calendar_links_url_unique` ON `calendar_links` (`url`);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `device_layouts` (
 	`device_id` text NOT NULL,
 	`layout_id` text NOT NULL,

@@ -160,6 +160,14 @@ export const settings = sqliteTable('settings', {
 
 export type SettingsRow = typeof settings.$inferSelect;
 
+export const calendarLinks = sqliteTable('calendar_links', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  url: text('url').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+export type CalendarLinkRow = typeof calendarLinks.$inferSelect;
+
 export const reporters = sqliteTable(
   'reporters',
   {

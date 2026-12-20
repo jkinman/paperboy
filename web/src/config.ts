@@ -4,15 +4,24 @@ import type { FirmwareRelease } from './firmware/firmware';
 export const DEFAULT_DATABASE_URL = 'file:.data/paperboy.db';
 
 export interface AppConfig {
+
   readonly databaseUrl: string;
+
   readonly databaseAuthToken?: string;
+
   readonly cronSecret?: string;
+
   readonly openRouterApiKey?: string;
+
   readonly openRouterManagementKey?: string;
-  readonly xaiManagementKey?: string;
-  readonly xaiTeamId?: string;
+  readonly xaiManagementKeys: readonly string[];
+  readonly grokBotSupabaseUrl?: string;
+  readonly grokBotSupabaseKey?: string;
+
   readonly claudeCodeOAuthToken?: string;
+
   readonly icsUrls: readonly string[];
+
   readonly firmwareRelease: FirmwareRelease | null;
 }
 
@@ -24,8 +33,11 @@ export function appConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cronSecret: env.CRON_SECRET,
     openRouterApiKey: env.OPENROUTER_API_KEY,
     openRouterManagementKey: env.OPENROUTER_MANAGEMENT_KEY,
-    xaiManagementKey: env.XAI_MANAGEMENT_KEY,
-    xaiTeamId: env.XAI_TEAM_ID,
+    xaiManagementKeys: (env.XAI_MANAGEMENT_KEY ?? '')
+      .split(/[\s,]+/)
+      .filter((key) => key !== ''),
+    grokBotSupabaseUrl: env.GROKBOT_SUPABASE_URL,
+    grokBotSupabaseKey: env.GROKBOT_SUPABASE_KEY,
     claudeCodeOAuthToken: env.CLAUDE_CODE_OAUTH_TOKEN,
     icsUrls: parseIcsUrls(env.PAPERBOY_ICS_URLS),
     firmwareRelease: firmwareReleaseFromEnv(env),

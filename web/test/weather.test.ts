@@ -253,11 +253,13 @@ describe('the weather layout golden frames', () => {
       showHighLow: false,
     });
     const lineChart = await weatherFrame(data, { precipitationStyle: 'line' });
+    const barChart = await weatherFrame(data, { precipitationStyle: 'bars' });
     const noIcon = await weatherFrame(data, { showIcon: false });
 
     expect(conditionsOnly.gray2).not.toEqual(full.gray2);
     expect(chartOnly.gray2).not.toEqual(full.gray2);
     expect(lineChart.gray2).not.toEqual(full.gray2);
+    expect(barChart.gray2).not.toEqual(full.gray2);
     expect(noIcon.gray2).not.toEqual(full.gray2);
 
     const empty = await weatherFrame(data, {

@@ -1,9 +1,9 @@
 import type { Db } from '../db/client';
 import type { SourceFetcher, SourceFetchers } from '../api/deps';
 import { recordReadings } from '../gauges';
-import { readSettings } from '../settings/settings';
+import { readSettings, type Settings } from '../settings/settings';
 import { readSourceStates, recordSourceFailure, recordSourceSuccess } from './state';
-import type { SourceRegistry } from './registry';
+import type { SourceDefinition, SourceRegistry } from './registry';
 
 export type SourceRunStatus = 'fetched' | 'failed' | 'skipped';
 
@@ -44,30 +44,55 @@ export async function refreshDueSources(
       continue;
     }
 
-    try {
-      const value = await fetcher({ settings, now });
-      const validated = definition.schema?.safeParse(value);
-      if (validated !== undefined && !validated.success) {
-        await recordSourceFailure(db, id, validated.error.message, now);
-        results.push({ id, status: 'failed', error: validated.error.message });
-        continue;
-      }
-      await recordSourceSuccess(db, id, value, now);
-      const readings = definition.readings?.(value, now) ?? [];
-      if (readings.length > 0) {
-        await recordReadings(db, readings);
-      }
-      results.push({ id, status: 'fetched' });
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      await recordSourceFailure(db, id, message, now);
-      results.push({ id, status: 'failed', error: message });
-    }
+    results.push(
+      await runSource(db, definition, fetcher, settings, states.get(id)?.value ?? undefined, now),
+    );
   }
 
   return results;
 }
 
+export async function refreshSourceNow(
+  options: RefreshSourcesOptions & { readonly id: string },
+): Promise<SourceRunResult> {
+  const { db, now, sources, fetchers, id } = options;
+  const definition = sources.definitions().find((candidate) => candidate.id === id);
+  const fetcher = fetchers[id];
+  if (definition === undefined || fetcher === undefined) {
+    return { id, status: 'skipped' };
+  }
+  const settings = await readSettings(db);
+  const previous = (await readSourceStates(db)).find((state) => state.sourceId === id)?.value;
+  return runSource(db, definition, fetcher, settings, previous ?? undefined, now);
+}
+async function runSource(
+  db: Db,
+  definition: SourceDefinition,
+  fetcher: SourceFetcher,
+  settings: Settings,
+  previous: unknown,
+  now: Date,
+): Promise<SourceRunResult> {
+  const { id } = definition;
+  try {
+    const value = await fetcher({ settings, now, previous });
+    const validated = definition.schema?.safeParse(value);
+    if (validated !== undefined && !validated.success) {
+      await recordSourceFailure(db, id, validated.error.message, now);
+      return { id, status: 'failed', error: validated.error.message };
+    }
+    await recordSourceSuccess(db, id, value, now);
+    const readings = definition.readings?.(value, now) ?? [];
+    if (readings.length > 0) {
+      await recordReadings(db, readings);
+    }
+    return { id, status: 'fetched' };
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    await recordSourceFailure(db, id, message, now);
+    return { id, status: 'failed', error: message };
+  }
+}
 function isDue(
   lastFetchedAt: Date | null,
   intervalMs: number,

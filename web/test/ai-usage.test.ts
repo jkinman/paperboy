@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatUsd } from '../src/rendering/widgets/ai-usage';
+import { formatUsd, trackingNote } from '../src/rendering/widgets/ai-usage';
 import {
+  advanceTeam,
   createGrokFetcher,
   grokReadings,
-  grokSpendWindows,
-  grokUsageRequest,
-  parseGrokBalance,
+  parseGrokLedger,
+  summariseTeams,
 } from '../src/sources/grok';
 import {
   createOpenRouterSpendFetcher,
@@ -58,89 +58,84 @@ describe('OpenRouter spend', () => {
 describe('Grok', () => {
   const now = new Date('2026-12-18T20:00:00Z');
 
-  it('reads the prepaid balance from negative cents', () => {
-    expect(parseGrokBalance({ total: { val: '-4250' }, changes: [] })).toBe(42.5);
-  });
-
-  it('asks for daily USD from the earlier of Monday and the 1st', () => {
-    expect(grokUsageRequest(now)).toMatchObject({
-      analyticsRequest: {
-        timeRange: {
-          startTime: '2026-12-01 00:00:00',
-          endTime: '2026-12-19 00:00:00',
-          timezone: 'UTC',
-        },
-        timeUnit: 'TIME_UNIT_DAY',
-        values: [{ name: 'usd', aggregation: 'AGGREGATION_SUM' }],
-      },
-    });
-  });
-
-  it('splits daily spend into today, this week and this month', () => {
-    const point = (day: string, usd: number) => ({
-      timestamp: `${day}T00:00:00Z`,
-      values: [usd],
-    });
-    const windows = grokSpendWindows(
-      {
-        timeSeries: [
-          {
-            dataPoints: [
-              point('2026-12-01', 10),
-              point('2026-12-13', 5),
-              point('2026-12-14', 2),
-              point('2026-12-18', 1),
-            ],
-          },
+  it('counts spend as credit bought less the balance, skipping failed top-ups', () => {
+    expect(
+      parseGrokLedger({
+        total: { val: '-4137' },
+        changes: [
+          { changeOrigin: 'PURCHASE', topupStatus: 'SUCCEEDED', amount: { val: '-2000' } },
+          { changeOrigin: 'AUTO_PURCHASE', topupStatus: 'SUCCEEDED', amount: { val: '-5000' } },
+          { changeOrigin: 'AUTO_PURCHASE', topupStatus: 'FAILED_TO_CHARGE', amount: { val: '-5000' } },
+          { changeOrigin: 'SPEND', amount: { val: '680' } },
         ],
-      },
-      now,
-    );
-    expect(windows).toEqual({ today: 1, week: 3, month: 18 });
+      }),
+    ).toEqual({ balance: 41.37, spent: 28.63 });
   });
 
-  it('finds the team from the key and returns balance and spend', async () => {
-    const paths: string[] = [];
+  it('keeps one checkpoint per day and drops old ones', () => {
+    const first = advanceTeam(undefined, 't', { balance: 10, spent: 5 }, now);
+    const later = advanceTeam(first, 't', { balance: 8, spent: 7 }, new Date('2026-12-18T23:00:00Z'));
+    expect(later.checkpoints).toEqual([{ date: '2026-12-18', spent: 5 }]);
+    const stale = { ...first, checkpoints: [{ date: '2026-09-01', spent: 0 }, ...first.checkpoints] };
+    expect(advanceTeam(stale, 't', { balance: 8, spent: 7 }, now).checkpoints).toEqual([
+      { date: '2026-12-18', spent: 5 },
+    ]);
+  });
+
+  it('measures today, this week and this month from the checkpoints and sums teams', () => {
+    const team = (id: string, spent: number, balance: number) => ({
+      id,
+      balance,
+      spent,
+      checkpoints: [
+        { date: '2026-12-01', spent: 0 },
+        { date: '2026-12-14', spent: 20 },
+        { date: '2026-12-18', spent: 50 },
+      ],
+    });
+    expect(summariseTeams([team('a', 60, 40), team('b', 52, 1.5)], now)).toMatchObject({
+      balance: 41.5,
+      today: 12,
+      week: 72,
+      month: 112,
+      trackedSince: null,
+    });
+  });
+
+  it('says when counting started mid-month', () => {
+    const team = { id: 'a', balance: 1, spent: 3, checkpoints: [{ date: '2026-12-18', spent: 1 }] };
+    expect(summariseTeams([team], now)).toMatchObject({ today: 2, week: 2, month: 2, trackedSince: '2026-12-18' });
+    expect(trackingNote('2026-12-18')).toBe('counting since Dec 18');
+    expect(trackingNote(null)).toBeNull();
+  });
+
+  it('reads every key, finds each team and carries checkpoints forward', async () => {
+    const balances: Record<string, string> = { 'team-1': '-1000', 'team-2': '-500' };
     const fetcher = createGrokFetcher({
-      managementKey: 'xk',
-      fetchImpl: async (url) => {
+      managementKeys: ['k1', 'k2'],
+      fetchImpl: async (url, init) => {
+        const key = new Headers(init?.headers).get('authorization')!.slice(7);
+        const team = key === 'k1' ? 'team-1' : 'team-2';
         const path = new URL(String(url)).pathname;
-        paths.push(path);
         if (path === '/auth/management-keys/validation') {
-          return jsonResponse({ teamId: 'team-1', scopeId: 'team-1' });
+          return jsonResponse({ teamId: team });
         }
-        if (path.endsWith('/prepaid/balance')) {
-          return jsonResponse({ total: { val: '-1000' }, changes: [] });
-        }
+        expect(path).toBe(`/v1/billing/teams/${team}/prepaid/balance`);
         return jsonResponse({
-          timeSeries: [
-            { dataPoints: [{ timestamp: '2026-12-18T00:00:00Z', values: [0.5] }] },
-          ],
-          limitReached: false,
+          total: { val: balances[team] },
+          changes: [{ changeOrigin: 'PURCHASE', topupStatus: 'SUCCEEDED', amount: { val: '-2000' } }],
         });
       },
     });
-    const usage = await fetcher({ now, settings });
-    expect(usage).toEqual({ balance: 10, today: 0.5, week: 0.5, month: 0.5 });
-    expect(paths).toContain('/v1/billing/teams/team-1/prepaid/balance');
-    expect(paths).toContain('/v1/billing/teams/team-1/usage');
+    const first = await fetcher({ now, settings });
+    expect(first).toMatchObject({ balance: 15, today: 0, week: 0, month: 0 });
+    balances['team-2'] = '-200';
+    const second = await fetcher({ now: new Date('2026-12-18T21:00:00Z'), settings, previous: first });
+    expect(second).toMatchObject({ balance: 12, today: 3, week: 3, month: 3, trackedSince: '2026-12-18' });
   });
 
-  it('keeps the balance when the usage call fails', async () => {
-    const fetcher = createGrokFetcher({
-      managementKey: 'xk',
-      teamId: 'team-2',
-      fetchImpl: async (url) =>
-        String(url).endsWith('/prepaid/balance')
-          ? jsonResponse({ total: { val: '-250' } })
-          : jsonResponse({}, 403),
-    });
-    expect(await fetcher({ now, settings })).toEqual({
-      balance: 2.5,
-      today: null,
-      week: null,
-      month: null,
-    });
+  it('fails clearly without a key', async () => {
+    await expect(createGrokFetcher({})({ now, settings })).rejects.toThrow('XAI_MANAGEMENT_KEY');
   });
 
   it('maps the balance onto a grok balance gauge reading', () => {

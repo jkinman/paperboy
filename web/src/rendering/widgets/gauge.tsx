@@ -185,7 +185,7 @@ function Bar({ fraction, height }: { fraction: number; height: number }) {
   );
 }
 
-function formatInstant(date: Date, timezone: string): string {
+export function formatInstant(date: Date, timezone: string): string {
   let format: Intl.DateTimeFormat;
   try {
     format = new Intl.DateTimeFormat('en-GB', {

@@ -17,6 +17,7 @@ export function weatherFrom(data: WidgetData): WeatherData | null {
 }
 
 const CONDITIONS_HEIGHT = 170;
+
 const MIN_CHART_HEIGHT = 140;
 
 interface WeatherPlan {
@@ -334,8 +335,15 @@ function SnowMark({ x, y }: { x: number; y: number }) {
 
 const CHART_PAD_Y = 16;
 const CHART_PAD_X = 28;
-const TITLE_HEIGHT = 34;
-const LABEL_HEIGHT = 44;
+const SCALE_WIDTH = 46;
+const SCALE_GAP = 8;
+const SCALE_FONT = 16;
+const PLOT_TOP = 10;
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
 
 function Precipitation({
   weather,
@@ -347,40 +355,61 @@ function Precipitation({
   style: PrecipitationStyle;
 }) {
   const hours = weather.hours;
-  const contentWidth = size.width - CHART_PAD_X * 2;
-  const chartHeight = Math.max(
-    40,
-    size.height - CHART_PAD_Y * 2 - TITLE_HEIGHT - LABEL_HEIGHT,
-  );
-  const columnWidth = contentWidth / Math.max(1, hours.length);
+  const plotWidth = size.width - CHART_PAD_X * 2 - SCALE_WIDTH - SCALE_GAP;
+  const chartHeight = Math.max(40, size.height - CHART_PAD_Y * 2);
+  const baseline = chartHeight - 1;
+  const span = baseline - PLOT_TOP;
+  const chanceY = (chance: number) => baseline - (chance / 100) * span;
+  const columnWidth = plotWidth / Math.max(1, hours.length);
   const chanceBar = Math.min(18, columnWidth * 0.56);
   const dry = hours.every((hour) => hour.probability === 0);
   const linePoints = hours
-    .map((hour, index) => {
-      const center = index * columnWidth + columnWidth / 2;
-      const chanceHeight = (hour.probability / 100) * chartHeight;
-      return `${center},${chartHeight - chanceHeight}`;
-    })
+    .map((hour, index) => `${index * columnWidth + columnWidth / 2},${chanceY(hour.probability)}`)
     .join(' ');
+  const curvePoints = hours.map((hour, index): Point => ({
+    x: hours.length > 1 ? (index / (hours.length - 1)) * plotWidth : plotWidth / 2,
+    y: chanceY(hour.probability),
+  }));
+  const curve = smoothCurve(curvePoints, PLOT_TOP, baseline);
 
   return (
     <div style={chartFrame}>
-      <div style={{ ...spreadBaseline, height: TITLE_HEIGHT }}>
-        <div style={{ fontSize: 26, fontWeight: 600 }}>
-          Precipitation · next 24 hours
-        </div>
-        <div style={{ fontSize: 19, color: '#3a3a3a' }}>
-          chance of precipitation (%)
-        </div>
-      </div>
-      <div style={{ position: 'relative', display: 'flex' }}>
+      <div style={{ position: 'relative', display: 'flex', height: chartHeight }}>
+        <ScaleLabel text="100%" center={PLOT_TOP} />
+        <ScaleLabel text="0%" center={baseline} />
         <svg
-          width={contentWidth}
+          width={plotWidth}
           height={chartHeight}
-          viewBox={`0 0 ${contentWidth} ${chartHeight}`}
+          viewBox={`0 0 ${plotWidth} ${chartHeight}`}
           xmlns="http://www.w3.org/2000/svg"
+          style={{ position: 'absolute', top: 0, left: SCALE_WIDTH + SCALE_GAP }}
         >
-          {style === 'line' ? (
+          <line
+            x1={0}
+            y1={PLOT_TOP}
+            x2={plotWidth}
+            y2={PLOT_TOP}
+            stroke="#000000"
+            strokeWidth={1}
+            strokeDasharray="4 6"
+          />
+          {style === 'curve' && curvePoints.length > 0 ? (
+            <path
+              d={`M${curvePoints[0].x},${baseline} L${curvePoints[0].x},${curvePoints[0].y}${curve} L${curvePoints[curvePoints.length - 1].x},${baseline} Z`}
+              fill="#b4b4b4"
+              stroke="none"
+            />
+          ) : null}
+          {style === 'curve' && curvePoints.length > 0 ? (
+            <path
+              d={`M${curvePoints[0].x},${curvePoints[0].y}${curve}`}
+              fill="none"
+              stroke="#000000"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          ) : style === 'line' ? (
             <polyline
               points={linePoints}
               fill="none"
@@ -389,27 +418,27 @@ function Precipitation({
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-          ) : (
+          ) : style === 'bars' ? (
             hours.map((hour, index) => {
               const center = index * columnWidth + columnWidth / 2;
-              const chanceHeight = (hour.probability / 100) * chartHeight;
+              const top = chanceY(hour.probability);
               return (
                 <rect
                   key={hour.time}
                   x={center - chanceBar / 2}
-                  y={chartHeight - chanceHeight}
+                  y={top}
                   width={chanceBar}
-                  height={chanceHeight}
+                  height={baseline - top}
                   fill="#b4b4b4"
                 />
               );
             })
-          )}
+          ) : null}
           <line
             x1={0}
-            y1={chartHeight - 0.5}
-            x2={contentWidth}
-            y2={chartHeight - 0.5}
+            y1={baseline + 0.5}
+            x2={plotWidth}
+            y2={baseline + 0.5}
             stroke="#000000"
             strokeWidth={1}
           />
@@ -419,8 +448,8 @@ function Precipitation({
             style={{
               position: 'absolute',
               top: 0,
-              left: 0,
-              width: contentWidth,
+              left: SCALE_WIDTH + SCALE_GAP,
+              width: plotWidth,
               height: chartHeight,
               display: 'flex',
               alignItems: 'center',
@@ -431,30 +460,44 @@ function Precipitation({
           </div>
         ) : null}
       </div>
-      <div style={{ display: 'flex', height: LABEL_HEIGHT }}>
-        {hours.map((hour) => (
-          <div
-            key={hour.time}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              width: columnWidth,
-            }}
-          >
-            <div style={{ fontSize: 16 }}>{hourLabel(hour.time)}</div>
-            <div style={{ fontSize: 12, color: '#333333' }}>
-              {hour.probability > 0 ? `${Math.round(hour.probability)}%` : ''}
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
 
-function hourLabel(time: string): string {
-  return time.slice(11, 13);
+function ScaleLabel({ text, center }: { text: string; center: number }) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: center - SCALE_FONT * 0.6,
+        width: SCALE_WIDTH,
+        display: 'flex',
+        justifyContent: 'flex-end',
+        fontSize: SCALE_FONT,
+        lineHeight: 1.2,
+      }}
+    >
+      {text}
+    </div>
+  );
+}
+
+function smoothCurve(points: readonly Point[], top: number, bottom: number): string {
+  const clampY = (y: number) => Math.min(bottom, Math.max(top, y));
+  let d = '';
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const before = points[Math.max(0, i - 1)];
+    const from = points[i];
+    const to = points[i + 1];
+    const after = points[Math.min(points.length - 1, i + 2)];
+    const c1x = from.x + (to.x - before.x) / 6;
+    const c1y = clampY(from.y + (to.y - before.y) / 6);
+    const c2x = to.x - (after.x - from.x) / 6;
+    const c2y = clampY(to.y - (after.y - from.y) / 6);
+    d += ` C${c1x},${c1y} ${c2x},${c2y} ${to.x},${to.y}`;
+  }
+  return d;
 }
 
 function Placeholder() {

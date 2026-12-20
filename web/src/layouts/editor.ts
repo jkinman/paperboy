@@ -243,10 +243,11 @@ const WEATHER_SETTING_FIELDS: readonly WidgetSettingField[] = [
     label: 'Precipitation chart style',
     help: 'Used when the precipitation chart is shown.',
     choices: [
+      { value: 'curve', label: 'Curve' },
       { value: 'bars', label: 'Bars' },
       { value: 'line', label: 'Line' },
     ],
-    defaultValue: 'bars',
+    defaultValue: 'curve',
   },
 ];
 

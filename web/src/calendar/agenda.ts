@@ -386,6 +386,10 @@ function dayLabel(date: string, today: string): string {
   if (date === addDays(today, 1)) {
     return 'Tomorrow';
   }
+  return shortDateLabel(date);
+}
+
+export function shortDateLabel(date: string): string {
   const [, month, day] = date.split('-').map(Number);
   const weekday = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
   return `${weekday} ${day} ${MONTHS[month - 1]}`;

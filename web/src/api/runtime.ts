@@ -1,5 +1,9 @@
 import { appConfig } from '../config';
-import { CALENDAR_SOURCE_ID, createCalendarFetcher } from '../calendar';
+import {
+  CALENDAR_SOURCE_ID,
+  createCalendarFetcher,
+  listCalendarLinks,
+} from '../calendar';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
@@ -9,6 +13,7 @@ import {
   OPENROUTER_ACTIVITY_SOURCE_ID,
 } from '../sources/openrouter-activity';
 import { createGrokFetcher, GROK_SOURCE_ID } from '../sources/grok';
+import { createGrokBotFetcher, GROKBOT_SOURCE_ID } from '../sources/grokbot';
 import { createOpenRouterFetcher } from '../sources/openrouter';
 import {
   createOpenRouterSpendFetcher,
@@ -54,7 +59,10 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     sources: appSources,
     fetchers: {
       weather: weatherFetcher,
-      [CALENDAR_SOURCE_ID]: createCalendarFetcher({ urls: config.icsUrls }),
+      [CALENDAR_SOURCE_ID]: createCalendarFetcher({
+        urls: config.icsUrls,
+        loadLinks: () => listCalendarLinks(db),
+      }),
       openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
       [CLAUDE_CODE_SOURCE_ID]: createClaudeCodeFetcher({
         token: config.claudeCodeOAuthToken,
@@ -66,8 +74,11 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
         managementKey: config.openRouterManagementKey,
       }),
       [GROK_SOURCE_ID]: createGrokFetcher({
-        managementKey: config.xaiManagementKey,
-        teamId: config.xaiTeamId,
+        managementKeys: config.xaiManagementKeys,
+      }),
+      [GROKBOT_SOURCE_ID]: createGrokBotFetcher({
+        url: config.grokBotSupabaseUrl,
+        key: config.grokBotSupabaseKey,
       }),
     },
     frameInputs: storedFrameInputsProvider(db),
