@@ -10,6 +10,8 @@
  */
 
 import { runtimeDeps } from '@/api/runtime';
+import { listCalendarLinkViews } from '@/calendar';
+import { appConfig } from '@/config';
 import { DashboardShell } from '@/components/dashboard-shell';
 import {
   Card,
@@ -22,6 +24,7 @@ import { listLayoutOptions } from '@/dashboard/layouts';
 import { listQuietHoursViews } from '@/dashboard/quiet-hours';
 import { readSettings } from '@/settings/settings';
 
+import { CalendarsSection } from './calendars';
 import { QuietHoursSection } from './quiet-hours';
 import { SettingsForm } from './settings-form';
 
@@ -31,10 +34,11 @@ export const metadata = { title: 'Settings · paperboy' };
 
 export default async function SettingsPage() {
   const { db } = await runtimeDeps();
-  const [settings, quietHours, layouts] = await Promise.all([
+  const [settings, quietHours, layouts, calendars] = await Promise.all([
     readSettings(db),
     listQuietHoursViews(db),
     listLayoutOptions(db),
+    listCalendarLinkViews(db),
   ]);
 
   return (
@@ -51,6 +55,11 @@ export default async function SettingsPage() {
           <SettingsForm settings={settings} />
         </CardContent>
       </Card>
+
+      <CalendarsSection
+        calendars={calendars}
+        envCount={appConfig().icsUrls.length}
+      />
 
       <QuietHoursSection quietHours={quietHours} layouts={layouts} />
     </DashboardShell>

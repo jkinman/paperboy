@@ -299,11 +299,9 @@ describe('the agenda window', () => {
 });
 
 describe('the calendar source', () => {
-  it('is registered with its credential and interval', () => {
-    expect(appSources.get('calendar')).toMatchObject({
-      id: 'calendar',
-      credentials: ['PAPERBOY_ICS_URLS'],
-    });
+  it('is registered with its interval and needs no environment credential', () => {
+    expect(appSources.get('calendar')).toMatchObject({ id: 'calendar' });
+    expect(appSources.get('calendar')?.credentials).toBeUndefined();
     expect(appSources.get('calendar')?.intervalMs).toBeGreaterThan(0);
   });
 
@@ -377,7 +375,7 @@ describe('the calendar source', () => {
     await api.runCron();
 
     const [status] = await api.sourceStatuses();
-    expect(status?.lastError).toBe('upstream 500');
+    expect(status?.lastError).toBe('work.test: upstream 500');
     expect(status?.sample).toEqual(good);
   });
 

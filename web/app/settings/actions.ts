@@ -21,6 +21,8 @@ import {
   removeQuietHours,
 } from '@/dashboard/quiet-hours';
 import { applySettingsForm } from '@/dashboard/settings';
+import { addCalendarFromForm, removeCalendar } from '@/dashboard/calendars';
+import { fetchIcsOverHttp } from '@/calendar';
 
 /** The form's state: untouched, or the outcome of the last save. */
 export type SettingsActionState =
@@ -67,5 +69,21 @@ export async function createQuietHoursAction(formData: FormData): Promise<void> 
 export async function removeQuietHoursAction(id: string): Promise<void> {
   const { db } = await runtimeDeps();
   await removeQuietHours(db, id);
+  revalidatePath('/settings');
+}
+
+export async function addCalendarAction(
+  _previous: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const deps = await runtimeDeps();
+  const result = await addCalendarFromForm(deps, formData, fetchIcsOverHttp);
+  revalidatePath('/settings');
+  return result;
+}
+
+export async function removeCalendarAction(id: string): Promise<void> {
+  const deps = await runtimeDeps();
+  await removeCalendar(deps, id);
   revalidatePath('/settings');
 }

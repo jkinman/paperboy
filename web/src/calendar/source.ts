@@ -20,7 +20,6 @@ import { feedName } from './urls';
 export const calendarSource: SourceDefinition = {
   id: CALENDAR_SOURCE_ID,
   intervalMs: CALENDAR_INTERVAL_MS,
-  credentials: [CALENDAR_URLS_ENV],
 };
 
 /** Fetches one ICS URL's text; injected so tests never touch the network. */
@@ -29,6 +28,7 @@ export type FetchIcs = (url: string) => Promise<string>;
 export interface CalendarFetcherOptions {
   /** The private ICS URLs (from `PAPERBOY_ICS_URLS`). */
   readonly urls: readonly string[];
+  readonly loadLinks?: () => Promise<readonly { readonly name: string; readonly url: string }[]>;
   /** How to read a URL; defaults to `fetch`. */
   readonly fetchIcs?: FetchIcs;
   /** How many days to cover; defaults to {@link DEFAULT_AGENDA_DAYS}. */
@@ -37,23 +37,36 @@ export interface CalendarFetcherOptions {
 
 /** Builds the calendar's fetcher, merging every URL into one agenda. */
 export function createCalendarFetcher(options: CalendarFetcherOptions): SourceFetcher {
-  const { urls, fetchIcs = fetchIcsOverHttp, days } = options;
+  const { urls, loadLinks, fetchIcs = fetchIcsOverHttp, days } = options;
 
   return async ({ settings, now }) => {
-    if (urls.length === 0) {
-      throw new Error(`${CALENDAR_URLS_ENV} is not set`);
+    const links = [
+      ...((await loadLinks?.()) ?? []),
+      ...urls.map((url) => ({ name: feedName(url), url })),
+    ].filter((link, index, all) => all.findIndex((other) => other.url === link.url) === index);
+    if (links.length === 0) {
+      throw new Error(
+        `No calendars yet: add a calendar link on the Settings page (or set ${CALENDAR_URLS_ENV})`,
+      );
     }
     const feeds = await Promise.all(
-      urls.map(async (url) => ({ name: feedName(url), ics: await fetchIcs(url) })),
+      links.map(async (link) => {
+        try {
+          return { name: link.name, ics: await fetchIcs(link.url) };
+        } catch (cause) {
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          throw new Error(`${link.name}: ${reason.replace(link.url, 'calendar link')}`);
+        }
+      }),
     );
     return buildAgenda({ feeds, timezone: settings.timezone, now, days });
   };
 }
 
-async function fetchIcsOverHttp(url: string): Promise<string> {
+export async function fetchIcsOverHttp(url: string): Promise<string> {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(`ICS fetch failed (${response.status}) for ${url}`);
+    throw new Error(`ICS fetch failed (${response.status})`);
   }
   return response.text();
 }
