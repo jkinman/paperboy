@@ -4,6 +4,7 @@ import { calendarWidget } from './calendar';
 import { gaugeWidget } from './gauge';
 import { helloWidget } from './hello';
 import { openRouterModelsWidget } from './openrouter-models';
+import { todoWidget } from './todo';
 import { weatherQuantiseRegions, weatherWidget } from './weather';
 
 export const WIDGETS: Readonly<Record<string, Widget>> = {
@@ -13,6 +14,7 @@ export const WIDGETS: Readonly<Record<string, Widget>> = {
   'ai-usage': aiUsageWidget,
   gauge: gaugeWidget,
   'openrouter-models': openRouterModelsWidget,
+  todo: todoWidget,
 };
 
 export function widgetFor(type: string): Widget | null {

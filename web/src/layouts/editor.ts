@@ -173,9 +173,19 @@ export interface WidgetSettingCheckboxField {
   readonly defaultValue: boolean;
 }
 
+export interface WidgetSettingTextField {
+  readonly kind: 'text';
+  readonly name: string;
+  readonly label: string;
+  readonly help?: string;
+  readonly placeholder?: string;
+  readonly defaultValue?: string;
+}
+
 export type WidgetSettingField =
   | WidgetSettingSelectField
-  | WidgetSettingCheckboxField;
+  | WidgetSettingCheckboxField
+  | WidgetSettingTextField;
 
 export interface WidgetOption {
   readonly type: string;
@@ -198,6 +208,14 @@ const GAUGE_SOURCE_FIELD: WidgetSettingSelectField = {
     { value: 'anthropic', label: 'Claude' },
     { value: 'grok', label: 'Grok' },
   ],
+};
+
+const TODO_SECTION_FIELD: WidgetSettingTextField = {
+  kind: 'text',
+  name: 'section',
+  label: 'Section',
+  placeholder: 'Every section',
+  help: 'Show only the section whose name contains this text, e.g. “home”. Leave blank to show every section.',
 };
 
 const WEATHER_SETTING_FIELDS: readonly WidgetSettingField[] = [
@@ -306,6 +324,14 @@ const WIDGET_METADATA: Readonly<
     rows: 3,
     settingsHelp:
       'Spend data comes from the OpenRouter activity source. This widget has no per-widget options.',
+  },
+  todo: {
+    label: 'To-do',
+    cols: 4,
+    rows: 3,
+    settingsFields: [TODO_SECTION_FIELD],
+    settingsHelp:
+      'To-do links are added on the Settings page. Optionally show only one section by name.',
   },
 };
 

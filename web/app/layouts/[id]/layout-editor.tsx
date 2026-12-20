@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import {
   GRID_CELL_HEIGHT,
   GRID_CELL_WIDTH,
@@ -564,6 +565,31 @@ function WidgetSettings({
               );
             }
             const value = values[field.name];
+            if (field.kind === 'text') {
+              return (
+                <div key={field.name} className="flex flex-col gap-2">
+                  <Label htmlFor={`widget-setting-${field.name}`}>
+                    {field.label}
+                  </Label>
+                  <Input
+                    id={`widget-setting-${field.name}`}
+                    value={typeof value === 'string' ? value : ''}
+                    placeholder={field.placeholder}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) =>
+                      setValues((current) => ({
+                        ...current,
+                        [field.name]: event.target.value,
+                      }))
+                    }
+                  />
+                  {field.help === undefined ? null : (
+                    <p className="text-sm text-muted-foreground">{field.help}</p>
+                  )}
+                </div>
+              );
+            }
             return (
               <div key={field.name} className="flex flex-col gap-2">
                 <Label htmlFor={`widget-setting-${field.name}`}>
