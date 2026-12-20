@@ -18,7 +18,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   WIDGETS,
   render,
-  weatherQuantiseRegions,
   weatherWidget,
   type WidgetData,
 } from '../src/rendering';
@@ -281,26 +280,6 @@ describe('the weather layout golden frames', () => {
       showPrecipitation: false,
     });
     expect(empty.gray2).toHaveLength(96_000);
-  });
-
-  it('quantises weather text crisp and dithers only the chart', () => {
-    const box = { x: 0, y: 0, w: 800, h: 480 };
-    expect(weatherQuantiseRegions(box, undefined)).toEqual([
-      { x: 0, y: 0, w: 800, h: 170, mode: 'threshold' },
-      { x: 0, y: 170, w: 800, h: 310, mode: 'dither' },
-    ]);
-    expect(
-      weatherQuantiseRegions(box, { showPrecipitation: false }),
-    ).toEqual([{ ...box, mode: 'threshold' }]);
-    expect(
-      weatherQuantiseRegions(box, {
-        showLocation: false,
-        showIcon: false,
-        showCondition: false,
-        showTemperature: false,
-        showHighLow: false,
-      }),
-    ).toEqual([{ ...box, mode: 'dither' }]);
   });
 });
 
