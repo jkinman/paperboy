@@ -27,7 +27,11 @@ import {
   type TodoItem,
 } from '../src/todo';
 import { documentHtmlToText } from '../src/todo/html';
-import { isSharedFetch } from '../src/todo/source';
+import {
+  defaultSheetGidFromHtml,
+  fetchTextOverHttp,
+  isSharedFetch,
+} from '../src/todo/source';
 import { listTodoUrls } from '../src/todo/urls';
 
 const DOC_EDIT_LINK = 'https://docs.google.com/document/d/DOCID/edit';
@@ -36,6 +40,10 @@ const MISSING_EDIT_LINK = 'https://docs.google.com/document/d/MISSING/edit';
 const SHEET_LINK = 'https://docs.google.com/spreadsheets/d/SHEETID/edit?gid=0#gid=0';
 const SHEET_URL =
   'https://docs.google.com/spreadsheets/d/SHEETID/htmlview/sheet?headers=false&gid=0';
+const SHEET_NO_GID_LINK =
+  'https://docs.google.com/spreadsheets/d/SHEETID/edit?usp=drivesdk';
+const SHEET_NO_GID_URL =
+  'https://docs.google.com/spreadsheets/d/SHEETID/htmlview/sheet?headers=false';
 
 const settings = { ...DEFAULT_SETTINGS, timezone: 'Europe/London' };
 const now = new Date('2026-01-15T07:00:00Z');
@@ -80,6 +88,13 @@ describe('normalising a to-do link', () => {
     expect(normaliseTodoUrl(DOC_EDIT_LINK)).toEqual({ url: DOC_URL, kind: 'doc' });
     expect(normaliseTodoUrl(SHEET_LINK)).toEqual({
       url: SHEET_URL,
+      kind: 'sheet',
+    });
+  });
+
+  it('leaves gid off a sheet link that does not name a tab', () => {
+    expect(normaliseTodoUrl(SHEET_NO_GID_LINK)).toEqual({
+      url: SHEET_NO_GID_URL,
       kind: 'sheet',
     });
   });
@@ -150,6 +165,59 @@ describe('telling a shared document from a sign-in page', () => {
       }),
     ).toBe(false);
     expect(isSharedFetch({ url: DOC_URL, status: 401, contentType: 'text/html', body: '' })).toBe(false);
+  });
+});
+
+describe('fetching the default tab of a shared Sheet', () => {
+  const OVERVIEW_URL = 'https://docs.google.com/spreadsheets/d/SHEETID/htmlview';
+  const DEFAULT_GID_URL = `${SHEET_NO_GID_URL}&gid=1541365500`;
+  const overviewHtml =
+    '<script>var items = [];items.push({name: "100 Greatest Films", pageUrl: "https:\\/\\/docs.google.com\\/spreadsheets\\/d\\/SHEETID\\/htmlview\\/sheet?headers\\x3dtrue&gid=1541365500", gid: "1541365500",initialSheet: (false)});</script>';
+
+  it('finds the default tab gid in the htmlview page', () => {
+    expect(defaultSheetGidFromHtml(overviewHtml)).toBe('1541365500');
+    expect(defaultSheetGidFromHtml('<html></html>')).toBeNull();
+  });
+
+  it('looks up the default tab gid before fetching the sheet html', async () => {
+    const calls: string[] = [];
+    const fetched = await fetchTextOverHttp(SHEET_NO_GID_URL, async (url) => {
+      calls.push(url);
+      if (url === OVERVIEW_URL) {
+        return new Response(overviewHtml, {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      if (url === DEFAULT_GID_URL) {
+        return new Response('<table><tr><td>Parasite</td></tr></table>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      return new Response('Page Not Found', {
+        status: 400,
+        headers: { 'content-type': 'text/html' },
+      });
+    });
+
+    expect(calls).toEqual([OVERVIEW_URL, DEFAULT_GID_URL]);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body).toContain('Parasite');
+  });
+
+  it('fetches a link that already names its tab directly', async () => {
+    const calls: string[] = [];
+    const fetched = await fetchTextOverHttp(SHEET_URL, async (url) => {
+      calls.push(url);
+      return new Response('<table><tr><td>Parasite</td></tr></table>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
+    });
+
+    expect(calls).toEqual([SHEET_URL]);
+    expect(fetched.status).toBe(200);
   });
 });
 

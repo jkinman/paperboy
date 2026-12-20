@@ -42,11 +42,15 @@ function sheetLink(parsed: URL, segments: readonly string[]): NormalisedTodoLink
   if (segments[2] === undefined || segments[2] === '') {
     return null;
   }
-  const gid = gidOf(parsed) ?? '0';
-  return {
-    kind: 'sheet',
-    url: `https://docs.google.com/spreadsheets/d/${segments[2]}/htmlview/sheet?headers=false&gid=${gid}`,
-  };
+  const url = new URL(
+    `https://docs.google.com/spreadsheets/d/${segments[2]}/htmlview/sheet`,
+  );
+  url.searchParams.set('headers', 'false');
+  const gid = gidOf(parsed);
+  if (gid !== null) {
+    url.searchParams.set('gid', gid);
+  }
+  return { kind: 'sheet', url: url.toString() };
 }
 
 function docLink(parsed: URL, segments: readonly string[]): NormalisedTodoLink | null {
