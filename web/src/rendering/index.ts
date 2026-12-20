@@ -26,11 +26,10 @@ export {
 } from './widgets/todo';
 export {
   weatherFrom,
-  weatherQuantiseRegions,
   weatherWidget,
 } from './widgets/weather';
-export { WIDGETS, widgetFor, widgetQuantiseRegions } from './widgets';
-export { FONT_FAMILY, loadFonts } from './fonts';
+export { WIDGETS, widgetFor } from './widgets';
+export { DISPLAY_FAMILY, FONT_FAMILY, loadFonts } from './fonts';
 export type {
   Layout,
   QuantiseMode,

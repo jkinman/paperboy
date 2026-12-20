@@ -5,7 +5,6 @@ import satori from 'satori';
 import { FONT_FAMILY, loadFonts } from './fonts';
 import { Badge } from './badge';
 import { encodeGrayPng } from './png';
-import { widgetQuantiseRegions } from './widgets';
 import {
   type QuantiseRegion,
   quantiseBw1,
@@ -61,15 +60,10 @@ export async function render(
   }
 
   const gray = toGray(image.pixels, width, height);
-  const regions: QuantiseRegion[] = layout.widgets.flatMap((instance) => {
-    const custom =
-      instance.type === undefined
-        ? null
-        : widgetQuantiseRegions(instance.type, instance.box, instance.settings);
-    return (
-      custom ?? [{ ...instance.box, mode: instance.quantise ?? 'threshold' }]
-    );
-  });
+  const regions: QuantiseRegion[] = layout.widgets.map((instance) => ({
+    ...instance.box,
+    mode: instance.quantise ?? 'threshold',
+  }));
 
   const gray2Pixels = quantiseGray2(gray, width, regions);
   const bw1Pixels = quantiseBw1(gray, width, regions);

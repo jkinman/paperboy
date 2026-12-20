@@ -5,13 +5,14 @@ import {
   type OpenRouterModelActivity,
 } from '../../sources/openrouter-activity';
 import { clamp } from '../../lib/clamp';
-import type { Widget, WidgetData } from '../types';
-
-const MUTED = '#4a4a4a';
+import type { Widget, WidgetData, WidgetSize } from '../types';
+import { DARK, DISPLAY, ellipsis, EmptyPanel, gutter, INK, LIGHT, Panel } from './kit';
 
 export const OPENROUTER_MODEL_ROWS = 6;
 
-const ROW_HEIGHT = 54;
+const BODY_PAD_Y = 10;
+const HEADLINE = 50;
+const FOOTER = 26;
 
 export function openRouterModelsFrom(data: WidgetData): OpenRouterActivity | null {
   const sources = data.sources;
@@ -22,66 +23,143 @@ export function openRouterModelsFrom(data: WidgetData): OpenRouterActivity | nul
   return isOpenRouterActivity(value) ? value : null;
 }
 
-export const openRouterModelsWidget: Widget = (data) => {
+export const openRouterModelsWidget: Widget = (data, size) => {
   const activity = openRouterModelsFrom(data);
   if (activity === null) {
-    return <Placeholder />;
+    return <EmptyPanel label="OpenRouter" message="Add a management key" size={size} />;
   }
-  const rows = activity.models.slice(0, OPENROUTER_MODEL_ROWS);
+  const short = size.height <= 160;
+  const narrow = size.width <= 200;
+  const rowHeight = short || narrow ? 26 : size.height >= 480 ? 58 : 36;
+  const showHeadline = !short;
+  const showFooter = size.height >= 320 && !narrow;
+  const available =
+    size.height -
+    30 -
+    BODY_PAD_Y * 2 -
+    (showHeadline ? HEADLINE : 0) -
+    (showFooter ? FOOTER : 0);
+  const count = clamp(Math.floor(available / rowHeight), 1, OPENROUTER_MODEL_ROWS);
+  const rows = activity.models.slice(0, count);
+  const top = rows[0]?.spendThisWeek ?? 0;
   const ceiling = maxDaily(rows);
+  const showSpark = size.width >= 600;
+  const innerWidth = size.width - gutter(size) * 2;
 
   return (
-    <div style={frame}>
-      <div style={titleRow}>
-        <div style={{ fontSize: 28, fontWeight: 600 }}>OpenRouter · models</div>
-        <div style={{ fontSize: 21, color: MUTED }}>
-          this week · {formatUsd(activity.totalThisWeek)}
+    <Panel
+      label="OpenRouter"
+      meta={narrow ? null : short ? `this week ${formatUsd(activity.totalThisWeek)}` : 'this week'}
+      size={size}
+      padding={`${BODY_PAD_Y}px ${gutter(size)}px`}
+    >
+      {showHeadline ? (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, height: HEADLINE }}>
+          <span
+            style={{
+              fontFamily: DISPLAY,
+              fontWeight: 900,
+              fontSize: narrow ? 34 : 44,
+              lineHeight: 1,
+              letterSpacing: -1.5,
+            }}
+          >
+            {formatUsd(activity.totalThisWeek)}
+          </span>
+          {narrow ? null : (
+            <span style={{ fontSize: 15, color: DARK }}>
+              {activity.models.length} models
+            </span>
+          )}
         </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
-        <div style={headerRow}>
-          <div style={{ flexGrow: 1 }} />
-          <div style={{ width: 72, textAlign: 'right' }}>share</div>
-          <div style={{ width: 104, textAlign: 'right' }}>spend</div>
-          <div style={{ width: 156, textAlign: 'right' }}>daily</div>
+      ) : null}
+      {rows.map((model) => (
+        <ModelRow
+          key={model.model}
+          model={model}
+          top={top}
+          ceiling={ceiling}
+          height={rowHeight}
+          size={size}
+          innerWidth={innerWidth}
+          showSpark={showSpark}
+        />
+      ))}
+      {showFooter ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            marginTop: 'auto',
+            height: FOOTER,
+            borderTop: `2px solid ${INK}`,
+            fontSize: 13,
+            color: DARK,
+          }}
+        >
+          <span>{activity.requests.toLocaleString('en-US')} requests</span>
+          <span>{formatUsd(activity.total)} over 30 days</span>
         </div>
-        {rows.map((model) => (
-          <ModelRow key={model.model} model={model} ceiling={ceiling} />
-        ))}
-      </div>
-
-      <div style={totalRow}>
-        <div style={{ fontSize: 23, fontWeight: 600 }}>
-          Total {formatUsd(activity.totalThisWeek)} this week
-        </div>
-        <div style={{ fontSize: 20, color: MUTED }}>
-          {activity.models.length} models · {formatUsd(activity.total)} over 30 days
-        </div>
-      </div>
-    </div>
+      ) : null}
+    </Panel>
   );
 };
 
 function ModelRow({
   model,
+  top,
   ceiling,
+  height,
+  size,
+  innerWidth,
+  showSpark,
 }: {
   model: OpenRouterModelActivity;
+  top: number;
   ceiling: number;
+  height: number;
+  size: WidgetSize;
+  innerWidth: number;
+  showSpark: boolean;
 }) {
+  const narrow = size.width <= 200;
+  const roomy = height >= 46;
+  const nameWidth = narrow ? innerWidth - 54 : Math.round(innerWidth * (showSpark ? 0.36 : 0.46));
+  const fraction = top > 0 ? model.spendThisWeek / top : 0;
   return (
-    <div style={row}>
-      <div style={{ flexGrow: 1, fontSize: 22 }}>{model.model}</div>
-      <div style={{ width: 72, textAlign: 'right', fontSize: 22 }}>
-        {percent(model.share)}%
-      </div>
-      <div style={{ width: 104, textAlign: 'right', fontSize: 22, fontWeight: 600 }}>
-        {formatUsd(model.spendThisWeek)}
-      </div>
-      <div style={{ width: 156, display: 'flex', justifyContent: 'flex-end' }}>
-        <Sparkline daily={model.daily} ceiling={ceiling} width={148} height={30} />
-      </div>
+    <div style={{ display: 'flex', alignItems: 'center', height, gap: 10, flexShrink: 0 }}>
+      <span
+        style={{
+          ...ellipsis,
+          width: nameWidth,
+          flexShrink: 0,
+          fontSize: narrow ? 13 : roomy ? 18 : 15,
+          fontWeight: 600,
+        }}
+      >
+        {shortModel(model.model)}
+      </span>
+      {narrow ? null : (
+        <div style={{ display: 'flex', flexGrow: 1, height: roomy ? 14 : 10, backgroundColor: LIGHT }}>
+          <div style={{ display: 'flex', width: `${Math.round(clamp(fraction, 0, 1) * 1000) / 10}%`, backgroundColor: INK }} />
+        </div>
+      )}
+      <span
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          width: narrow ? 44 : 70,
+          flexShrink: 0,
+          fontSize: narrow ? 13 : roomy ? 19 : 15,
+          fontWeight: 800,
+        }}
+      >
+        {narrow ? `$${Math.round(model.spendThisWeek)}` : formatUsd(model.spendThisWeek)}
+      </span>
+      {showSpark ? (
+        <Sparkline daily={model.daily} ceiling={ceiling} width={120} height={Math.min(28, height - 10)} />
+      ) : null}
     </div>
   );
 }
@@ -103,32 +181,29 @@ function Sparkline({
   const step = daily.length > 1 ? width / (daily.length - 1) : width;
   const scale = ceiling > 0 ? ceiling : 1;
   const baseline = height - 1;
-  const points = daily
-    .map((day, index) => {
-      const x = daily.length > 1 ? index * step : width / 2;
-      const y = baseline - clamp(day.usage / scale, 0, 1) * (height - 4);
-      return `${round(x)},${round(y)}`;
-    })
-    .join(' ');
-
+  const coordinates = daily.map((day, index) => ({
+    x: round(daily.length > 1 ? index * step : width / 2),
+    y: round(baseline - clamp(day.usage / scale, 0, 1) * (height - 4)),
+  }));
+  const area = `M${coordinates[0]!.x},${baseline} ${coordinates.map((p) => `L${p.x},${p.y}`).join(' ')} L${coordinates[coordinates.length - 1]!.x},${baseline} Z`;
   return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <line
-        x1={0}
-        y1={baseline}
-        x2={width}
-        y2={baseline}
-        stroke="#000000"
-        strokeWidth={1}
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} xmlns="http://www.w3.org/2000/svg">
+      <path d={area} fill={LIGHT} stroke="none" />
+      <polyline
+        points={coordinates.map((p) => `${p.x},${p.y}`).join(' ')}
+        fill="none"
+        stroke={INK}
+        strokeWidth={2}
+        strokeLinejoin="round"
       />
-      <polyline points={points} fill="none" stroke="#000000" strokeWidth={2} />
+      <line x1={0} y1={baseline} x2={width} y2={baseline} stroke={INK} strokeWidth={1} />
     </svg>
   );
+}
+
+function shortModel(model: string): string {
+  const slash = model.indexOf('/');
+  return slash >= 0 && slash < model.length - 1 ? model.slice(slash + 1) : model;
 }
 
 function maxDaily(models: readonly OpenRouterModelActivity[]): number {
@@ -143,10 +218,6 @@ function maxDaily(models: readonly OpenRouterModelActivity[]): number {
   return max;
 }
 
-function percent(share: number): number {
-  return Math.round(clamp(share, 0, 1) * 100);
-}
-
 function formatUsd(value: number): string {
   if (!Number.isFinite(value)) {
     return '$0.00';
@@ -157,52 +228,3 @@ function formatUsd(value: number): string {
 function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
-
-function Placeholder() {
-  return (
-    <div style={{ ...frame, justifyContent: 'center', alignItems: 'center', gap: 12 }}>
-      <div style={{ fontSize: 40, fontWeight: 600 }}>OpenRouter</div>
-      <div style={{ fontSize: 24, color: MUTED }}>Add a management key</div>
-    </div>
-  );
-}
-
-const frame = {
-  display: 'flex',
-  flexDirection: 'column',
-  width: '100%',
-  height: '100%',
-  boxSizing: 'border-box',
-  padding: '24px',
-  color: '#000000',
-} as const;
-
-const titleRow = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'baseline',
-  paddingBottom: 8,
-} as const;
-
-const headerRow = {
-  display: 'flex',
-  alignItems: 'center',
-  height: 26,
-  fontSize: 18,
-  color: MUTED,
-} as const;
-
-const row = {
-  display: 'flex',
-  alignItems: 'center',
-  height: ROW_HEIGHT,
-} as const;
-
-const totalRow = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'baseline',
-  marginTop: 'auto',
-  borderTop: '2px solid #000000',
-  paddingTop: 10,
-} as const;

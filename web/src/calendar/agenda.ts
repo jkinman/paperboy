@@ -14,6 +14,7 @@ import {
   formatTimeIn,
   instantOfWallTime,
   wallOfDate,
+  wallTimeIn,
   type WallTime,
 } from './timezone';
 
@@ -42,6 +43,7 @@ export interface AgendaDay {
 export interface CalendarAgenda {
   readonly timezone: string;
   readonly days: readonly AgendaDay[];
+  readonly asOfMinute?: number;
 }
 
 export interface BuildAgendaInput {
@@ -52,6 +54,8 @@ export interface BuildAgendaInput {
 }
 
 const MAX_AGENDA_DAYS = 14;
+
+const AS_OF_STEP_MINUTES = 15;
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTHS = [
@@ -92,8 +96,12 @@ export function buildAgenda(input: BuildAgendaInput): CalendarAgenda {
     }
   }
 
+  const wall = wallTimeIn(input.now, timezone);
+  const asOfMinute = Math.floor((wall.hour * 60 + wall.minute) / AS_OF_STEP_MINUTES) * AS_OF_STEP_MINUTES;
+
   return {
     timezone,
+    asOfMinute,
     days: dateKeys.map((key) => ({
       date: key,
       label: dayLabel(key, today),

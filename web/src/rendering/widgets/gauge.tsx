@@ -1,17 +1,27 @@
 import type { Gauge } from '../../gauges';
 import { clamp } from '../../lib/clamp';
 import { readGaugeSettings } from '../widget-settings';
-import type { Widget, WidgetData } from '../types';
-
-const MUTED = '#4a4a4a';
-
-const TRACK = '#d0d0d0';
+import type { Widget, WidgetData, WidgetSize } from '../types';
+import {
+  DARK,
+  DISPLAY,
+  ellipsis,
+  EmptyPanel,
+  gutter,
+  INK,
+  Panel,
+  Pill,
+  SectionLabel,
+  SegmentBar,
+} from './kit';
 
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   openrouter: 'OpenRouter',
-  anthropic: 'Anthropic',
+  anthropic: 'Claude',
   grok: 'Grok',
 };
+
+const BODY_PAD_Y = 10;
 
 export function gaugesFrom(data: WidgetData): Gauge[] {
   const gauges = (data as Record<string, unknown>).gauges;
@@ -22,11 +32,9 @@ export function gaugesFrom(data: WidgetData): Gauge[] {
     .filter(isGauge)
     .sort((a, b) => rankOf(a) - rankOf(b) || a.id.localeCompare(b.id));
 }
-
 export function primaryGauge(gauges: readonly Gauge[]): Gauge | null {
   return gauges.length === 0 ? null : gauges[0]!;
 }
-
 export function secondaryGauge(gauges: readonly Gauge[]): Gauge | null {
   const primary = primaryGauge(gauges);
   if (primary === null) {
@@ -40,7 +48,6 @@ export function secondaryGauge(gauges: readonly Gauge[]): Gauge | null {
   const shorter = others.filter((gauge) => rankOf(gauge) > rankOf(primary));
   return shorter.length === 0 ? null : shorter[shorter.length - 1]!;
 }
-
 function gaugesForInstance(
   data: WidgetData,
   settings: Readonly<Record<string, unknown>> | undefined,
@@ -51,138 +58,175 @@ function gaugesForInstance(
     ? gauges
     : gauges.filter((gauge) => gauge.provider === provider);
 }
-
 export const gaugeWidget: Widget = (data, size, settings) => {
   const gauges = gaugesForInstance(data, settings);
   const primary = primaryGauge(gauges);
   if (primary === null) {
-    return <Placeholder />;
+    return <EmptyPanel label="AI usage" message="No readings yet" size={size} />;
   }
   const timezone = timezoneFrom(data);
   const secondary = secondaryGauge(gauges);
-  const compact = size.height < COMPACT_BELOW;
-  if (secondary === null) {
+  const short = size.height <= 160;
+  const narrow = size.width <= 200;
+  const showSecondary = secondary !== null && !(short && narrow);
+
+  return (
+    <Panel
+      label={providerName(primary)}
+      meta={primary.label}
+      size={size}
+      padding={`${BODY_PAD_Y}px ${gutter(size)}px`}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          flexGrow: short ? 0 : 1,
+          justifyContent: 'center',
+          paddingBottom: short ? 0 : 10,
+        }}
+      >
+        <Headline gauge={primary} timezone={timezone} size={size} />
+        <div style={{ display: 'flex', marginTop: short ? 8 : 14 }}>
+          <SegmentBar
+            fraction={percentLeft(primary) / 100}
+            segments={narrow ? 10 : 20}
+            height={short ? 14 : size.height >= 480 ? 30 : 22}
+          />
+        </div>
+        {narrow || !short ? (
+          <div style={{ display: 'flex', marginTop: 8 }}>
+            <Status gauge={primary} timezone={timezone} fontSize={narrow ? 13 : 16} />
+          </div>
+        ) : null}
+      </div>
+      {showSecondary && secondary !== null ? (
+        <SecondaryRow gauge={secondary} timezone={timezone} size={size} />
+      ) : null}
+    </Panel>
+  );
+};
+
+function Headline({ gauge, timezone, size }: { gauge: Gauge; timezone: string; size: WidgetSize }) {
+  const short = size.height <= 160;
+  const narrow = size.width <= 200;
+  const fontSize = headlineSize(size);
+  return (
+    <div style={{ display: 'flex', alignItems: narrow ? 'flex-start' : 'center', flexDirection: narrow ? 'column' : 'row', gap: narrow ? 2 : 14 }}>
+      <span
+        style={{
+          fontFamily: DISPLAY,
+          fontWeight: 900,
+          fontSize,
+          lineHeight: 1,
+          letterSpacing: -fontSize * 0.04,
+        }}
+      >
+        {headlineValue(gauge)}
+      </span>
+      {narrow && short ? null : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+          <span style={{ ...ellipsis, fontSize: narrow ? 14 : short ? 16 : 20, fontWeight: 600 }}>
+            {caption(gauge)}
+          </span>
+          {short && !narrow ? <Status gauge={gauge} timezone={timezone} fontSize={14} /> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function headlineSize(size: WidgetSize): number {
+  if (size.width <= 200) {
+    return size.height <= 160 ? 44 : 64;
+  }
+  if (size.height <= 160) {
+    return 56;
+  }
+  return size.height >= 480 && size.width >= 600 ? 124 : 92;
+}
+
+function Status({ gauge, timezone, fontSize }: { gauge: Gauge; timezone: string; fontSize: number }) {
+  if (gauge.remaining <= 0) {
+    return <Pill>Empty now</Pill>;
+  }
+  return (
+    <span style={{ ...ellipsis, fontSize, color: DARK }}>{resetLine(gauge, timezone)}</span>
+  );
+}
+
+function SecondaryRow({ gauge, timezone, size }: { gauge: Gauge; timezone: string; size: WidgetSize }) {
+  const short = size.height <= 160;
+  const narrow = size.width <= 200;
+  const until = gauge.resetsAt === null ? null : `until ${formatInstant(gauge.resetsAt, timezone)}`;
+  if (short) {
     return (
-      <div style={compact ? compactFrame : frame}>
-        <MainGauge gauge={primary} timezone={timezone} compact={compact} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 'auto' }}>
+        <span style={{ display: 'flex', width: 62, flexShrink: 0 }}>
+          <SectionLabel>{gauge.label}</SectionLabel>
+        </span>
+        <SegmentBar fraction={percentLeft(gauge) / 100} segments={10} height={10} />
+        <span style={{ fontSize: 15, fontWeight: 800, flexShrink: 0 }}>{headlineValue(gauge)}</span>
+        {until === null || size.width < 400 ? null : (
+          <span style={{ fontSize: 13, color: DARK, flexShrink: 0 }}>{until}</span>
+        )}
       </div>
     );
   }
   return (
     <div
       style={{
-        ...(compact ? compactFrame : frame),
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: compact ? 28 : 36,
+        display: 'flex',
+        flexDirection: 'column',
+        marginTop: 'auto',
+        paddingTop: 8,
+        borderTop: `3px solid ${INK}`,
+        gap: 6,
       }}
     >
-      <div style={primaryColumn}>
-        <MainGauge gauge={primary} timezone={timezone} compact={compact} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <SectionLabel>{providerName(gauge)} · {gauge.label}</SectionLabel>
+        {narrow || until === null ? null : (
+          <span style={{ fontSize: 13, color: DARK }}>{until}</span>
+        )}
       </div>
-      <div style={secondaryColumn}>
-        <SecondaryGauge gauge={secondary} timezone={timezone} compact={compact} />
-      </div>
-    </div>
-  );
-};
-
-function MainGauge({
-  gauge,
-  timezone,
-  compact,
-}: {
-  gauge: Gauge;
-  timezone: string;
-  compact: boolean;
-}) {
-  const percent = percentLeft(gauge);
-  return (
-    <div style={{ ...block, gap: compact ? 4 : 14 }}>
-      <div style={titleRow}>
-        <div style={{ fontSize: compact ? 22 : 30, fontWeight: 600 }}>
-          {gaugeTitle(gauge)}
-        </div>
-        <div style={{ fontSize: compact ? 18 : 26, color: MUTED }}>
-          {percent}% left
-        </div>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: compact ? 8 : 12 }}>
-        <div
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span
           style={{
-            fontSize: compact ? 42 : 66,
-            fontWeight: 600,
+            fontFamily: DISPLAY,
+            fontWeight: 900,
+            fontSize: narrow ? 28 : 34,
             lineHeight: 1,
+            flexShrink: 0,
           }}
         >
-          {formatAmount(gauge.remaining)}
-        </div>
-        <div style={{ fontSize: compact ? 18 : 26, color: MUTED }}>
-          of {formatAmount(gauge.capacity)}
-        </div>
+          {headlineValue(gauge)}
+        </span>
+        <SegmentBar fraction={percentLeft(gauge) / 100} segments={narrow ? 8 : 16} height={12} />
       </div>
-      <Bar fraction={percent / 100} height={compact ? 16 : 26} />
-      <div style={{ fontSize: compact ? 16 : 23, color: MUTED }}>
-        {resetLine(gauge, timezone)}
-      </div>
+      {narrow && until !== null ? (
+        <span style={{ fontSize: 12, color: DARK }}>{until}</span>
+      ) : null}
     </div>
   );
 }
 
-function SecondaryGauge({
-  gauge,
-  timezone,
-  compact,
-}: {
-  gauge: Gauge;
-  timezone: string;
-  compact: boolean;
-}) {
-  const percent = percentLeft(gauge);
-  return (
-    <div style={{ ...block, gap: compact ? 3 : 10 }}>
-      <div style={{ fontSize: compact ? 18 : 24, fontWeight: 600 }}>
-        {gaugeTitle(gauge)}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: compact ? 5 : 8 }}>
-        <div
-          style={{
-            fontSize: compact ? 30 : 40,
-            fontWeight: 600,
-            lineHeight: 1,
-          }}
-        >
-          {formatAmount(gauge.remaining)}
-        </div>
-        <div style={{ fontSize: compact ? 15 : 20, color: MUTED }}>
-          of {formatAmount(gauge.capacity)}
-        </div>
-      </div>
-      <div style={{ fontSize: compact ? 15 : 20, color: MUTED }}>
-        {percent}% left
-      </div>
-      <Bar fraction={percent / 100} height={compact ? 12 : 16} />
-      <div style={{ fontSize: compact ? 14 : 18, color: MUTED }}>
-        {resetLine(gauge, timezone)}
-      </div>
-    </div>
-  );
+function providerName(gauge: Gauge): string {
+  return PROVIDER_NAMES[gauge.provider] ?? capitalize(gauge.provider);
 }
 
-function Bar({ fraction, height }: { fraction: number; height: number }) {
-  const filled = Math.round(clamp(fraction, 0, 1) * 1000) / 10;
-  return (
-    <div style={{ ...track, height }}>
-      <div
-        style={{
-          display: 'flex',
-          width: `${filled}%`,
-          height,
-          backgroundColor: '#000000',
-        }}
-      />
-    </div>
-  );
+function headlineValue(gauge: Gauge): string {
+  return gauge.window === 'balance' ? `$${formatAmount(gauge.remaining)}` : `${percentLeft(gauge)}%`;
+}
+
+function caption(gauge: Gauge): string {
+  if (gauge.window === 'balance') {
+    return `of $${formatAmount(gauge.capacity)}`;
+  }
+  if (gauge.window === 'week') {
+    return 'of the week left';
+  }
+  return `of ${gauge.label.toLowerCase()} left`;
 }
 
 export function formatInstant(date: Date, timezone: string): string {
@@ -209,7 +253,6 @@ export function formatInstant(date: Date, timezone: string): string {
     parts.find((part) => part.type === type)?.value ?? '';
   return `${read('weekday')} ${read('hour')}:${read('minute')}`;
 }
-
 export function resetLine(gauge: Gauge, timezone: string): string {
   return gauge.resetsAt === null
     ? ''
@@ -222,14 +265,6 @@ export function percentLeft(gauge: Gauge): number {
   }
   return Math.round(clamp(gauge.remaining / gauge.capacity, 0, 1) * 100);
 }
-
-function gaugeTitle(gauge: Gauge): string {
-  const provider = PROVIDER_NAMES[gauge.provider] ?? capitalize(gauge.provider);
-  return gauge.window === 'balance'
-    ? `${provider} Balance`
-    : `${provider} · ${gauge.label}`;
-}
-
 function formatAmount(value: number): string {
   if (!Number.isFinite(value)) {
     return '—';
@@ -248,7 +283,6 @@ function timezoneFrom(data: WidgetData): string {
   }
   return 'UTC';
 }
-
 function rankOf(gauge: Gauge): number {
   if (gauge.window === 'week') {
     return 0;
@@ -274,59 +308,3 @@ function isGauge(value: unknown): value is Gauge {
     typeof gauge.remaining === 'number'
   );
 }
-
-function Placeholder() {
-  return (
-    <div style={{ ...frame, justifyContent: 'center', alignItems: 'center', gap: 12 }}>
-      <div style={{ fontSize: 40, fontWeight: 600 }}>AI usage</div>
-      <div style={{ fontSize: 24, color: MUTED }}>no readings yet</div>
-    </div>
-  );
-}
-
-const PAD = 24;
-
-const COMPACT_BELOW = 220;
-
-const frame = {
-  display: 'flex',
-  flexDirection: 'column',
-  justifyContent: 'center',
-  width: '100%',
-  height: '100%',
-  boxSizing: 'border-box',
-  padding: `${PAD}px`,
-  color: '#000000',
-} as const;
-
-const compactFrame = {
-  ...frame,
-  padding: '12px 24px',
-} as const;
-
-const column = {
-  display: 'flex',
-  flexDirection: 'column',
-  flexBasis: 0,
-} as const;
-
-const primaryColumn = { ...column, flexGrow: 2 } as const;
-const secondaryColumn = { ...column, flexGrow: 1 } as const;
-
-const block = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 14,
-} as const;
-
-const titleRow = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'baseline',
-} as const;
-
-const track = {
-  display: 'flex',
-  width: '100%',
-  backgroundColor: TRACK,
-} as const;

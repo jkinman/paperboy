@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react';
+
 import type { Gauge } from '../../gauges';
 import { clamp } from '../../lib/clamp';
 import {
   isOpenRouterSpend,
   OPENROUTER_SPEND_SOURCE_ID,
-  type OpenRouterSpend,
 } from '../../sources/openrouter-spend';
 import { GROK_SOURCE_ID, isGrokUsage, type GrokUsage } from '../../sources/grok';
 import {
@@ -12,88 +13,173 @@ import {
   shortBotName,
   type GrokBotUsage,
 } from '../../sources/grokbot';
-import type { Widget, WidgetData } from '../types';
-import { formatInstant, gaugesFrom, percentLeft, resetLine } from './gauge';
+import type { Widget, WidgetData, WidgetSize } from '../types';
+import { formatInstant, gaugesFrom, percentLeft } from './gauge';
+import {
+  DARK,
+  DISPLAY,
+  ellipsis,
+  gutter,
+  INK,
+  Panel,
+  Pill,
+  SectionLabel,
+  SegmentBar,
+} from './kit';
 
-const MUTED = '#4a4a4a';
+const BODY_PAD_Y = 8;
+const GROUP_HEADER = 26;
+const PERCENT_ROW = 32;
+const MONEY_ROW = 50;
+const TEXT_ROW = 20;
 
-const TRACK = '#d0d0d0';
+interface Group {
+  readonly key: string;
+  readonly label: string;
+  readonly height: number;
+  readonly body: ReactNode;
+}
 
-export const aiUsageWidget: Widget = (data) => {
+export const aiUsageWidget: Widget = (data, size) => {
   const gauges = gaugesFrom(data);
   const timezone = timezoneFrom(data);
   const weekly = gauges.find((gauge) => gauge.id === 'anthropic.week') ?? null;
   const fiveHour = gauges.find((gauge) => gauge.id === 'anthropic.5h') ?? null;
-  const openRouterBalance =
-    gauges.find((gauge) => gauge.id === 'openrouter.balance') ?? null;
+  const balance = gauges.find((gauge) => gauge.id === 'openrouter.balance') ?? null;
   const spend = sourceValue(data, OPENROUTER_SPEND_SOURCE_ID, isOpenRouterSpend);
   const grok = sourceValue(data, GROK_SOURCE_ID, isGrokUsage);
   const grokBot = sourceValue(data, GROKBOT_SOURCE_ID, isGrokBotUsage);
+  const narrow = size.width <= 200;
+  const roomy = size.height >= 480;
+
+  const cells: (readonly [string, number | undefined])[] = narrow
+    ? [
+        ['Week', spend?.week],
+        ['Balance', balance?.remaining],
+      ]
+    : size.width <= 400
+      ? [
+          ['Today', spend?.today],
+          ['Week', spend?.week],
+          ['Month', spend?.month],
+        ]
+      : [
+          ['Today', spend?.today],
+          ['This week', spend?.week],
+          ['This month', spend?.month],
+          ['Balance', balance?.remaining],
+        ];
+
+  const grokLeft =
+    grokBot === null ? null : Math.round(clamp(100 - grokBot.weeklyPctUsed, 0, 100));
+  const grokReset =
+    grokBot?.resetsAt != null
+      ? `resets ${formatInstant(new Date(grokBot.resetsAt), timezone)}`
+      : (grokBot?.resetLabel ?? null);
+
+  const groups: Group[] = [
+    {
+      key: 'claude',
+      label: 'Claude · left',
+      height: GROUP_HEADER + rowHeight(roomy) * 2,
+      body: (
+        <>
+          <AllowanceRow name="Weekly" gauge={weekly} timezone={timezone} size={size} roomy={roomy} />
+          <AllowanceRow name="5-hour" gauge={fiveHour} timezone={timezone} size={size} roomy={roomy} />
+        </>
+      ),
+    },
+    {
+      key: 'openrouter',
+      label: 'OpenRouter',
+      height: GROUP_HEADER + (roomy ? 70 : MONEY_ROW),
+      body: spend === null && balance === null ? (
+        <Note text="Waiting for the first fetch" />
+      ) : (
+        <MoneyRow cells={cells} narrow={narrow} roomy={roomy} cellWidth={(size.width - gutter(size) * 2) / cells.length} />
+      ),
+    },
+    {
+      key: 'grok',
+      label: 'Grok · left',
+      height: GROUP_HEADER + (grokLeft === null ? TEXT_ROW : rowHeight(roomy)) + TEXT_ROW,
+      body: (
+        <>
+          {grokLeft === null ? (
+            <Note text="Weekly limit not connected" />
+          ) : (
+            <PercentRow name="Weekly" percent={grokLeft} detail={grokReset} warning={null} size={size} roomy={roomy} />
+          )}
+          <Note text={creditLine(grokBot, grok)} />
+        </>
+      ),
+    },
+  ];
+
+  const available = size.height - 30 - BODY_PAD_Y * 2;
+  const shown: Group[] = [];
+  let used = 0;
+  for (const group of groups) {
+    if (used + group.height > available && shown.length > 0) {
+      break;
+    }
+    shown.push(group);
+    used += group.height;
+  }
 
   return (
-    <div style={frame}>
-      <Section title="Anthropic · left">
-        <AllowanceRow name="Weekly" gauge={weekly} timezone={timezone} />
-        <AllowanceRow name="5-hour" gauge={fiveHour} timezone={timezone} />
-      </Section>
-      <Divider />
-      <Section title="OpenRouter">
-        <MoneyRow
-          cells={[
-            ['Today', spend?.today],
-            ['This week', spend?.week],
-            ['This month', spend?.month],
-            ['Balance', openRouterBalance?.remaining],
-          ]}
-          missing={spend === null ? 'spend: waiting for first fetch' : null}
-        />
-      </Section>
-      <Divider />
-      <Section title="Grok · left" aside={grokBot === null ? null : `as of ${shortDate(grokBot.snapshotDate)}`}>
-        <GrokBotRows grokBot={grokBot} grok={grok} timezone={timezone} />
-      </Section>
-    </div>
+    <Panel label="AI usage" size={size} padding={`${BODY_PAD_Y}px ${gutter(size)}px`}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          flexGrow: 1,
+          justifyContent: shown.length > 1 ? 'space-between' : 'flex-start',
+        }}
+      >
+        {shown.map((group, index) => (
+          <div key={group.key} style={{ display: 'flex', flexDirection: 'column' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                height: GROUP_HEADER,
+                borderTop: index === 0 ? 'none' : `3px solid ${INK}`,
+                paddingTop: index === 0 ? 0 : 4,
+              }}
+            >
+              <SectionLabel>{group.label}</SectionLabel>
+            </div>
+            {group.body}
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 };
 
-function Section({
-  title,
-  aside = null,
-  children,
-}: {
-  title: string;
-  aside?: string | null;
-  children: unknown;
-}) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ ...row, justifyContent: 'space-between', color: MUTED }}>
-        <div style={{ fontSize: 22, fontWeight: 600 }}>{title}</div>
-        {aside === null ? null : <div style={{ fontSize: 18 }}>{aside}</div>}
-      </div>
-      {children as never}
-    </div>
-  );
-}
-
-function Divider() {
-  return <div style={{ display: 'flex', height: 2, backgroundColor: '#000000' }} />;
+function rowHeight(roomy: boolean): number {
+  return roomy ? 46 : PERCENT_ROW;
 }
 
 function AllowanceRow({
   name,
   gauge,
   timezone,
+  size,
+  roomy,
 }: {
   name: string;
   gauge: Gauge | null;
   timezone: string;
+  size: WidgetSize;
+  roomy: boolean;
 }) {
   if (gauge === null) {
     return (
-      <div style={{ ...row, fontSize: 24, color: MUTED }}>
-        <div style={{ width: 120, fontWeight: 600, color: '#000000' }}>{name}</div>
-        no reading yet
+      <div style={{ display: 'flex', alignItems: 'center', height: rowHeight(roomy), gap: 10 }}>
+        <span style={{ width: size.width <= 200 ? 58 : 78, fontSize: 15, fontWeight: 800 }}>{name}</span>
+        <span style={{ fontSize: 15, color: DARK }}>no reading yet</span>
       </div>
     );
   }
@@ -101,7 +187,14 @@ function AllowanceRow({
     <PercentRow
       name={name}
       percent={percentLeft(gauge)}
-      reset={resetLine(gauge, timezone)}
+      detail={gauge.resetsAt === null ? null : `resets ${formatInstant(gauge.resetsAt, timezone)}`}
+      warning={
+        gauge.remaining <= 0
+          ? 'Empty'
+          : null
+      }
+      size={size}
+      roomy={roomy}
     />
   );
 }
@@ -109,87 +202,90 @@ function AllowanceRow({
 function PercentRow({
   name,
   percent,
-  reset,
+  detail,
+  warning,
+  size,
+  roomy,
 }: {
   name: string;
   percent: number;
-  reset: string;
+  detail: string | null;
+  warning: string | null;
+  size: WidgetSize;
+  roomy: boolean;
 }) {
+  const narrow = size.width <= 200;
+  const showDetail = size.width >= 600;
   return (
-    <div style={{ ...row, gap: 16 }}>
-      <div style={{ width: 120, fontSize: 26, fontWeight: 600 }}>{name}</div>
-      <div style={{ width: 110, fontSize: 34, fontWeight: 600, textAlign: 'right' }}>
-        {`${percent}%`}
-      </div>
-      <Bar fraction={percent / 100} />
-      <div style={{ display: 'flex', flexDirection: 'column', width: 190 }}>
-        <div style={{ fontSize: 20 }}>{reset}</div>
-      </div>
-    </div>
-  );
-}
-
-function Bar({ fraction }: { fraction: number }) {
-  const filled = Math.round(clamp(fraction, 0, 1) * 1000) / 10;
-  return (
-    <div style={{ display: 'flex', flexGrow: 1, height: 22, backgroundColor: TRACK }}>
-      <div style={{ display: 'flex', width: `${filled}%`, backgroundColor: '#000000' }} />
+    <div style={{ display: 'flex', alignItems: 'center', height: rowHeight(roomy), gap: narrow ? 8 : 12 }}>
+      <span style={{ width: narrow ? 58 : roomy ? 88 : 78, flexShrink: 0, fontSize: narrow ? 14 : roomy ? 18 : 16, fontWeight: 800 }}>
+        {name}
+      </span>
+      <SegmentBar fraction={percent / 100} segments={narrow ? 8 : 16} height={narrow ? 12 : roomy ? 24 : 16} />
+      <span
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          width: narrow ? 42 : roomy ? 76 : 58,
+          flexShrink: 0,
+          fontFamily: DISPLAY,
+          fontWeight: 900,
+          fontSize: narrow ? 18 : roomy ? 32 : 24,
+        }}
+      >
+        {percent}%
+      </span>
+      {showDetail ? (
+        <span style={{ display: 'flex', width: 150, flexShrink: 0 }}>
+          {warning === null ? (
+            <span style={{ ...ellipsis, fontSize: 14, color: DARK }}>{detail ?? ''}</span>
+          ) : (
+            <Pill small>{warning}</Pill>
+          )}
+        </span>
+      ) : null}
     </div>
   );
 }
 
 function MoneyRow({
   cells,
-  missing,
+  narrow,
+  roomy,
+  cellWidth,
 }: {
   cells: readonly (readonly [string, number | undefined])[];
-  missing: string | null;
+  narrow: boolean;
+  roomy: boolean;
+  cellWidth: number;
 }) {
+  const big = Math.min(40, Math.floor(cellWidth / 4.4));
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <div style={{ ...row, justifyContent: 'space-between' }}>
-        {cells.map(([label, amount]) => (
-          <div key={label} style={{ display: 'flex', flexDirection: 'column', width: 175 }}>
-            <div style={{ fontSize: 19, color: MUTED }}>{label}</div>
-            <div style={{ fontSize: 36, fontWeight: 600, lineHeight: 1.1 }}>
-              {formatUsd(amount)}
-            </div>
-          </div>
-        ))}
-      </div>
-      {missing === null ? null : (
-        <div style={{ fontSize: 17, color: MUTED }}>{missing}</div>
-      )}
+    <div style={{ display: 'flex', height: roomy ? 70 : MONEY_ROW, alignItems: 'center' }}>
+      {cells.map(([label, amount]) => (
+        <div key={label} style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, flexBasis: 0 }}>
+          <span style={{ fontSize: roomy ? 14 : 12, fontWeight: 600, color: DARK }}>{label}</span>
+          <span
+            style={{
+              fontFamily: DISPLAY,
+              fontWeight: 900,
+              fontSize: narrow ? 22 : roomy ? big : Math.min(28, big),
+              lineHeight: 1.1,
+            }}
+          >
+            {formatUsd(amount)}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
 
-function GrokBotRows({
-  grokBot,
-  grok,
-  timezone,
-}: {
-  grokBot: GrokBotUsage | null;
-  grok: GrokUsage | null;
-  timezone: string;
-}) {
-  const left = grokBot === null ? null : Math.round(clamp(100 - grokBot.weeklyPctUsed, 0, 100));
-  const reset =
-    grokBot?.resetsAt != null
-      ? `resets ${formatInstant(new Date(grokBot.resetsAt), timezone)}`
-      : (grokBot?.resetLabel ?? '');
+function Note({ text }: { text: string }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      {left === null ? (
-        <div style={{ ...row, fontSize: 22, color: MUTED }}>
-          weekly limit not connected: add GROKBOT_SUPABASE_URL and GROKBOT_SUPABASE_KEY
-        </div>
-      ) : (
-        <PercentRow name="Weekly" percent={left} reset={reset} />
-      )}
-      {grokBot === null ? null : <div style={{ ...row, fontSize: 19 }}>{botLine(grokBot)}</div>}
-      <div style={{ ...row, fontSize: 19, color: MUTED }}>{creditLine(grokBot, grok)}</div>
-    </div>
+    <span style={{ ...ellipsis, display: 'block', height: TEXT_ROW, fontSize: 14, color: DARK }}>
+      {text}
+    </span>
   );
 }
 
@@ -276,18 +372,3 @@ function timezoneFrom(data: WidgetData): string {
   return 'UTC';
 }
 
-const frame = {
-  display: 'flex',
-  flexDirection: 'column',
-  width: '100%',
-  height: '100%',
-  boxSizing: 'border-box',
-  padding: '18px 24px',
-  justifyContent: 'space-between',
-  color: '#000000',
-} as const;
-
-const row = {
-  display: 'flex',
-  alignItems: 'center',
-} as const;

@@ -1,366 +1,542 @@
 import { CALENDAR_SOURCE_ID } from '../../calendar/constants';
 import { shortDateLabel } from '../../calendar/agenda';
 import type { AgendaDay, AgendaEvent, CalendarAgenda } from '../../calendar';
-import type { Widget, WidgetData, WidgetSize } from '../types';
+import type { Widget, WidgetData } from '../types';
+import {
+  bodyHeight,
+  DARK,
+  ellipsis,
+  EmptyPanel,
+  gutter,
+  INK,
+  LIGHT,
+  Panel,
+  PAPER,
+  Pill,
+  SectionLabel,
+} from './kit';
 
-const MUTED = '#555555';
-const BLOCK_FILL = '#b4b4b4';
-const RULE = '#b4b4b4';
-const PADDING = 20;
-const GAP = 20;
 const MINUTES_PER_DAY = 24 * 60;
 const DEFAULT_FIRST_HOUR = 8;
 const DEFAULT_LAST_HOUR = 18;
-const HOUR_LABEL_WIDTH = 28;
-const MIN_BLOCK_HEIGHT = 13;
-const BLOCK_GAP = 4;
-const SIDE_BY_SIDE_MIN_WIDTH = 400;
-const STACKED_MIN_HEIGHT = 320;
+const BODY_PAD_Y = 10;
+const STRIP_HEIGHT = 46;
+const STRIP_GAP = 10;
+const ALL_DAY_HEIGHT = 28;
+const NOW_LINE_HEIGHT = 24;
+const FULL_ROW = 48;
+const COMPACT_ROW = 28;
+const FOOTER_HEIGHT = 54;
+const COMING_UP_MIN = 100;
 
-type Arrangement = 'side' | 'stacked' | 'list';
+type EventState = 'past' | 'ongoing' | 'next' | 'later';
 
-function arrangementFor(size: WidgetSize): Arrangement {
-  if (size.height < STACKED_MIN_HEIGHT) {
-    return 'list';
-  }
-  return size.width >= SIDE_BY_SIDE_MIN_WIDTH ? 'side' : 'stacked';
+interface TimedEvent {
+  readonly event: AgendaEvent;
+  readonly start: number;
+  readonly end: number;
+  readonly state: EventState;
 }
 
 export const calendarWidget: Widget = (data, size) => {
   const agenda = readAgenda(data);
   if (agenda === null || agenda.days.length === 0) {
-    return (
-      <div style={{ ...frame, justifyContent: 'center', alignItems: 'center' }}>
-        <span style={{ fontSize: 22, color: MUTED }}>No calendar configured</span>
-      </div>
-    );
+    return <EmptyPanel label="Today" message="No calendar configured" size={size} />;
   }
 
-  const [today] = agenda.days;
-  const arrangement = arrangementFor(size);
-  const innerWidth = size.width - PADDING * 2;
-  const innerHeight = size.height - PADDING * 2;
+  const [today, ...later] = agenda.days;
+  const now = typeof agenda.asOfMinute === 'number' ? agenda.asOfMinute : null;
+  const timed = timedEvents(today, now);
+  const allDay = today.events.filter((event) => event.allDay);
+  const innerWidth = size.width - gutter(size) * 2;
+  const twoColumns = size.width >= 600 && size.height >= 320;
+  const showStrip = size.width >= 400 && (size.height >= 320 || size.width >= 600);
+  const compact = size.height <= 160 || size.width <= 200;
+  const listWidth = twoColumns ? Math.round(innerWidth * 0.56) : innerWidth;
+  const available =
+    bodyHeight(size) -
+    BODY_PAD_Y * 2 -
+    (showStrip ? STRIP_HEIGHT + STRIP_GAP : 0) -
+    (allDay.length > 0 ? ALL_DAY_HEIGHT : 0);
 
-  if (arrangement === 'list') {
-    return (
-      <div style={frame}>
-        <AgendaList days={agenda.days} />
-      </div>
-    );
-  }
-
-  if (arrangement === 'side') {
-    const timelineWidth = Math.round((innerWidth - GAP) * (size.width >= 600 ? 0.48 : 0.5));
-    return (
-      <div style={{ ...frame, flexDirection: 'row', gap: GAP }}>
-        <DayTimeline day={today} width={timelineWidth} height={innerHeight} />
-        <div style={{ display: 'flex', width: 2, backgroundColor: '#000000' }} />
-        <div style={{ display: 'flex', flexGrow: 1, flexShrink: 1, overflow: 'hidden' }}>
-          <AgendaList days={agenda.days.slice(1)} />
-        </div>
-      </div>
-    );
-  }
-
-  const timelineHeight = Math.round((innerHeight - GAP) * 0.55);
   return (
-    <div style={{ ...frame, gap: GAP / 2 }}>
-      <DayTimeline day={today} width={innerWidth} height={timelineHeight} />
-      <div style={{ display: 'flex', height: 2, backgroundColor: '#000000' }} />
-      <div style={{ display: 'flex', flexGrow: 1, flexShrink: 1, overflow: 'hidden' }}>
-        <AgendaList days={agenda.days.slice(1)} />
+    <Panel
+      label="Today"
+      meta={size.width > 200 ? shortDateLabel(today.date) : null}
+      size={size}
+      padding={`${BODY_PAD_Y}px ${gutter(size)}px`}
+    >
+      {showStrip ? <DayStrip events={timed} now={now} width={innerWidth} /> : null}
+      {allDay.length > 0 ? <AllDayRow events={allDay} narrow={size.width <= 200} /> : null}
+      <div style={{ display: 'flex', flexGrow: 1, minHeight: 0, gap: 16 }}>
+        <TodayList
+          events={timed}
+          now={now}
+          width={listWidth}
+          height={available}
+          compact={compact}
+          narrow={size.width <= 200}
+          later={twoColumns ? [] : later}
+        />
+        {twoColumns ? (
+          <>
+            <div style={{ display: 'flex', width: 2, flexShrink: 0, backgroundColor: INK }} />
+            <ComingUp days={later} height={available} />
+          </>
+        ) : null}
       </div>
-    </div>
+    </Panel>
   );
 };
 
-interface PlacedBlock {
-  readonly event: AgendaEvent;
-  readonly startMinute: number;
-  readonly endMinute: number;
-  readonly column: number;
-  readonly columns: number;
+function timedEvents(day: AgendaDay, now: number | null): TimedEvent[] {
+  const spans = day.events
+    .filter((event) => !event.allDay)
+    .map((event) => {
+      const start = event.continues ? 0 : minuteOf(event.time);
+      const length = Math.max(15, (event.end - event.start) / 60_000);
+      return { event, start, end: Math.min(MINUTES_PER_DAY, start + length) };
+    });
+  let nextAssigned = false;
+  return spans.map((span) => {
+    if (now === null) {
+      const state: EventState = nextAssigned ? 'later' : 'next';
+      nextAssigned = true;
+      return { ...span, state };
+    }
+    if (span.end <= now) {
+      return { ...span, state: 'past' };
+    }
+    if (span.start <= now) {
+      return { ...span, state: 'ongoing' };
+    }
+    const state: EventState = nextAssigned ? 'later' : 'next';
+    nextAssigned = true;
+    return { ...span, state };
+  });
 }
 
-function DayTimeline({
-  day,
+function TodayList({
+  events,
+  now,
   width,
   height,
+  compact,
+  narrow,
+  later,
 }: {
-  day: AgendaDay;
+  events: readonly TimedEvent[];
+  now: number | null;
   width: number;
   height: number;
+  compact: boolean;
+  narrow: boolean;
+  later: readonly AgendaDay[];
 }) {
-  const allDay = day.events.filter((event) => event.allDay);
-  const blocks = placeBlocks(day.events.filter((event) => !event.allDay));
-  const firstHour = Math.min(
-    DEFAULT_FIRST_HOUR,
-    ...blocks.map((block) => Math.floor(block.startMinute / 60)),
+  const tomorrow = later[0] ?? null;
+  const rowHeight = compact ? COMPACT_ROW : FULL_ROW;
+  const live = events.filter((entry) => entry.state !== 'past');
+  const past = events.filter((entry) => entry.state === 'past');
+  const nowLine = now !== null && events.length > 0 && !narrow && !compact ? NOW_LINE_HEIGHT : 0;
+  const needed = live.length * rowHeight + nowLine + (live.length === 0 ? 34 : 0);
+  const footer = tomorrow !== null && needed + FOOTER_HEIGHT <= height;
+  const capacity = Math.max(
+    1,
+    Math.floor((height - nowLine - (footer ? FOOTER_HEIGHT : 0)) / rowHeight),
   );
-  const lastHour = Math.max(
-    DEFAULT_LAST_HOUR,
-    ...blocks.map((block) => Math.ceil(block.endMinute / 60)),
+  const shownLive = live.slice(0, capacity);
+  const room = capacity - shownLive.length;
+  const shownPast = room > 0 ? past.slice(Math.max(0, past.length - room)) : [];
+  const used =
+    (shownLive.length + shownPast.length) * rowHeight +
+    nowLine +
+    (events.length === 0 || live.length === 0 ? 34 : 0);
+  const leftover = height - used;
+  const comingUp = later.length > 0 && leftover >= COMING_UP_MIN;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', width, flexShrink: 0, minHeight: 0 }}>
+      {events.length === 0 ? (
+        <Quiet text="Nothing scheduled" />
+      ) : (
+        <>
+          {shownPast.map((entry) => (
+            <EventRow key={key(entry)} entry={entry} compact={compact} narrow={narrow} />
+          ))}
+          {nowLine > 0 ? <NowLine /> : null}
+          {shownLive.map((entry) => (
+            <EventRow key={key(entry)} entry={entry} compact={compact} narrow={narrow} />
+          ))}
+          {live.length === 0 ? <Quiet text="Nothing else today" /> : null}
+        </>
+      )}
+      {comingUp ? (
+        <div
+          style={{
+            display: 'flex',
+            flexShrink: 0,
+            marginTop: 8,
+            paddingTop: 2,
+            borderTop: `3px solid ${INK}`,
+          }}
+        >
+          <ComingUp days={later} height={leftover - 18} />
+        </div>
+      ) : footer && tomorrow !== null ? (
+        <Footer day={tomorrow} />
+      ) : null}
+    </div>
   );
-  const headerHeight = 34;
-  const allDayRowHeight = allDay.length > 0 ? 28 : 0;
-  const gridTop = headerHeight + allDayRowHeight + 10;
-  const gridHeight = Math.max(40, height - gridTop - 8);
-  const pxPerMinute = gridHeight / ((lastHour - firstHour) * 60);
-  const pxPerHour = pxPerMinute * 60;
-  const labelEvery = pxPerHour >= 20 ? 1 : pxPerHour >= 10 ? 2 : 3;
-  const blockLeft = HOUR_LABEL_WIDTH + 6;
-  const blockArea = width - blockLeft;
-  const hours: number[] = [];
-  for (let hour = firstHour; hour <= lastHour; hour += 1) {
-    hours.push(hour);
+}
+
+function EventRow({
+  entry,
+  compact,
+  narrow,
+}: {
+  entry: TimedEvent;
+  compact: boolean;
+  narrow: boolean;
+}) {
+  const { event, state } = entry;
+  const past = state === 'past';
+  const fontSize = compact ? (narrow ? 15 : 17) : 20;
+  const pill =
+    narrow || past || state === 'later' ? null : state === 'ongoing' ? (
+      <Pill inverse={false} small={compact}>
+        On now
+      </Pill>
+    ) : (
+      <Pill small={compact}>Next</Pill>
+    );
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexShrink: 0,
+        height: compact ? COMPACT_ROW : FULL_ROW,
+        alignItems: compact ? 'center' : 'flex-start',
+        paddingTop: compact ? 0 : 4,
+        color: past ? DARK : INK,
+      }}
+    >
+      <span
+        style={{
+          width: narrow ? 50 : compact ? 60 : 72,
+          flexShrink: 0,
+          fontSize,
+          fontWeight: 800,
+        }}
+      >
+        {event.continues ? 'cont.' : event.time}
+      </span>
+      <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span
+            style={{
+              ...ellipsis,
+              flexShrink: 1,
+              minWidth: 0,
+              fontSize,
+              fontWeight: past ? 400 : narrow && state === 'next' ? 800 : 600,
+            }}
+          >
+            {event.title}
+          </span>
+          {pill}
+        </div>
+        {compact ? null : (
+          <span style={{ ...ellipsis, fontSize: 14, color: DARK }}>
+            {duration(entry.end - entry.start)} · {event.calendar}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NowLine() {
+  return (
+    <div style={{ display: 'flex', flexShrink: 0, alignItems: 'center', height: NOW_LINE_HEIGHT }}>
+      <Pill small>Now</Pill>
+      <div style={{ display: 'flex', flexGrow: 1, height: 3, backgroundColor: INK }} />
+    </div>
+  );
+}
+
+function Quiet({ text }: { text: string }) {
+  return (
+    <span style={{ display: 'flex', flexShrink: 0, padding: '6px 0', fontSize: 17, color: DARK }}>
+      {text}
+    </span>
+  );
+}
+
+function Footer({ day }: { day: AgendaDay }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        flexShrink: 0,
+        marginTop: 'auto',
+        paddingTop: 7,
+        borderTop: `3px solid ${INK}`,
+      }}
+    >
+      <SectionLabel>{day.label}</SectionLabel>
+      <span style={{ ...ellipsis, fontSize: 16, marginTop: 3 }}>{daySummary(day)}</span>
+    </div>
+  );
+}
+
+function ComingUp({ days, height }: { days: readonly AgendaDay[]; height: number }) {
+  const lines: { kind: 'day' | 'event' | 'none'; text: string; time?: string }[] = [];
+  for (const day of days) {
+    lines.push({ kind: 'day', text: day.label });
+    if (day.events.length === 0) {
+      lines.push({ kind: 'none', text: 'Nothing scheduled' });
+    }
+    for (const event of day.events) {
+      lines.push({
+        kind: 'event',
+        text: event.title,
+        time: event.allDay ? 'All day' : event.continues ? 'cont.' : event.time,
+      });
+    }
   }
-  const y = (minute: number) => gridTop + (minute - firstHour * 60) * pxPerMinute;
+  const shown: typeof lines = [];
+  let used = 0;
+  for (const line of lines) {
+    const cost = line.kind === 'day' ? 30 : 26;
+    if (used + cost > height) {
+      break;
+    }
+    shown.push(line);
+    used += cost;
+  }
+  while (shown.length > 0 && shown[shown.length - 1]!.kind === 'day') {
+    shown.pop();
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 }}>
+      {shown.map((line, index) =>
+        line.kind === 'day' ? (
+          <div
+            key={`d-${index}`}
+            style={{ display: 'flex', height: 30, alignItems: 'flex-end', paddingBottom: 4 }}
+          >
+            <SectionLabel>{line.text}</SectionLabel>
+          </div>
+        ) : (
+          <div
+            key={`e-${index}`}
+            style={{
+              display: 'flex',
+              height: 26,
+              alignItems: 'center',
+              fontSize: 16,
+              color: line.kind === 'none' ? DARK : INK,
+            }}
+          >
+            {line.time === undefined ? null : (
+              <span style={{ width: 66, flexShrink: 0, fontWeight: 800, fontSize: 14 }}>
+                {line.time}
+              </span>
+            )}
+            <span style={{ ...ellipsis, flexShrink: 1, minWidth: 0, fontWeight: 600 }}>
+              {line.text}
+            </span>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function AllDayRow({ events, narrow }: { events: readonly AgendaEvent[]; narrow: boolean }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexShrink: 0,
+        height: ALL_DAY_HEIGHT,
+        alignItems: 'flex-start',
+        gap: 6,
+        overflow: 'hidden',
+      }}
+    >
+      {events.map((event, index) => (
+        <span
+          key={`${event.title}-${index}`}
+          style={{
+            ...ellipsis,
+            flexShrink: narrow ? 1 : 0,
+            minWidth: 0,
+            padding: '1px 8px',
+            border: `2px solid ${INK}`,
+            borderRadius: 4,
+            fontSize: 14,
+            fontWeight: 600,
+          }}
+        >
+          {event.title}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function DayStrip({
+  events,
+  now,
+  width,
+}: {
+  events: readonly TimedEvent[];
+  now: number | null;
+  width: number;
+}) {
+  const firstHour = Math.max(
+    0,
+    Math.min(DEFAULT_FIRST_HOUR, ...events.map((entry) => Math.floor(entry.start / 60))),
+  );
+  const lastHour = Math.min(
+    24,
+    Math.max(DEFAULT_LAST_HOUR, ...events.map((entry) => Math.ceil(entry.end / 60))),
+  );
+  const span = (lastHour - firstHour) * 60;
+  const x = (minute: number) => ((minute - firstHour * 60) / span) * width;
+  const perHour = width / (lastHour - firstHour);
+  const step = perHour >= 44 ? 1 : perHour >= 22 ? 2 : 3;
+  const labels: number[] = [];
+  for (let hour = firstHour; hour <= lastHour; hour += step) {
+    labels.push(hour);
+  }
+  const showNow = now !== null && now >= firstHour * 60 && now <= lastHour * 60;
+  const barTop = 8;
+  const barHeight = 22;
 
   return (
     <div
       style={{
         display: 'flex',
-        position: 'relative',
-        width,
-        height,
+        flexDirection: 'column',
         flexShrink: 0,
-        overflow: 'hidden',
+        width,
+        height: STRIP_HEIGHT,
+        marginBottom: STRIP_GAP,
       }}
     >
       <div
         style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width,
           display: 'flex',
-          alignItems: 'baseline',
-          gap: 10,
+          position: 'relative',
+          width,
+          height: barTop + barHeight + 2,
+          borderBottom: `2px solid ${INK}`,
         }}
       >
-        <span style={{ fontSize: 28, fontWeight: 600, lineHeight: 1 }}>{day.label}</span>
-        {width >= 240 ? (
-          <span style={{ fontSize: 18, color: MUTED }}>{shortDateLabel(day.date)}</span>
-        ) : null}
-      </div>
-      {allDay.length > 0 ? (
-        <div
-          style={{
-            position: 'absolute',
-            top: headerHeight,
-            left: 0,
-            width,
-            height: allDayRowHeight - 4,
-            display: 'flex',
-            gap: 6,
-            overflow: 'hidden',
-          }}
-        >
-          {allDay.map((event, index) => (
+        {events.map((entry) => (
+          <div
+            key={key(entry)}
+            style={{
+              display: 'flex',
+              position: 'absolute',
+              left: x(entry.start),
+              top: barTop,
+              width: Math.max(6, x(entry.end) - x(entry.start)),
+              height: barHeight,
+              backgroundColor: entry.state === 'past' ? LIGHT : INK,
+              border: `1px solid ${PAPER}`,
+            }}
+          />
+        ))}
+        {showNow ? (
+          <>
             <div
-              key={`${event.title}-${index}`}
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                padding: '0 8px',
-                border: '2px solid #000000',
-                borderRadius: 4,
-                fontSize: 15,
-                fontWeight: 600,
-                flexShrink: 1,
-                minWidth: 0,
-                ...ellipsis,
+                position: 'absolute',
+                left: x(now) - 2.5,
+                top: 2,
+                width: 5,
+                height: barTop + barHeight + 2,
+                backgroundColor: PAPER,
               }}
-            >
-              {event.title}
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {hours.map((hour) => (
-        <div
-          key={`rule-${hour}`}
-          style={{
-            position: 'absolute',
-            top: y(hour * 60),
-            left: blockLeft,
-            width: blockArea,
-            height: 1,
-            backgroundColor: RULE,
-          }}
-        />
-      ))}
-      {hours
-        .filter((hour) => hour < lastHour && (hour - firstHour) % labelEvery === 0)
-        .map((hour) => (
-          <div
-            key={`label-${hour}`}
-            style={{
-              position: 'absolute',
-              top: y(hour * 60) - 8,
-              left: 0,
-              width: HOUR_LABEL_WIDTH,
-              display: 'flex',
-              justifyContent: 'flex-end',
-              fontSize: 14,
-              lineHeight: 1.1,
-              color: MUTED,
-            }}
-          >
-            {String(hour).padStart(2, '0')}
-          </div>
-        ))}
-      {blocks.map((block, index) => {
-        const top = y(block.startMinute);
-        const blockHeight = Math.max(
-          MIN_BLOCK_HEIGHT,
-          (block.endMinute - block.startMinute) * pxPerMinute - BLOCK_GAP,
-        );
-        const columnWidth = blockArea / block.columns;
-        const showTime = blockHeight >= 38;
-        const compact = blockHeight < 22;
-        return (
-          <div
-            key={`block-${index}`}
-            style={{
-              position: 'absolute',
-              top: top + BLOCK_GAP / 2,
-              left: blockLeft + block.column * columnWidth + 1,
-              width: columnWidth - BLOCK_GAP,
-              height: blockHeight,
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: blockHeight < 26 ? 'center' : 'flex-start',
-              padding: blockHeight < 26 ? '0 6px' : '3px 6px',
-              boxSizing: 'border-box',
-              backgroundColor: BLOCK_FILL,
-              borderLeft: '4px solid #000000',
-              borderRadius: 3,
-              overflow: 'hidden',
-            }}
-          >
-            <span
+            />
+            <div
               style={{
-                fontSize: compact ? 13 : 15,
-                fontWeight: 600,
-                lineHeight: 1.1,
-                ...ellipsis,
+                display: 'flex',
+                position: 'absolute',
+                left: x(now) - 1.5,
+                top: 2,
+                width: 3,
+                height: barTop + barHeight + 2,
+                backgroundColor: INK,
               }}
-            >
-              {block.event.title}
-            </span>
-            {showTime ? (
-              <span style={{ fontSize: 13, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
-                {`${clock(block.startMinute)}–${clock(block.endMinute)}`}
-              </span>
-            ) : null}
-          </div>
-        );
-      })}
-      {blocks.length === 0 ? (
-        <div
-          style={{
-            position: 'absolute',
-            top: gridTop,
-            left: blockLeft,
-            width: blockArea,
-            height: gridHeight,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: 20,
-            color: MUTED,
-          }}
-        >
-          <span style={{ backgroundColor: '#ffffff', padding: '2px 10px' }}>
-            Nothing scheduled
+            />
+            <div
+              style={{
+                display: 'flex',
+                position: 'absolute',
+                left: x(now) - 6,
+                top: 0,
+                width: 0,
+                height: 0,
+                borderLeft: '6px solid transparent',
+                borderRight: '6px solid transparent',
+                borderTop: `8px solid ${INK}`,
+              }}
+            />
+          </>
+        ) : null}
+      </div>
+      <div style={{ display: 'flex', position: 'relative', width, height: 14 }}>
+        {labels.map((hour) => (
+          <span
+            key={hour}
+            style={{
+              display: 'flex',
+              position: 'absolute',
+              top: 1,
+              left: Math.min(width - 16, Math.max(0, x(hour * 60) - 8)),
+              fontSize: 11,
+              fontWeight: 600,
+              color: DARK,
+            }}
+          >
+            {String(hour % 24).padStart(2, '0')}
           </span>
-        </div>
-      ) : null}
+        ))}
+      </div>
     </div>
   );
 }
 
-function placeBlocks(events: readonly AgendaEvent[]): PlacedBlock[] {
-  const spans = events
-    .map((event) => {
-      const startMinute = event.continues ? 0 : minuteOf(event.time);
-      const length = Math.max(15, (event.end - event.start) / 60_000);
-      return {
-        event,
-        startMinute,
-        endMinute: Math.min(MINUTES_PER_DAY, startMinute + length),
-      };
-    })
-    .sort((a, b) => a.startMinute - b.startMinute || b.endMinute - a.endMinute);
-
-  const placed: PlacedBlock[] = [];
-  let cluster: { span: (typeof spans)[number]; column: number }[] = [];
-  let clusterEnd = -1;
-  const flush = () => {
-    const columns = Math.max(1, ...cluster.map((entry) => entry.column + 1));
-    for (const entry of cluster) {
-      placed.push({ ...entry.span, column: entry.column, columns });
-    }
-    cluster = [];
-  };
-
-  for (const span of spans) {
-    if (cluster.length > 0 && span.startMinute >= clusterEnd) {
-      flush();
-    }
-    const taken = new Set(
-      cluster
-        .filter((entry) => entry.span.endMinute > span.startMinute)
-        .map((entry) => entry.column),
-    );
-    let column = 0;
-    while (taken.has(column)) {
-      column += 1;
-    }
-    cluster.push({ span, column });
-    clusterEnd = Math.max(clusterEnd, span.endMinute);
+function daySummary(day: AgendaDay): string {
+  if (day.events.length === 0) {
+    return 'Nothing scheduled';
   }
-  flush();
-  return placed;
+  return day.events
+    .map((event) =>
+      event.allDay || event.continues ? event.title : `${event.time} ${event.title}`,
+    )
+    .join('  ·  ');
 }
 
-function AgendaList({ days }: { days: readonly AgendaDay[] }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%' }}>
-      {days.map((day) => (
-        <div key={day.date} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <span style={{ fontSize: 20, fontWeight: 600 }}>{day.label}</span>
-          {day.events.length === 0 ? (
-            <span style={{ fontSize: 17, color: MUTED }}>No events</span>
-          ) : (
-            day.events.map((event, index) => (
-              <div
-                key={`${event.date}-${index}`}
-                style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}
-              >
-                <span
-                  style={{ width: 62, flexShrink: 0, fontSize: 17, fontWeight: 600 }}
-                >
-                  {event.allDay ? 'All day' : event.continues ? 'cont.' : event.time}
-                </span>
-                <span
-                  style={{
-                    flexGrow: 1,
-                    flexShrink: 1,
-                    fontSize: 17,
-                    ...ellipsis,
-                  }}
-                >
-                  {event.title}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      ))}
-    </div>
-  );
+function duration(minutes: number): string {
+  const rounded = Math.round(minutes);
+  if (rounded < 60) {
+    return `${rounded} min`;
+  }
+  const hours = Math.floor(rounded / 60);
+  const rest = rounded % 60;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+}
+
+function key(entry: TimedEvent): string {
+  return `${entry.event.title}-${entry.event.start}`;
 }
 
 function minuteOf(time: string): number {
@@ -369,13 +545,6 @@ function minuteOf(time: string): number {
     return 0;
   }
   return hour * 60 + minute;
-}
-
-function clock(minute: number): string {
-  const wrapped = Math.round(minute) % MINUTES_PER_DAY;
-  const hour = Math.floor(minute >= MINUTES_PER_DAY ? 24 : wrapped / 60);
-  const rest = minute >= MINUTES_PER_DAY ? 0 : wrapped % 60;
-  return `${String(hour).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
 
 function readAgenda(data: WidgetData): CalendarAgenda | null {
@@ -390,20 +559,3 @@ function readAgenda(data: WidgetData): CalendarAgenda | null {
   const agenda = value as CalendarAgenda;
   return Array.isArray(agenda.days) ? agenda : null;
 }
-
-const ellipsis = {
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-} as const;
-
-const frame = {
-  display: 'flex',
-  flexDirection: 'column',
-  width: '100%',
-  height: '100%',
-  padding: PADDING,
-  boxSizing: 'border-box',
-  backgroundColor: '#ffffff',
-  color: '#000000',
-} as const;

@@ -6,16 +6,17 @@ import {
   type TodoDocumentEntry,
   type TodoItem,
 } from '../../todo';
-import type { Widget, WidgetData } from '../types';
+import type { Widget, WidgetData, WidgetSize } from '../types';
+import { BAND_HEIGHT, DARK, ellipsis, EmptyPanel, gutter, INK, LIGHT, PAPER, Panel, Pill } from './kit';
 
-const PADDING = 20;
-const COLUMN_GAP = 24;
+const BODY_PAD_Y = 10;
+const COLUMN_GAP = 20;
 const TWO_COLUMN_MIN_WIDTH = 500;
 const SUMMARY_MIN_HEIGHT = 120;
-const HEADER_HEIGHT = 34;
+const HEADER_HEIGHT = 30;
 const SUMMARY_HEIGHT = 44;
 const ITEM_HEIGHT = 32;
-const FOOTER_HEIGHT = 30;
+const FOOTER_HEIGHT = 26;
 
 export const TODO_PASTE_MESSAGE =
   "Paste a Google Doc or Sheet link in this widget's settings";
@@ -30,102 +31,194 @@ type Unit =
 export const todoWidget: Widget = (data, size, settings) => {
   const url = urlSetting(settings);
   if (url === null) {
-    return <Empty message={TODO_PASTE_MESSAGE} />;
+    return <EmptyPanel label="To do" message={TODO_PASTE_MESSAGE} size={size} />;
   }
 
   const todo = readTodo(data);
   const entry = todo?.documents.find((document) => document.url === url) ?? null;
   if (entry === null) {
-    return <Empty message={TODO_READING_MESSAGE} />;
+    return <EmptyPanel label="To do" message={TODO_READING_MESSAGE} size={size} />;
   }
   if (entry.error !== null && entry.sections.length === 0) {
-    return <Empty message={entry.error} />;
+    return <EmptyPanel label={entry.title || 'To do'} message={entry.error} size={size} />;
   }
 
   const doneCount = entry.sections.reduce(
     (total, section) => total + section.items.filter((item) => item.done).length,
     0,
   );
+  const openCount = entry.sections.reduce(
+    (total, section) => total + section.items.filter((item) => !item.done).length,
+    0,
+  );
+  const narrow = size.width <= 200;
   const today = dateKeyIn(new Date(), timezoneOf(data));
   const showSummary = size.height >= SUMMARY_MIN_HEIGHT;
-  const units = buildTodoUnits(entry, showSummary);
+  const units = buildTodoUnits(entry, showSummary).slice(1);
   const columns = size.width > TWO_COLUMN_MIN_WIDTH ? 2 : 1;
-  const capacity = size.height - PADDING * 2 - FOOTER_HEIGHT;
+  const capacity = size.height - BAND_HEIGHT - BODY_PAD_Y * 2 - FOOTER_HEIGHT;
   const { placed, hiddenItems } = packUnits(units, columns, capacity);
   const visible = placed.filter((column) => column.length > 0);
+  const label = entry.title || 'To do';
 
   return (
-    <div style={frame}>
-      <div style={columnsRow}>
-        {(visible.length > 0 ? visible : placed.slice(0, 1)).map(
-          (column, index) => (
-            <div key={index} style={columnStyle}>
-              {column.map((unit, unitIndex) => (
-                <UnitView key={unitIndex} unit={unit} today={today} />
-              ))}
-            </div>
-          ),
-        )}
+    <Panel
+      label={label}
+      meta={narrow ? `${openCount} open` : `${openCount} open · ${doneCount} done`}
+      size={size}
+      padding={`${BODY_PAD_Y}px ${gutter(size)}px`}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'row',
+          gap: COLUMN_GAP,
+          flexGrow: 1,
+          flexShrink: 1,
+          overflow: 'hidden',
+        }}
+      >
+        {(visible.length > 0 ? visible : placed.slice(0, 1)).map((column, index) => (
+          <div
+            key={index}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flexGrow: 1,
+              flexBasis: 0,
+              minWidth: 0,
+              overflow: 'hidden',
+              paddingLeft: index > 0 ? COLUMN_GAP : 0,
+              borderLeft: index > 0 ? `2px solid ${INK}` : 'none',
+            }}
+          >
+            {column.map((unit, unitIndex) => (
+              <UnitView key={unitIndex} unit={unit} today={today} size={size} />
+            ))}
+          </div>
+        ))}
       </div>
-      <div style={footer}>
-        <span style={footerText}>
-          {hiddenItems > 0 ? `+${hiddenItems} more` : ''}
-        </span>
-        {entry.error === null ? null : (
-          <span style={footerText}>Last update failed</span>
-        )}
-        <span style={footerText}>{`${doneCount} done`}</span>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          height: FOOTER_HEIGHT,
+          flexShrink: 0,
+          borderTop: `2px solid ${INK}`,
+          fontSize: 13,
+          fontWeight: 600,
+          color: DARK,
+        }}
+      >
+        <span>{hiddenItems > 0 ? `+${hiddenItems} more` : ''}</span>
+        {entry.error === null ? null : <span style={{ color: INK }}>Last update failed</span>}
+        <span>{narrow ? '' : `${doneCount} done`}</span>
       </div>
-    </div>
+    </Panel>
   );
 };
 
-function UnitView({ unit, today }: { unit: Unit; today: string }) {
+function UnitView({ unit, today, size }: { unit: Unit; today: string; size: WidgetSize }) {
   if (unit.kind === 'header') {
-    return <div style={headerStyle}>{unit.text}</div>;
+    return (
+      <div
+        style={{
+          display: 'flex',
+          height: HEADER_HEIGHT,
+          alignItems: 'flex-end',
+          paddingBottom: 4,
+          flexShrink: 0,
+          fontSize: 12,
+          fontWeight: 800,
+          letterSpacing: 1.4,
+          textTransform: 'uppercase',
+          ...ellipsis,
+        }}
+      >
+        {unit.text}
+      </div>
+    );
   }
   if (unit.kind === 'summary') {
-    return <div style={summaryStyle}>{unit.text}</div>;
+    return (
+      <div
+        style={{
+          display: 'block',
+          height: SUMMARY_HEIGHT,
+          lineClamp: 2,
+          overflow: 'hidden',
+          flexShrink: 0,
+          fontSize: 14,
+          lineHeight: 1.35,
+          paddingTop: 4,
+          color: DARK,
+        }}
+      >
+        {unit.text}
+      </div>
+    );
   }
-  return <ItemView item={unit.item} today={today} />;
+  return <ItemView item={unit.item} today={today} size={size} />;
 }
 
-function ItemView({ item, today }: { item: TodoItem; today: string }) {
+function ItemView({ item, today, size }: { item: TodoItem; today: string; size: WidgetSize }) {
+  const narrow = size.width <= 200;
   const due = item.due === null ? null : shortDue(item.due);
   const overdue = item.due !== null && !item.done && item.due < today;
-  const meta = [item.tag, item.who, due]
+  const meta = [item.tag, item.who, overdue ? null : due]
     .filter((part): part is string => part !== null && part !== '')
     .join(' · ');
   const label =
-    item.detail === null || item.detail === ''
+    item.detail === null || item.detail === '' || narrow
       ? item.text
       : `${item.text} — ${item.detail}`;
 
   return (
-    <div style={itemRow}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'row',
+        height: ITEM_HEIGHT,
+        alignItems: 'center',
+        gap: narrow ? 8 : 10,
+        flexShrink: 0,
+        overflow: 'hidden',
+      }}
+    >
       <div
         style={{
-          ...checkbox,
-          backgroundColor: item.done ? '#000000' : '#ffffff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 16,
+          height: 16,
+          flexShrink: 0,
+          border: `2px solid ${item.done ? LIGHT : INK}`,
+          backgroundColor: item.done ? LIGHT : PAPER,
         }}
       />
       <div
         style={{
-          ...itemText,
-          fontWeight: overdue ? 700 : 400,
+          display: 'flex',
+          flexGrow: 1,
+          flexShrink: 1,
+          minWidth: 0,
+          fontSize: narrow ? 15 : 18,
+          fontWeight: item.done ? 400 : 600,
+          color: item.done ? LIGHT : INK,
+          textDecoration: item.done ? 'line-through' : 'none',
+          ...ellipsis,
         }}
       >
         {label}
       </div>
-      {meta === '' ? null : <div style={itemMeta}>{meta}</div>}
-    </div>
-  );
-}
-
-function Empty({ message }: { message: string }) {
-  return (
-    <div style={{ ...frame, justifyContent: 'center', alignItems: 'center' }}>
-      <span style={emptyText}>{message}</span>
+      {overdue && due !== null ? <Pill small={narrow}>{narrow ? 'Late' : `Late · ${due}`}</Pill> : null}
+      {meta === '' || narrow ? null : (
+        <div style={{ display: 'flex', flexShrink: 0, fontSize: 13, color: item.done ? LIGHT : DARK }}>
+          {meta}
+        </div>
+      )}
     </div>
   );
 }
@@ -162,13 +255,14 @@ function packUnits(
 
   for (const unit of units) {
     const unitHeight = heightOf(unit);
+    const needed = unit.kind === 'header' ? unitHeight + ITEM_HEIGHT : unitHeight;
     if (column >= columns) {
       if (unit.kind === 'item') {
         hiddenItems += 1;
       }
       continue;
     }
-    if (height + unitHeight > capacity) {
+    if (height + needed > capacity) {
       column += 1;
       height = 0;
       if (column >= columns) {
@@ -239,112 +333,3 @@ export function shortDue(due: string): string | null {
   ];
   return `${weekday} ${day}`;
 }
-
-const ellipsis = {
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-} as const;
-
-const frame = {
-  display: 'flex',
-  flexDirection: 'column',
-  width: '100%',
-  height: '100%',
-  padding: PADDING,
-  boxSizing: 'border-box',
-  backgroundColor: '#ffffff',
-  color: '#000000',
-} as const;
-
-const columnsRow = {
-  display: 'flex',
-  flexDirection: 'row',
-  gap: COLUMN_GAP,
-  flexGrow: 1,
-  flexShrink: 1,
-  overflow: 'hidden',
-} as const;
-
-const columnStyle = {
-  display: 'flex',
-  flexDirection: 'column',
-  flexGrow: 1,
-  flexBasis: 0,
-  minWidth: 0,
-  overflow: 'hidden',
-} as const;
-
-const footer = {
-  display: 'flex',
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  height: FOOTER_HEIGHT,
-  flexShrink: 0,
-  borderTop: '2px solid #000000',
-} as const;
-
-const footerText = {
-  display: 'flex',
-  fontSize: 18,
-} as const;
-
-const headerStyle = {
-  display: 'flex',
-  height: HEADER_HEIGHT,
-  alignItems: 'center',
-  flexShrink: 0,
-  fontSize: 22,
-  fontWeight: 700,
-  ...ellipsis,
-} as const;
-
-const summaryStyle = {
-  display: 'block',
-  lineClamp: 2,
-  overflow: 'hidden',
-  flexShrink: 0,
-  fontSize: 17,
-  lineHeight: 1.25,
-} as const;
-
-const emptyText = {
-  display: 'block',
-  fontSize: 20,
-  lineHeight: 1.3,
-  textAlign: 'center',
-} as const;
-
-const itemRow = {
-  display: 'flex',
-  flexDirection: 'row',
-  height: ITEM_HEIGHT,
-  alignItems: 'center',
-  gap: 10,
-  flexShrink: 0,
-  overflow: 'hidden',
-} as const;
-
-const checkbox = {
-  display: 'flex',
-  width: 16,
-  height: 16,
-  border: '2px solid #000000',
-  flexShrink: 0,
-} as const;
-
-const itemText = {
-  display: 'flex',
-  flexGrow: 1,
-  flexShrink: 1,
-  minWidth: 0,
-  fontSize: 19,
-  ...ellipsis,
-} as const;
-
-const itemMeta = {
-  display: 'flex',
-  flexShrink: 0,
-  fontSize: 16,
-} as const;
