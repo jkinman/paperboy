@@ -18,7 +18,12 @@ export {
   openRouterModelsWidget,
 } from './widgets/openrouter-models';
 export { calendarWidget } from './widgets/calendar';
-export { todoWidget } from './widgets/todo';
+export {
+  buildTodoUnits,
+  TODO_PASTE_MESSAGE,
+  TODO_READING_MESSAGE,
+  todoWidget,
+} from './widgets/todo';
 export {
   weatherFrom,
   weatherWidget,

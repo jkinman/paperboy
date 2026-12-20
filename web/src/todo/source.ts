@@ -15,7 +15,7 @@ import {
 } from './constants';
 
 export const TODO_SHARE_ERROR =
-  'Google would not share that sheet. In Sheets, click Share → General access → Anyone with the link (Viewer), then add it again.';
+  'Google would not share this document. In Google Docs or Sheets click Share → General access → Anyone with the link (Viewer).';
 
 export const todoItemSchema = z.object({
   text: z.string(),
@@ -32,19 +32,29 @@ export const todoSectionSchema = z.object({
 });
 
 export const todoCompletionSchema = z.object({
+  title: z.string(),
   summary: z.string(),
   sections: z.array(todoSectionSchema),
 });
 
-export const todoDataSchema = z.object({
+export const todoDocumentSchema = z.object({
+  url: z.string(),
   hash: z.string(),
+  title: z.string(),
   summary: z.string(),
   sections: z.array(todoSectionSchema),
+  error: z.string().nullable(),
+});
+
+export const todoDataSchema = z.object({
+  documents: z.array(todoDocumentSchema),
 });
 
 export type TodoItem = z.infer<typeof todoItemSchema>;
 
 export type TodoSection = z.infer<typeof todoSectionSchema>;
+
+export type TodoDocumentEntry = z.infer<typeof todoDocumentSchema>;
 
 export type TodoData = z.infer<typeof todoDataSchema>;
 
@@ -73,9 +83,7 @@ export type CompleteTodo = (input: TodoCompletionInput) => Promise<unknown>;
 
 export interface TodoFetcherOptions {
   readonly apiKey?: string;
-  readonly loadLinks?: () => Promise<
-    readonly { readonly name: string; readonly url: string }[]
-  >;
+  readonly loadUrls?: () => Promise<readonly string[]>;
   readonly fetchText?: FetchText;
   readonly complete?: CompleteTodo;
 }
@@ -83,50 +91,91 @@ export interface TodoFetcherOptions {
 export function createTodoFetcher(options: TodoFetcherOptions = {}): SourceFetcher {
   const {
     apiKey,
-    loadLinks,
+    loadUrls,
     fetchText = fetchTextOverHttp,
     complete = completeTodoOverOpenRouter,
   } = options;
 
   return async ({ settings, now, previous, signal }) => {
-    const links = (await loadLinks?.()) ?? [];
-    if (links.length === 0) {
-      throw new Error('No to-do links yet: add one on the Settings page');
-    }
+    const urls = (await loadUrls?.()) ?? [];
+    const cached = new Map(
+      (isTodoData(previous) ? previous.documents : []).map((entry) => [
+        entry.url,
+        entry,
+      ]),
+    );
+
     const documents = await Promise.all(
-      links.map(async (link) => {
-        let fetched: FetchedText;
+      urls.map(async (url): Promise<TodoDocumentEntry> => {
+        const previousEntry = cached.get(url);
+        let text: string;
         try {
-          fetched = await fetchText(link.url);
+          const fetched = await fetchText(url);
+          if (!isSharedFetch(fetched)) {
+            return failedDocument(previousEntry, url, TODO_SHARE_ERROR);
+          }
+          text = cutToLimit(fetched.body);
         } catch (cause) {
           const reason = cause instanceof Error ? cause.message : String(cause);
-          throw new Error(`${link.name}: ${reason.replace(link.url, 'the link')}`);
+          return failedDocument(
+            previousEntry,
+            url,
+            reason.replace(url, 'the document'),
+          );
         }
-        if (!isSharedFetch(fetched)) {
-          throw new Error(`${link.name}: ${TODO_SHARE_ERROR}`);
+
+        const hash = todoHash([{ name: url, text }], settings.timezone);
+        if (
+          previousEntry !== undefined &&
+          previousEntry.hash === hash &&
+          previousEntry.error === null
+        ) {
+          return previousEntry;
         }
-        return { name: link.name, text: cutToLimit(fetched.body) };
+        if (apiKey === undefined || apiKey === '') {
+          return failedDocument(
+            previousEntry,
+            url,
+            `OpenRouter is not configured: set ${OPENROUTER_API_KEY_ENV}`,
+          );
+        }
+        try {
+          const raw = await complete({
+            apiKey,
+            timezone: settings.timezone,
+            today: dateKeyIn(now, settings.timezone),
+            documents: [{ name: url, text }],
+            signal,
+          });
+          const parsed = todoCompletionSchema.parse(raw);
+          return {
+            url,
+            hash,
+            title: parsed.title,
+            summary: parsed.summary,
+            sections: parsed.sections,
+            error: null,
+          };
+        } catch (cause) {
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          return failedDocument(previousEntry, url, reason);
+        }
       }),
     );
-    const hash = todoHash(documents, settings.timezone);
-    if (isTodoData(previous) && previous.hash === hash) {
-      return previous;
-    }
-    if (apiKey === undefined || apiKey === '') {
-      throw new Error(
-        `OpenRouter is not configured: set ${OPENROUTER_API_KEY_ENV}`,
-      );
-    }
-    const raw = await complete({
-      apiKey,
-      timezone: settings.timezone,
-      today: dateKeyIn(now, settings.timezone),
-      documents,
-      signal,
-    });
-    const parsed = todoCompletionSchema.parse(raw);
-    return { hash, summary: parsed.summary, sections: parsed.sections };
+
+    return { documents };
   };
+}
+
+function failedDocument(
+  previous: TodoDocumentEntry | undefined,
+  url: string,
+  error: string,
+): TodoDocumentEntry {
+  if (previous === undefined) {
+    return { url, hash: '', title: '', summary: '', sections: [], error };
+  }
+  return { ...previous, error };
 }
 
 export async function fetchTextOverHttp(url: string): Promise<FetchedText> {
@@ -213,6 +262,7 @@ function systemPrompt(timezone: string, today: string): string {
     "Drop summaries, counts, headings with no actions, and jokes that aren't real tasks. Don't invent tasks.",
     'At most 8 items per section and 30 overall.',
     `Write one summary sentence of 120 characters or fewer saying what matters most right now.`,
+    `Give the document a short title of 40 characters or fewer naming the list itself.`,
     `A tick, “x”, “yes”, “done” or a struck-through word means the item is done. A person’s name or initials become who.`,
     `Turn relative or loose dates into an ISO YYYY-MM-DD date using today, ${today}, in ${timezone}.`,
     'Give each section a clean title with no emoji, and give each item a short group or priority label as tag.',
@@ -229,8 +279,9 @@ function userPrompt(documents: readonly TodoDocument[]): string {
 const todoResponseSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'sections'],
+  required: ['title', 'summary', 'sections'],
   properties: {
+    title: { type: 'string' },
     summary: { type: 'string' },
     sections: {
       type: 'array',

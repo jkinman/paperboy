@@ -123,7 +123,7 @@ export function EmptyPanel({
           alignItems: 'center',
           justifyContent: 'center',
           textAlign: 'center',
-          fontSize: size.width <= 200 ? 16 : 20,
+          fontSize: size.width <= 200 ? (message.length > 60 ? 12 : 16) : message.length > 60 && size.height <= 160 ? 17 : 20,
           fontWeight: 600,
           color: DARK,
         }}

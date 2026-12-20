@@ -1,6 +1,5 @@
 import { runtimeDeps } from '@/api/runtime';
 import { listCalendarLinkViews } from '@/calendar';
-import { listTodoLinkViews } from '@/todo';
 import { appConfig } from '@/config';
 import { DashboardShell } from '@/components/dashboard-shell';
 import {
@@ -14,7 +13,6 @@ import { readSettings } from '@/settings/settings';
 
 import { CalendarsSection } from './calendars';
 import { SettingsForm } from './settings-form';
-import { TodoSection } from './todo';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,10 +20,9 @@ export const metadata = { title: 'Settings · paperboy' };
 
 export default async function SettingsPage() {
   const { db } = await runtimeDeps();
-  const [settings, calendars, todoLinks] = await Promise.all([
+  const [settings, calendars] = await Promise.all([
     readSettings(db),
     listCalendarLinkViews(db),
-    listTodoLinkViews(db),
   ]);
 
   return (
@@ -46,7 +43,6 @@ export default async function SettingsPage() {
         calendars={calendars}
         envCount={appConfig().icsUrls.length}
       />
-      <TodoSection links={todoLinks} />
     </DashboardShell>
   );
 }

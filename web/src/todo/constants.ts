@@ -10,5 +10,3 @@ export const TODO_COMPLETIONS_URL =
   'https://openrouter.ai/api/v1/chat/completions';
 
 export const OPENROUTER_API_KEY_ENV = 'OPENROUTER_API_KEY';
-
-export const DEFAULT_TODO_LINK_NAME = 'House list';

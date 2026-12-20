@@ -1,5 +1,4 @@
 export {
-  DEFAULT_TODO_LINK_NAME,
   OPENROUTER_API_KEY_ENV,
   TODO_COMPLETIONS_URL,
   TODO_INTERVAL_MS,
@@ -7,25 +6,14 @@ export {
   TODO_SOURCE_ID,
   TODO_TEXT_LIMIT,
 } from './constants';
-export {
-  addTodoLink,
-  listTodoLinks,
-  listTodoLinkViews,
-  maskTodoUrl,
-  normaliseTodoUrl,
-  removeTodoLink,
-  TODO_SHARE_ERROR,
-  type AddTodoLinkResult,
-  type NormalisedTodoLink,
-  type TodoLink,
-  type TodoLinkView,
-} from './links';
+export { normaliseTodoUrl, type NormalisedTodoLink, type TodoLinkKind } from './links';
 export {
   completeTodoOverOpenRouter,
   createTodoFetcher,
   fetchTextOverHttp,
   isSharedFetch,
   isTodoData,
+  TODO_SHARE_ERROR,
   todoDataSchema,
   todoHash,
   todoSource,
@@ -35,6 +23,7 @@ export {
   type TodoCompletionInput,
   type TodoData,
   type TodoDocument,
+  type TodoDocumentEntry,
   type TodoFetcherOptions,
   type TodoItem,
   type TodoSection,
