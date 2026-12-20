@@ -181,14 +181,56 @@ function failedDocument(
   return { ...previous, error };
 }
 
-export async function fetchTextOverHttp(url: string): Promise<FetchedText> {
-  const response = await fetch(url);
+export async function fetchTextOverHttp(
+  url: string,
+  fetchImpl: (url: string) => Promise<Response> = fetch,
+): Promise<FetchedText> {
+  const target = await resolveSheetGid(url, fetchImpl);
+  const response = await fetchImpl(target);
   return {
     url: response.url,
     status: response.status,
     contentType: response.headers.get('content-type'),
     body: await response.text(),
   };
+}
+
+export function defaultSheetGidFromHtml(html: string): string | null {
+  const match = /items\.push\(\{[^}]*\bgid:\s*"(-?\d+)"/.exec(html);
+  return match?.[1] ?? null;
+}
+
+async function resolveSheetGid(
+  url: string,
+  fetchImpl: (url: string) => Promise<Response>,
+): Promise<string> {
+  if (!URL.canParse(url)) {
+    return url;
+  }
+  const parsed = new URL(url);
+  const segments = parsed.pathname.split('/').filter((part) => part !== '');
+  const isSheetHtml =
+    parsed.hostname === 'docs.google.com' &&
+    segments.length === 5 &&
+    segments[0] === 'spreadsheets' &&
+    segments[1] === 'd' &&
+    segments[3] === 'htmlview' &&
+    segments[4] === 'sheet';
+  if (!isSheetHtml || parsed.searchParams.has('gid')) {
+    return url;
+  }
+  const overview = await fetchImpl(
+    `https://docs.google.com/spreadsheets/d/${segments[2]}/htmlview`,
+  );
+  if (!overview.ok) {
+    return url;
+  }
+  const gid = defaultSheetGidFromHtml(await overview.text());
+  if (gid === null) {
+    return url;
+  }
+  parsed.searchParams.set('gid', gid);
+  return parsed.toString();
 }
 
 export async function completeTodoOverOpenRouter(
