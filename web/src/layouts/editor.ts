@@ -210,12 +210,12 @@ const GAUGE_SOURCE_FIELD: WidgetSettingSelectField = {
   ],
 };
 
-const TODO_SECTION_FIELD: WidgetSettingTextField = {
+const TODO_URL_FIELD: WidgetSettingTextField = {
   kind: 'text',
-  name: 'section',
-  label: 'Section',
-  placeholder: 'Every section',
-  help: 'Show only the section whose name contains this text, e.g. “home”. Leave blank to show every section.',
+  name: 'url',
+  label: 'Google Doc or Sheet link',
+  placeholder: 'https://docs.google.com/document/d/…',
+  help: "The document must be shared as 'Anyone with the link → Viewer' (Share → General access) so paperboy can read it.",
 };
 
 const WEATHER_SETTING_FIELDS: readonly WidgetSettingField[] = [
@@ -326,12 +326,12 @@ const WIDGET_METADATA: Readonly<
       'Spend data comes from the OpenRouter activity source. This widget has no per-widget options.',
   },
   todo: {
-    label: 'To-do',
+    label: 'Document summary',
     cols: 4,
     rows: 3,
-    settingsFields: [TODO_SECTION_FIELD],
+    settingsFields: [TODO_URL_FIELD],
     settingsHelp:
-      'To-do links are added on the Settings page. Optionally show only one section by name.',
+      'Summarises a Google Doc or Sheet into what needs doing. Updates every 10 minutes.',
   },
 };
 
