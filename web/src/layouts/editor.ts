@@ -42,6 +42,7 @@ export type SaveLayoutResult =
       readonly ok: false;
       readonly reason: 'invalidSettings';
       readonly id: string;
+      readonly field: string | null;
       readonly message: string;
     }
   | { readonly ok: false; readonly reason: 'notFound' };
@@ -55,7 +56,12 @@ export async function saveLayout(
   const snapped = widgets.map((widget) => {
     const parsed = parseWidgetSettings(widget.type, widget.settings);
     if (!parsed.ok) {
-      return { ok: false as const, id: widget.id, message: parsed.message };
+      return {
+        ok: false as const,
+        id: widget.id,
+        field: parsed.field,
+        message: parsed.reason,
+      };
     }
     return {
       ok: true as const,
@@ -68,6 +74,7 @@ export async function saveLayout(
       ok: false,
       reason: 'invalidSettings',
       id: invalid.id,
+      field: invalid.field,
       message: invalid.message,
     };
   }

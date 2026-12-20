@@ -13,6 +13,7 @@ import {
   TODO_SOURCE_ID,
   TODO_TEXT_LIMIT,
 } from './constants';
+import { normaliseTodoUrl } from './links';
 
 export const TODO_SHARE_ERROR =
   'Google would not share this document. In Google Docs or Sheets click Share → General access → Anyone with the link (Viewer).';
@@ -239,6 +240,14 @@ export function todoHash(
 
 export function isTodoData(value: unknown): value is TodoData {
   return todoDataSchema.safeParse(value).success;
+}
+
+export function todoDocumentError(value: unknown, rawUrl: string): string | null {
+  const url = normaliseTodoUrl(rawUrl)?.url;
+  if (url === undefined || !isTodoData(value)) {
+    return null;
+  }
+  return value.documents.find((document) => document.url === url)?.error ?? null;
 }
 
 export function isSharedFetch(fetched: FetchedText): boolean {

@@ -61,6 +61,28 @@ function pointerToPanel(
   };
 }
 
+interface Feedback {
+  readonly tone: 'error' | 'warning';
+  readonly message: string;
+  readonly widgetId?: string;
+  readonly field?: string | null;
+}
+
+function FeedbackAlert({ feedback }: { readonly feedback: Feedback }) {
+  return (
+    <Alert
+      variant={feedback.tone === 'error' ? 'destructive' : 'default'}
+      className={
+        feedback.tone === 'warning'
+          ? 'border-amber-500/60 bg-amber-50 text-amber-900'
+          : undefined
+      }
+    >
+      <AlertDescription>{feedback.message}</AlertDescription>
+    </Alert>
+  );
+}
+
 interface Drag {
   readonly id: string;
   readonly kind: 'move' | 'resize';
@@ -89,8 +111,10 @@ export function LayoutEditor({
   const [ghost, setGhost] = React.useState<WidgetBox | null>(null);
   const [addType, setAddType] = React.useState(options[0]?.type ?? '');
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [feedback, setFeedback] = React.useState<Feedback | null>(null);
   const [status, setStatus] = React.useState<string | null>(null);
+  const [busyLabel, setBusyLabel] = React.useState('Saving…');
+  const saved = React.useRef<readonly StoredWidgetInstance[]>(initialWidgets);
 
   const canvasRef = React.useRef<HTMLDivElement>(null);
   const drag = React.useRef<Drag | null>(null);
@@ -115,36 +139,67 @@ export function LayoutEditor({
   const selected = widgets.find((widget) => widget.id === selectedId) ?? null;
   const selectedOption = selected === null ? null : optionByType.get(selected.type);
 
+  function showError(message: string) {
+    setStatus(null);
+    setFeedback({ tone: 'error', message });
+  }
+
   async function commit(next: readonly StoredWidgetInstance[]) {
     const seq = (commitSeq.current += 1);
     setWidgets([...next]);
-    setError(null);
+    setFeedback(null);
+    setBusyLabel(
+      next.some(
+        (widget) =>
+          widget.type === 'todo' && typeof widget.settings?.url === 'string',
+      )
+        ? 'Saving and reading the document…'
+        : 'Saving…',
+    );
     setBusy(true);
     try {
-      const saved = await saveLayoutAction(layoutId, [...next]);
+      const result = await saveLayoutAction(layoutId, [...next]);
       if (seq !== commitSeq.current) {
         return;
       }
-      if (!saved.ok) {
+      if (!result.ok) {
+        setWidgets([...saved.current]);
         setStatus(null);
-        setError(saved.message);
+        setFeedback({
+          tone: 'error',
+          message: result.message,
+          widgetId: result.widgetId,
+          field: result.field,
+        });
         return;
       }
+      saved.current = next;
       const rendered = await previewLayoutAction([...next]);
       if (seq !== commitSeq.current) {
         return;
       }
       if (!rendered.ok) {
-        setStatus(null);
-        setError(rendered.message);
+        showError(rendered.message);
         return;
       }
       setPreview(rendered.png);
-      setStatus(saved.message);
+      if (result.warning === true) {
+        setStatus('Saved.');
+        setFeedback({
+          tone: 'warning',
+          message: result.message,
+          widgetId: result.widgetId,
+          field: result.field,
+        });
+        return;
+      }
+      setStatus(result.message);
     } catch {
       if (seq === commitSeq.current) {
-        setStatus(null);
-        setError('The server could not save that change. Try again.');
+        setWidgets([...saved.current]);
+        showError(
+          'The server could not save that change, so it was undone. Check your connection and try again.',
+        );
       }
     } finally {
       if (seq === commitSeq.current) {
@@ -229,7 +284,7 @@ export function LayoutEditor({
         ? resizeWidget(widgets, moving.id, box)
         : moveWidget(widgets, moving.id, box);
     if (!result.ok) {
-      setError(
+      showError(
         result.reason === 'overlap'
           ? `That would overlap ${result.conflicts.join(', ')}.`
           : 'That widget is gone.',
@@ -246,7 +301,7 @@ export function LayoutEditor({
     }
     const spot = findFreeSpot(widgets, option.defaultCols, option.defaultRows);
     if (spot === null) {
-      setError('The panel is full — remove or shrink a widget first.');
+      showError('The panel is full — remove or shrink a widget first.');
       return;
     }
     const instance: StoredWidgetInstance = {
@@ -259,7 +314,7 @@ export function LayoutEditor({
     };
     const result = placeWidget(widgets, instance);
     if (!result.ok) {
-      setError('That spot is taken.');
+      showError('That spot is taken.');
       return;
     }
     setSelectedId(instance.id);
@@ -280,6 +335,9 @@ export function LayoutEditor({
 
   return (
     <div className="flex flex-col gap-6">
+      {feedback === null || feedback.widgetId === selected?.id ? null : (
+        <FeedbackAlert feedback={feedback} />
+      )}
       <Card>
         <CardHeader className="gap-1.5">
           <CardTitle>Canvas</CardTitle>
@@ -314,7 +372,7 @@ export function LayoutEditor({
               Add widget
             </Button>
             <span className="text-sm text-muted-foreground" aria-live="polite">
-              {busy ? 'Saving…' : status}
+              {busy ? busyLabel : status}
             </span>
           </div>
 
@@ -418,6 +476,7 @@ export function LayoutEditor({
           fields={selectedOption?.settingsFields ?? []}
           help={selectedOption?.settingsHelp ?? 'This widget has no settings.'}
           busy={busy}
+          feedback={feedback?.widgetId === selected.id ? feedback : null}
           onApply={(settings) => applySettings(selected.id, settings)}
           onRemove={() => remove(selected)}
         />
@@ -425,11 +484,7 @@ export function LayoutEditor({
 
       <Preview preview={preview} busy={busy} />
 
-      {error === null ? null : (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+
     </div>
   );
 }
@@ -480,6 +535,7 @@ function WidgetSettings({
   fields,
   help,
   busy,
+  feedback,
   onApply,
   onRemove,
 }: {
@@ -488,6 +544,7 @@ function WidgetSettings({
   readonly fields: readonly WidgetSettingField[];
   readonly help: string;
   readonly busy: boolean;
+  readonly feedback: Feedback | null;
   readonly onApply: (
     settings: Readonly<Record<string, unknown>> | undefined,
   ) => void;
@@ -565,6 +622,7 @@ function WidgetSettings({
               );
             }
             const value = values[field.name];
+            const invalid = feedback?.field === field.name;
             if (field.kind === 'text') {
               return (
                 <div key={field.name} className="flex flex-col gap-2">
@@ -573,6 +631,17 @@ function WidgetSettings({
                   </Label>
                   <Input
                     id={`widget-setting-${field.name}`}
+                    aria-invalid={invalid ? true : undefined}
+                    aria-describedby={
+                      invalid ? `widget-setting-${field.name}-feedback` : undefined
+                    }
+                    className={
+                      invalid
+                        ? feedback?.tone === 'error'
+                          ? 'border-destructive focus-visible:ring-destructive'
+                          : 'border-amber-500'
+                        : undefined
+                    }
                     value={typeof value === 'string' ? value : ''}
                     placeholder={field.placeholder}
                     autoComplete="off"
@@ -618,6 +687,17 @@ function WidgetSettings({
               </div>
             );
           })
+        )}
+        {feedback === null ? null : (
+          <div
+            id={
+              typeof feedback.field === 'string'
+                ? `widget-setting-${feedback.field}-feedback`
+                : undefined
+            }
+          >
+            <FeedbackAlert feedback={feedback} />
+          </div>
         )}
         <div className="flex flex-wrap gap-2">
           {fields.length === 0 ? null : (

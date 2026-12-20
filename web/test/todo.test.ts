@@ -21,6 +21,7 @@ import {
   createTodoFetcher,
   normaliseTodoUrl,
   TODO_SHARE_ERROR,
+  todoDocumentError,
   type CompleteTodo,
   type TodoData,
   type TodoItem,
@@ -113,7 +114,32 @@ describe('the todo widget settings', () => {
       ok: false,
       message:
         "url: That isn't a Google Doc or Sheet link. Paste the link from the browser's address bar or from Share → Copy link.",
+      field: 'url',
+      reason:
+        "That isn't a Google Doc or Sheet link. Paste the link from the browser's address bar or from Share → Copy link.",
     });
+  });
+});
+
+describe('reporting a document that could not be read', () => {
+  const entry = {
+    url: DOC_URL,
+    hash: 'h',
+    title: 'House',
+    summary: '',
+    sections: [],
+    error: TODO_SHARE_ERROR,
+  };
+
+  it('finds the error for a pasted link by its normalised url', () => {
+    expect(todoDocumentError({ documents: [entry] }, DOC_EDIT_LINK)).toBe(TODO_SHARE_ERROR);
+  });
+
+  it('reports nothing for a readable document, another link or no data', () => {
+    expect(todoDocumentError({ documents: [{ ...entry, error: null }] }, DOC_EDIT_LINK)).toBeNull();
+    expect(todoDocumentError({ documents: [entry] }, SHEET_LINK)).toBeNull();
+    expect(todoDocumentError(undefined, DOC_EDIT_LINK)).toBeNull();
+    expect(todoDocumentError({ documents: [entry] }, 'https://example.com')).toBeNull();
   });
 });
 

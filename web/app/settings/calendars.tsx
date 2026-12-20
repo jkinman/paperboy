@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui/button';
+import { SubmitButton } from '@/components/submit-button';
 import {
   Card,
   CardContent,
@@ -47,9 +47,9 @@ export function CalendarsSection({
                   </span>
                 </div>
                 <form action={removeCalendarAction.bind(null, calendar.id)}>
-                  <Button type="submit" variant="outline" size="sm">
+                  <SubmitButton variant="outline" size="sm">
                     Remove
-                  </Button>
+                  </SubmitButton>
                 </form>
               </li>
             ))}

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 
 import { runtimeDeps } from '@/api/runtime';
 import { DashboardShell } from '@/components/dashboard-shell';
-import { Button } from '@/components/ui/button';
+import { SubmitButton } from '@/components/submit-button';
 import {
   Card,
   CardContent,
@@ -73,9 +73,9 @@ export default async function LayoutEditorPage({
                 required
               />
             </div>
-            <Button type="submit" variant="outline" size="sm">
+            <SubmitButton variant="outline" size="sm">
               Rename
-            </Button>
+            </SubmitButton>
           </form>
         </CardContent>
       </Card>

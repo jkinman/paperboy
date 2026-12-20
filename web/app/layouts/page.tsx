@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 import { runtimeDeps } from '@/api/runtime';
 import { DashboardShell } from '@/components/dashboard-shell';
-import { Button } from '@/components/ui/button';
+import { SubmitButton } from '@/components/submit-button';
 import {
   Card,
   CardContent,
@@ -46,7 +46,7 @@ export default async function LayoutsPage() {
                 autoComplete="off"
               />
             </div>
-            <Button type="submit">Create</Button>
+            <SubmitButton>Create</SubmitButton>
           </form>
         </CardContent>
       </Card>

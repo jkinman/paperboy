@@ -416,6 +416,7 @@ describe('the Layout editor screen', () => {
         ok: false,
         reason: 'invalidSettings',
         id: 'gauge',
+        field: 'provider',
       }),
     );
 

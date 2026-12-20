@@ -13,6 +13,7 @@ export {
   fetchTextOverHttp,
   isSharedFetch,
   isTodoData,
+  todoDocumentError,
   TODO_SHARE_ERROR,
   todoDataSchema,
   todoHash,

@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui/button';
+import { SubmitButton } from '@/components/submit-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { DeviceSummary } from '@/dashboard/devices';
@@ -37,23 +37,21 @@ export function DeviceControls({
         </span>
         {MODES.map(({ value, label }) => (
           <form key={value} action={setModeAction.bind(null, device.id, value)}>
-            <Button
-              type="submit"
+            <SubmitButton
               size="sm"
               variant={device.mode === value ? 'default' : 'outline'}
             >
               {label}
-            </Button>
+            </SubmitButton>
           </form>
         ))}
         <form action={setBadgeAction.bind(null, device.id, !device.badge)}>
-          <Button
-            type="submit"
+          <SubmitButton
             size="sm"
             variant={device.badge ? 'default' : 'outline'}
           >
             Badge {device.badge ? 'on' : 'off'}
-          </Button>
+          </SubmitButton>
         </form>
       </div>
 
@@ -78,9 +76,9 @@ export function DeviceControls({
             className="h-8 w-24"
           />
         </div>
-        <Button type="submit" size="sm" variant="outline">
+        <SubmitButton size="sm" variant="outline">
           Save
-        </Button>
+        </SubmitButton>
         <span className="text-xs text-muted-foreground">
           Each layout shows for this long while cycling
         </span>
@@ -125,15 +123,14 @@ export function DeviceControls({
                           'up',
                         )}
                       >
-                        <Button
-                          type="submit"
+                        <SubmitButton
                           size="icon"
                           variant="outline"
                           disabled={isFirst}
                           aria-label={`Move ${entry.layoutName} up`}
                         >
                           ↑
-                        </Button>
+                        </SubmitButton>
                       </form>
                       <form
                         action={moveLayoutAction.bind(
@@ -143,15 +140,14 @@ export function DeviceControls({
                           'down',
                         )}
                       >
-                        <Button
-                          type="submit"
+                        <SubmitButton
                           size="icon"
                           variant="outline"
                           disabled={isLast}
                           aria-label={`Move ${entry.layoutName} down`}
                         >
                           ↓
-                        </Button>
+                        </SubmitButton>
                       </form>
                       <form
                         action={removeLayoutAction.bind(
@@ -160,9 +156,9 @@ export function DeviceControls({
                           entry.layoutId,
                         )}
                       >
-                        <Button type="submit" size="sm" variant="outline">
+                        <SubmitButton size="sm" variant="outline">
                           Remove
-                        </Button>
+                        </SubmitButton>
                       </form>
                     </div>
                   </div>
@@ -196,20 +192,20 @@ export function DeviceControls({
                 </option>
               ))}
             </select>
-            <Button type="submit" size="sm" variant="outline">
+            <SubmitButton size="sm" variant="outline">
               Add
-            </Button>
+            </SubmitButton>
             <span className="text-xs text-muted-foreground">
               Adds at the end of the list.
             </span>
           </form>
-        ) : device.layouts.length > 0 ? (
+        ) : (
           <p className="text-xs text-muted-foreground">
             {layouts.length === 0
-              ? 'No layouts exist yet. Create one in the layout editor first.'
-              : 'All layouts are already on this device.'}
+              ? 'No layouts exist yet. Create one on the Layouts page first.'
+              : 'Every layout is already on this device. Create another on the Layouts page to add it here.'}
           </p>
-        ) : null}
+        )}
       </div>
     </div>
   );

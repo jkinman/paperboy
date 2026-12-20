@@ -12,11 +12,15 @@ import {
 } from '@/layouts';
 import type { StoredWidgetInstance } from '@/layouts/types';
 import { refreshSourceNow } from '@/sources/refresh';
-import { TODO_SOURCE_ID } from '@/todo';
+import { readSourceValues } from '@/sources/state';
+import { TODO_SOURCE_ID, todoDocumentError } from '@/todo';
 
 export interface SaveLayoutState {
   readonly ok: boolean;
   readonly message: string;
+  readonly widgetId?: string;
+  readonly field?: string | null;
+  readonly warning?: boolean;
 }
 
 export type PreviewLayoutState =
@@ -32,6 +36,7 @@ export async function createLayoutAction(formData: FormData): Promise<void> {
     clock.now(),
   );
   revalidatePath('/layouts');
+  revalidatePath('/devices');
   redirect(`/layouts/${layout.id}`);
 }
 
@@ -46,6 +51,7 @@ export async function renameLayoutAction(
   }
   revalidatePath(`/layouts/${layoutId}`);
   revalidatePath('/layouts');
+  revalidatePath('/devices');
 }
 
 export async function saveLayoutAction(
@@ -58,28 +64,59 @@ export async function saveLayoutAction(
   const { db, clock, sources, fetchers } = await runtimeDeps();
   const result = await saveLayout(db, layoutId, widgets, clock.now());
   if (!result.ok) {
+    if (result.reason === 'invalidSettings') {
+      return {
+        ok: false,
+        message: result.message,
+        widgetId: result.id,
+        field: result.field,
+      };
+    }
     return {
       ok: false,
       message:
         result.reason === 'overlap'
-          ? `Those widgets overlap (${result.conflicts.join(', ')}).`
-          : result.reason === 'invalidSettings'
-            ? `Invalid settings for ${result.id}: ${result.message}.`
-            : 'That layout no longer exists.',
+          ? `Those widgets overlap (${result.conflicts.join(', ')}). Move or resize one of them.`
+          : 'That layout no longer exists. Go back to Layouts and open it again.',
     };
-  }
-  if (result.layout.widgets.some((widget) => widget.type === 'todo')) {
-    await refreshSourceNow({
-      db,
-      now: clock.now(),
-      sources,
-      fetchers,
-      id: TODO_SOURCE_ID,
-    });
   }
   revalidatePath(`/layouts/${layoutId}`);
   revalidatePath('/layouts');
-  return { ok: true, message: 'Saved.' };
+  revalidatePath('/devices');
+  const documents = result.layout.widgets.filter(
+    (widget) => widget.type === 'todo' && typeof widget.settings?.url === 'string',
+  );
+  if (documents.length === 0) {
+    return { ok: true, message: 'Saved.' };
+  }
+  const refreshed = await refreshSourceNow({
+    db,
+    now: clock.now(),
+    sources,
+    fetchers,
+    id: TODO_SOURCE_ID,
+  });
+  if (refreshed.status === 'failed') {
+    return {
+      ok: true,
+      warning: true,
+      message: `Saved, but the document could not be read yet: ${refreshed.error ?? 'unknown error'}`,
+    };
+  }
+  const value = (await readSourceValues(db))[TODO_SOURCE_ID];
+  for (const widget of documents) {
+    const error = todoDocumentError(value, String(widget.settings?.url));
+    if (error !== null) {
+      return {
+        ok: true,
+        warning: true,
+        widgetId: widget.id,
+        field: 'url',
+        message: `Saved, but the document could not be read: ${error}`,
+      };
+    }
+  }
+  return { ok: true, message: 'Saved. The document summary is up to date.' };
 }
 
 export async function previewLayoutAction(
