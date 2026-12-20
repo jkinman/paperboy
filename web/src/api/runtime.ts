@@ -9,7 +9,11 @@
  */
 
 import { appConfig } from '../config';
-import { CALENDAR_SOURCE_ID, createCalendarFetcher } from '../calendar';
+import {
+  CALENDAR_SOURCE_ID,
+  createCalendarFetcher,
+  listCalendarLinks,
+} from '../calendar';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
@@ -74,12 +78,15 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     clock: systemClock,
     sources: appSources,
     // Source fetchers, keyed by source id, are registered with their sources.
-    // The calendar reads its private ICS URLs from Doppler and merges them; the
+    // The calendar merges the links pasted on Settings with any in Doppler; the
     // OpenRouter balance reads its key from Doppler, and the Claude usage probe
     // its `claude setup-token` token.
     fetchers: {
       weather: weatherFetcher,
-      [CALENDAR_SOURCE_ID]: createCalendarFetcher({ urls: config.icsUrls }),
+      [CALENDAR_SOURCE_ID]: createCalendarFetcher({
+        urls: config.icsUrls,
+        loadLinks: () => listCalendarLinks(db),
+      }),
       openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
       [CLAUDE_CODE_SOURCE_ID]: createClaudeCodeFetcher({
         token: config.claudeCodeOAuthToken,

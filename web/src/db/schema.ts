@@ -338,6 +338,15 @@ export const quietHours = sqliteTable('quiet_hours', {
 /** A quiet-hours row as read from the database. */
 export type QuietHoursRow = typeof quietHours.$inferSelect;
 
+export const calendarLinks = sqliteTable('calendar_links', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  url: text('url').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export type CalendarLinkRow = typeof calendarLinks.$inferSelect;
+
 /**
  * A reporter token, one per machine (web/SPEC.md → Modules → Ingest service, →
  * Dashboard screens → Reporters).
