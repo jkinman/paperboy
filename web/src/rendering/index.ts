@@ -18,6 +18,7 @@ export {
   openRouterModelsWidget,
 } from './widgets/openrouter-models';
 export { calendarWidget } from './widgets/calendar';
+export { todoWidget } from './widgets/todo';
 export {
   weatherFrom,
   weatherQuantiseRegions,

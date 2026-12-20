@@ -5,7 +5,9 @@ import { revalidatePath } from 'next/cache';
 import { runtimeDeps } from '@/api/runtime';
 import { applySettingsForm } from '@/dashboard/settings';
 import { addCalendarFromForm, removeCalendar } from '@/dashboard/calendars';
+import { addTodoFromForm, removeTodo } from '@/dashboard/todo';
 import { fetchIcsOverHttp } from '@/calendar';
+import { fetchTextOverHttp } from '@/todo';
 
 export type SettingsActionState =
   | { readonly ok: 'idle' }
@@ -36,5 +38,21 @@ export async function addCalendarAction(
 export async function removeCalendarAction(id: string): Promise<void> {
   const deps = await runtimeDeps();
   await removeCalendar(deps, id);
+  revalidatePath('/settings');
+}
+
+export async function addTodoAction(
+  _previous: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const deps = await runtimeDeps();
+  const result = await addTodoFromForm(deps, formData, fetchTextOverHttp);
+  revalidatePath('/settings');
+  return result;
+}
+
+export async function removeTodoAction(id: string): Promise<void> {
+  const deps = await runtimeDeps();
+  await removeTodo(deps, id);
   revalidatePath('/settings');
 }

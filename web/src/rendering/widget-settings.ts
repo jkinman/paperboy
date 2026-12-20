@@ -26,6 +26,12 @@ export const weatherSettingsSchema = z.strictObject({
 
 export type WeatherSettings = z.infer<typeof weatherSettingsSchema>;
 
+export const todoSettingsSchema = z.strictObject({
+  section: z.string().optional(),
+});
+
+export type TodoSettings = z.infer<typeof todoSettingsSchema>;
+
 export type ResolvedWeatherSettings = Readonly<
   Required<WeatherSettings>
 >;
@@ -51,6 +57,7 @@ export const WIDGET_SETTINGS_SCHEMAS: Readonly<
   'ai-usage': noSettingsSchema,
   gauge: gaugeSettingsSchema,
   'openrouter-models': noSettingsSchema,
+  todo: todoSettingsSchema,
 };
 
 export type ParsedWidgetSettings =

@@ -4,6 +4,11 @@ import {
   createCalendarFetcher,
   listCalendarLinks,
 } from '../calendar';
+import {
+  createTodoFetcher,
+  listTodoLinks,
+  TODO_SOURCE_ID,
+} from '../todo';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
@@ -62,6 +67,10 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
       [CALENDAR_SOURCE_ID]: createCalendarFetcher({
         urls: config.icsUrls,
         loadLinks: () => listCalendarLinks(db),
+      }),
+      [TODO_SOURCE_ID]: createTodoFetcher({
+        apiKey: config.openRouterApiKey,
+        loadLinks: () => listTodoLinks(db),
       }),
       openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
       [CLAUDE_CODE_SOURCE_ID]: createClaudeCodeFetcher({

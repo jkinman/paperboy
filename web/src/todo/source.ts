@@ -1,0 +1,270 @@
+import { createHash } from 'node:crypto';
+
+import { z } from 'zod';
+
+import type { SourceFetcher } from '../api/deps';
+import { dateKeyIn } from '../calendar/timezone';
+import type { SourceDefinition } from '../sources/registry';
+import {
+  OPENROUTER_API_KEY_ENV,
+  TODO_COMPLETIONS_URL,
+  TODO_INTERVAL_MS,
+  TODO_MODEL,
+  TODO_SOURCE_ID,
+  TODO_TEXT_LIMIT,
+} from './constants';
+
+export const TODO_SHARE_ERROR =
+  'Google would not share that sheet. In Sheets, click Share → General access → Anyone with the link (Viewer), then add it again.';
+
+export const todoItemSchema = z.object({
+  text: z.string(),
+  detail: z.string().nullable(),
+  tag: z.string().nullable(),
+  who: z.string().nullable(),
+  due: z.string().nullable(),
+  done: z.boolean(),
+});
+
+export const todoSectionSchema = z.object({
+  name: z.string(),
+  items: z.array(todoItemSchema),
+});
+
+export const todoCompletionSchema = z.object({
+  summary: z.string(),
+  sections: z.array(todoSectionSchema),
+});
+
+export const todoDataSchema = z.object({
+  hash: z.string(),
+  summary: z.string(),
+  sections: z.array(todoSectionSchema),
+});
+
+export type TodoItem = z.infer<typeof todoItemSchema>;
+
+export type TodoSection = z.infer<typeof todoSectionSchema>;
+
+export type TodoData = z.infer<typeof todoDataSchema>;
+
+export interface FetchedText {
+  readonly status: number;
+  readonly contentType: string | null;
+  readonly body: string;
+}
+
+export type FetchText = (url: string) => Promise<FetchedText>;
+
+export interface TodoDocument {
+  readonly name: string;
+  readonly text: string;
+}
+
+export interface TodoCompletionInput {
+  readonly apiKey: string;
+  readonly timezone: string;
+  readonly today: string;
+  readonly documents: readonly TodoDocument[];
+  readonly signal?: AbortSignal;
+}
+
+export type CompleteTodo = (input: TodoCompletionInput) => Promise<unknown>;
+
+export interface TodoFetcherOptions {
+  readonly apiKey?: string;
+  readonly loadLinks?: () => Promise<
+    readonly { readonly name: string; readonly url: string }[]
+  >;
+  readonly fetchText?: FetchText;
+  readonly complete?: CompleteTodo;
+}
+
+export function createTodoFetcher(options: TodoFetcherOptions = {}): SourceFetcher {
+  const {
+    apiKey,
+    loadLinks,
+    fetchText = fetchTextOverHttp,
+    complete = completeTodoOverOpenRouter,
+  } = options;
+
+  return async ({ settings, now, previous, signal }) => {
+    const links = (await loadLinks?.()) ?? [];
+    if (links.length === 0) {
+      throw new Error('No to-do links yet: add one on the Settings page');
+    }
+    const documents = await Promise.all(
+      links.map(async (link) => {
+        let fetched: FetchedText;
+        try {
+          fetched = await fetchText(link.url);
+        } catch (cause) {
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          throw new Error(`${link.name}: ${reason.replace(link.url, 'the link')}`);
+        }
+        if (!isSharedFetch(fetched)) {
+          throw new Error(`${link.name}: ${TODO_SHARE_ERROR}`);
+        }
+        return { name: link.name, text: cutToLimit(fetched.body) };
+      }),
+    );
+    const hash = todoHash(documents, settings.timezone);
+    if (isTodoData(previous) && previous.hash === hash) {
+      return previous;
+    }
+    if (apiKey === undefined || apiKey === '') {
+      throw new Error(
+        `OpenRouter is not configured: set ${OPENROUTER_API_KEY_ENV}`,
+      );
+    }
+    const raw = await complete({
+      apiKey,
+      timezone: settings.timezone,
+      today: dateKeyIn(now, settings.timezone),
+      documents,
+      signal,
+    });
+    const parsed = todoCompletionSchema.parse(raw);
+    return { hash, summary: parsed.summary, sections: parsed.sections };
+  };
+}
+
+export async function fetchTextOverHttp(url: string): Promise<FetchedText> {
+  const response = await fetch(url);
+  return {
+    status: response.status,
+    contentType: response.headers.get('content-type'),
+    body: await response.text(),
+  };
+}
+
+export async function completeTodoOverOpenRouter(
+  input: TodoCompletionInput,
+): Promise<unknown> {
+  const response = await fetch(TODO_COMPLETIONS_URL, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${input.apiKey}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: TODO_MODEL,
+      temperature: 0,
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'todo', strict: true, schema: todoResponseSchema },
+      },
+      messages: [
+        { role: 'system', content: systemPrompt(input.timezone, input.today) },
+        { role: 'user', content: userPrompt(input.documents) },
+      ],
+    }),
+    signal: input.signal,
+  });
+  if (!response.ok) {
+    throw new Error(`OpenRouter responded ${response.status}`);
+  }
+  const payload = (await response.json()) as {
+    readonly choices?: readonly { readonly message?: { readonly content?: unknown } }[];
+  };
+  const content = payload.choices?.[0]?.message?.content;
+  if (typeof content !== 'string') {
+    throw new Error('OpenRouter returned no content');
+  }
+  try {
+    return JSON.parse(content) as unknown;
+  } catch {
+    throw new Error('OpenRouter returned invalid JSON');
+  }
+}
+
+export function todoHash(
+  documents: readonly TodoDocument[],
+  timezone: string,
+): string {
+  const combined = documents
+    .map((document) => `${document.name}\n${document.text}`)
+    .join('\n\u0000\n');
+  return createHash('sha256').update(`${combined}\n${timezone}`).digest('hex');
+}
+
+export function isTodoData(value: unknown): value is TodoData {
+  return todoDataSchema.safeParse(value).success;
+}
+
+export function isSharedFetch(fetched: FetchedText): boolean {
+  if (fetched.status < 200 || fetched.status >= 300) {
+    return false;
+  }
+  return !(fetched.contentType ?? '').toLowerCase().includes('text/html');
+}
+
+function cutToLimit(text: string): string {
+  return text.length > TODO_TEXT_LIMIT ? text.slice(0, TODO_TEXT_LIMIT) : text;
+}
+
+function systemPrompt(timezone: string, today: string): string {
+  return [
+    "You turn a household's Google Doc or Sheet (any shape) into a short to-do list for an e-ink display.",
+    'Pull out what needs to be done and what is worth seeing, visiting, watching or trying.',
+    "Write each item as a short action of 60 characters or fewer ('Fix bathroom fan', 'Watch The Shining').",
+    'Group items into a few sections. Put the most urgent or highest-priority items first in each section.',
+    'Keep done items but mark them done.',
+    "Drop summaries, counts, headings with no actions, and jokes that aren't real tasks. Don't invent tasks.",
+    'At most 8 items per section and 30 overall.',
+    `Write one summary sentence of 120 characters or fewer saying what matters most right now.`,
+    `A tick, “x”, “yes”, “done” or a struck-through word means the item is done. A person’s name or initials become who.`,
+    `Turn relative or loose dates into an ISO YYYY-MM-DD date using today, ${today}, in ${timezone}.`,
+    'Give each section a clean title with no emoji, and give each item a short group or priority label as tag.',
+    'Keep detail to one short note. Never invent anything that is not in the document.',
+  ].join(' ');
+}
+
+function userPrompt(documents: readonly TodoDocument[]): string {
+  return documents
+    .map((document) => `## ${document.name}\n${document.text}`)
+    .join('\n\n');
+}
+
+const todoResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'sections'],
+  properties: {
+    summary: { type: 'string' },
+    sections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'items'],
+        properties: {
+          name: { type: 'string' },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['text', 'detail', 'tag', 'who', 'due', 'done'],
+              properties: {
+                text: { type: 'string' },
+                detail: { type: ['string', 'null'] },
+                tag: { type: ['string', 'null'] },
+                who: { type: ['string', 'null'] },
+                due: { type: ['string', 'null'] },
+                done: { type: 'boolean' },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+export const todoSource: SourceDefinition = {
+  id: TODO_SOURCE_ID,
+  intervalMs: TODO_INTERVAL_MS,
+  credentials: [OPENROUTER_API_KEY_ENV],
+  schema: todoDataSchema,
+};
