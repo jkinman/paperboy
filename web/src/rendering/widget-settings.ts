@@ -25,7 +25,7 @@ export const gaugeSettingsSchema = z.strictObject({
 export type GaugeSettings = z.infer<typeof gaugeSettingsSchema>;
 
 /** The precipitation chart styles the Weather widget can draw. */
-export const PRECIPITATION_STYLES = ['bars', 'line'] as const;
+export const PRECIPITATION_STYLES = ['curve', 'bars', 'line'] as const;
 
 export type PrecipitationStyle = (typeof PRECIPITATION_STYLES)[number];
 
@@ -55,7 +55,7 @@ export const DEFAULT_WEATHER_SETTINGS: ResolvedWeatherSettings = {
   showTemperature: true,
   showHighLow: true,
   showPrecipitation: true,
-  precipitationStyle: 'bars',
+  precipitationStyle: 'curve',
 };
 
 /** No options yet: empty objects only. */

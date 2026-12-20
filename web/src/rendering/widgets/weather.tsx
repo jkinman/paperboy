@@ -385,6 +385,13 @@ function Precipitation({
       return `${center},${chartHeight - chanceHeight}`;
     })
     .join(' ');
+  const curveTop = 2;
+  const curveSpan = chartHeight - curveTop;
+  const smoothed = smoothChances(hours.map((hour) => hour.probability));
+  const curvePoints = smoothed.map((chance, index): Point => ({
+    x: smoothed.length > 1 ? (index / (smoothed.length - 1)) * contentWidth : contentWidth / 2,
+    y: curveTop + curveSpan - (chance / 100) * curveSpan,
+  }));
 
   return (
     <div style={chartFrame}>
@@ -395,7 +402,23 @@ function Precipitation({
           viewBox={`0 0 ${contentWidth} ${chartHeight}`}
           xmlns="http://www.w3.org/2000/svg"
         >
-          {style === 'line' ? (
+          {style === 'curve' ? (
+            <path
+              d={curveArea(curvePoints, chartHeight)}
+              fill="#b4b4b4"
+              stroke="none"
+            />
+          ) : null}
+          {style === 'curve' ? (
+            <path
+              d={curveStroke(curvePoints)}
+              fill="none"
+              stroke="#000000"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          ) : style === 'line' ? (
             <polyline
               points={linePoints}
               fill="none"
@@ -448,6 +471,97 @@ function Precipitation({
       </div>
     </div>
   );
+}
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+const SMOOTHING_SIGMA = 1.4;
+
+function smoothChances(chances: readonly number[]): number[] {
+  const reach = Math.ceil(SMOOTHING_SIGMA * 3);
+  return chances.map((_, index) => {
+    let total = 0;
+    let weights = 0;
+    for (let offset = -reach; offset <= reach; offset += 1) {
+      const neighbour = chances[index + offset];
+      if (neighbour === undefined) {
+        continue;
+      }
+      const weight = Math.exp(-(offset * offset) / (2 * SMOOTHING_SIGMA * SMOOTHING_SIGMA));
+      total += neighbour * weight;
+      weights += weight;
+    }
+    return total / weights;
+  });
+}
+
+function monotoneSlopes(points: readonly Point[]): number[] {
+  const n = points.length;
+  const secants: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    secants.push(
+      (points[i + 1].y - points[i].y) / (points[i + 1].x - points[i].x),
+    );
+  }
+  const slopes: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    if (i === 0) {
+      slopes.push(secants[0] ?? 0);
+    } else if (i === n - 1) {
+      slopes.push(secants[n - 2]);
+    } else if (secants[i - 1] * secants[i] <= 0) {
+      slopes.push(0);
+    } else {
+      slopes.push((secants[i - 1] + secants[i]) / 2);
+    }
+  }
+  for (let i = 0; i < n - 1; i += 1) {
+    if (secants[i] === 0) {
+      slopes[i] = 0;
+      slopes[i + 1] = 0;
+      continue;
+    }
+    const a = slopes[i] / secants[i];
+    const b = slopes[i + 1] / secants[i];
+    const length = a * a + b * b;
+    if (length > 9) {
+      const scale = 3 / Math.sqrt(length);
+      slopes[i] = scale * a * secants[i];
+      slopes[i + 1] = scale * b * secants[i];
+    }
+  }
+  return slopes;
+}
+
+function curveSegments(points: readonly Point[]): string {
+  const slopes = monotoneSlopes(points);
+  let d = '';
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const third = (p1.x - p0.x) / 3;
+    d += ` C${p0.x + third},${p0.y + slopes[i] * third} ${p1.x - third},${p1.y - slopes[i + 1] * third} ${p1.x},${p1.y}`;
+  }
+  return d;
+}
+
+function curveStroke(points: readonly Point[]): string {
+  if (points.length === 0) {
+    return '';
+  }
+  return `M${points[0].x},${points[0].y}${curveSegments(points)}`;
+}
+
+function curveArea(points: readonly Point[], baseline: number): string {
+  if (points.length === 0) {
+    return '';
+  }
+  const first = points[0];
+  const last = points[points.length - 1];
+  return `M${first.x},${baseline} L${first.x},${first.y}${curveSegments(points)} L${last.x},${baseline} Z`;
 }
 
 function Placeholder() {
