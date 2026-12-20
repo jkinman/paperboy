@@ -1,15 +1,3 @@
-/**
- * The `/display/<deviceId>` view panel's server render (ticket #129, ADR 0013,
- * web/SPEC.md → View links).
- *
- * The view is a public client component rendered on the server before
- * hydration. It reads its token (and frame) in the browser after mount, which
- * the server does not have; if the first client render used those values React
- * would report a hydration mismatch. This test renders the panel twice on its
- * own and proves the markup is identical and carries no Device id or token, and
- * that the revoked screen says where to open the link again.
- */
-
 import { readFileSync } from 'node:fs';
 
 import { renderToString } from 'react-dom/server';
@@ -22,7 +10,8 @@ import {
   VIEW_MISSING_MESSAGE,
   VIEW_REVOKED_MESSAGE,
 } from '../app/display/view-panel';
-import { createViewSession } from '../src/display/view-session';
+import { realTimers } from '../src/browser-device/core';
+import { createBrowserView } from '../src/browser-device/view';
 
 describe('view panel server render', () => {
   it('is the same on every render and contains no Device id or token', () => {
@@ -31,34 +20,41 @@ describe('view panel server render', () => {
 
     expect(first).toBe(second);
     expect(first).not.toContain('dev_abc123');
-    // The key strip starts hidden, so the server-rendered panel is clean.
     expect(first).not.toContain('>Next<');
     expect(first).not.toContain('>Mode<');
     expect(first).not.toContain('>Full<');
     expect(first).not.toContain('E-ink flash');
-    // No pairing screen: a view never pairs.
+    expect(first).not.toContain('1×');
+    expect(first).not.toContain('2×');
+    expect(first).not.toContain('Fit');
     expect(first).not.toContain('Pairing code');
   });
 
-  it('starts from an idle, storage-free tab snapshot', () => {
-    const session = createViewSession({
-      deviceId: 'dev_abc123',
+  it('renders the frame canvas at the full panel size on the black stage', () => {
+    const html = renderToString(<ViewPanel deviceId="dev_abc123" />);
+
+    expect(html).toContain('<canvas');
+    expect(html).toContain('width="800"');
+    expect(html).toContain('height="480"');
+  });
+
+  it('starts from an idle, storage-free view snapshot', () => {
+    const view = createBrowserView({
+      timers: realTimers,
       fetch: async () => new Response(null),
       resolveToken: () => 'a-secret-token',
-      tabId: 'ssr-tab',
     });
 
-    expect(session.getServerSnapshot()).toBe(session.getState());
-    expect(session.getState().tabStatus).toBe('idle');
-    expect(session.getState().holderId).toBeNull();
-    expect(session.getState().display.status).toBe('loading');
-    expect(JSON.stringify(session.getServerSnapshot())).not.toContain(
+    expect(view.getServerSnapshot()).toBe(view.getState());
+    expect(view.getState().status).toBe('loading');
+    expect(view.getState().nextPollSeconds).toBeNull();
+    expect(JSON.stringify(view.getServerSnapshot())).not.toContain(
       'a-secret-token',
     );
-    expect(JSON.stringify(session.getServerSnapshot())).not.toContain(
+    expect(JSON.stringify(view.getServerSnapshot())).not.toContain(
       'dev_abc123',
     );
-    session.close();
+    view.stop();
   });
 
   it('shows the revoked screen with where to open the link again', () => {
@@ -73,7 +69,6 @@ describe('view panel server render', () => {
 
     expect(html).toContain(VIEW_MISSING_MESSAGE);
     expect(html).toContain('Devices page');
-    // It is not the revoked message: a missing link was never revoked.
     expect(html).not.toContain('revoked');
   });
 

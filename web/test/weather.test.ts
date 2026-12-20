@@ -1,15 +1,3 @@
-/**
- * The Open-Meteo weather source and its widget (web/SPEC.md → v1 sources and
- * widgets → Weather + precipitation; ticket #20).
- *
- * Two deterministic, offline seams:
- * - the **source fetcher**, with `fetch` injected, parses a *recorded*
- *   Open-Meteo response (the fixtures under `test/fixtures/`) and follows the
- *   settings for the location and units;
- * - the **golden frame** seam renders the weather layout for a dry day and a
- *   rainy day to committed `gray2`/`bw1` bytes and a reviewable PNG.
- */
-
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -38,7 +26,13 @@ const ASWAN: WeatherLocation = { name: 'Aswan', latitude: 24.09, longitude: 32.9
 const LONDON: WeatherLocation = { name: 'London', latitude: 51.5072, longitude: -0.1276 };
 
 function settingsFor(location: WeatherLocation, units: Settings['units']): Settings {
-  return { timezone: 'UTC', units, weatherLocation: location, budgets: {} };
+  return {
+    timezone: 'UTC',
+    units,
+    weatherLocation: location,
+    budgets: {},
+    quietHours: { enabled: false, startMinute: 22 * 60, endMinute: 7 * 60 },
+  };
 }
 
 const open: ApiHarness[] = [];
@@ -61,10 +55,8 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
-/** The instant the fetcher runs at; weather parsing does not depend on it. */
 const FETCHED_AT = new Date('2026-01-01T00:00:00Z');
 
-/** The frame inputs a device renders the weather layout from. */
 async function weatherFrameData(
   fixture: string,
   location: WeatherLocation,
@@ -85,7 +77,6 @@ describe('parsing a recorded Open-Meteo response', () => {
     expect(weather.units).toEqual({ temperature: '°C', precipitation: 'mm' });
     expect(weather.current).toEqual({ temperature: 13.5, code: 0, condition: 'Clear' });
     expect(weather.today).toEqual({ high: 24.1, low: 9.4 });
-    // Twenty-four hours, starting at the hour the response's `current.time` names.
     expect(weather.hours).toHaveLength(24);
     expect(weather.hours[0]).toEqual({
       time: '2026-12-19T00:00',
@@ -270,7 +261,6 @@ describe('the weather layout golden frames', () => {
     expect(barChart.gray2).not.toEqual(full.gray2);
     expect(noIcon.gray2).not.toEqual(full.gray2);
 
-    // Every section can be hidden without breaking the renderer.
     const empty = await weatherFrame(data, {
       showLocation: false,
       showIcon: false,

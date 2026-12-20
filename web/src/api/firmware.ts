@@ -1,17 +1,3 @@
-/**
- * `GET /api/v1/firmware?v=<current>` (protocol/SPEC.md → Endpoints).
- *
- * The device's update check, made after a frame told it (`X-Paperboy-Fw`) that a
- * newer version exists. The server authenticates the bearer token, compares the
- * version the device reports in `?v=` with the release it has registered, and —
- * when the release is newer — answers `302` to the image URL with its SHA-256 in
- * `X-Paperboy-Sha256`, which the device verifies after downloading. Otherwise
- * there is nothing to install: `204`.
- *
- * Per-device firmware channels are a follow-up; for v1 every device is treated
- * as on the stable channel.
- */
-
 import { HEADERS } from 'protocol';
 
 import { findDeviceByToken } from '../device/devices';
@@ -20,7 +6,6 @@ import { firmwareUpdateFor } from '../firmware/firmware';
 import type { ApiDeps } from './deps';
 import { unauthorized } from './responses';
 
-/** Authenticates the check and returns the update, or `204` when there is none. */
 export async function handleFirmware(
   request: Request,
   deps: ApiDeps,

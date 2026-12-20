@@ -189,8 +189,8 @@ function AllowanceRow({
       percent={percentLeft(gauge)}
       detail={gauge.resetsAt === null ? null : `resets ${formatInstant(gauge.resetsAt, timezone)}`}
       warning={
-        gauge.warning && gauge.projection !== null
-          ? `Empty ${formatInstant(gauge.projection, timezone)}`
+        gauge.remaining <= 0
+          ? 'Empty'
           : null
       }
       size={size}

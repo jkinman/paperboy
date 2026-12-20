@@ -1,15 +1,3 @@
-/**
- * The OpenRouter per-model activity source and its widget (web/SPEC.md → v1
- * sources and widgets → AI gauges; ticket #85).
- *
- * Two deterministic, offline seams:
- * - the **source fetcher**, with `fetch` injected, turns a *recorded*
- *   `GET /api/v1/activity` response (the fixture under `test/fixtures/`) into
- *   per-model totals, shares and daily series, which the device then renders;
- * - the **golden frame**, which renders the models layout for a busy week, a
- *   quiet week and a missing management key.
- */
-
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -33,10 +21,8 @@ import { listSourceStatuses } from '../src/sources/status';
 import { createApiHarness, type ApiHarness } from './api-harness';
 import { expectGoldenFrame } from './golden-frame';
 
-/** The instant the source runs at: Friday 2026-12-18, the day after the data. */
 const NOW = new Date('2026-12-18T00:00:00.000Z');
 
-/** The week the fixture's last days fall in (Mon 2026-12-14). */
 const WEEK_START = '2026-12-14';
 
 const open: ApiHarness[] = [];
@@ -63,7 +49,6 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
-/** The aggregated value a recorded fixture becomes, through the fetcher seam. */
 async function activityFrom(
   fixture: { data: Record<string, unknown>[] },
 ): Promise<OpenRouterActivity> {
@@ -86,7 +71,6 @@ describe('parsing a recorded /activity response', () => {
   it('turns 30 days of rows into per-model totals and a daily series', async () => {
     const activity = await activityFrom(await loadFixture());
 
-    // The window is the last 30 completed UTC days, today excluded.
     expect(activity.days[0]).toBe('2026-11-18');
     expect(activity.days[activity.days.length - 1]).toBe('2026-12-17');
     expect(activity.days).toHaveLength(30);
@@ -94,14 +78,12 @@ describe('parsing a recorded /activity response', () => {
 
     const google = activity.models.find((m) => m.model === 'google/gemini-4-neon');
     expect(google).toBeDefined();
-    // Constant 2.10 USD/day: 4 days this week and the whole 30-day window.
     expect(google?.spendThisWeek).toBe(8.4);
     expect(google?.spend).toBe(63);
     expect(google?.daily).toHaveLength(30);
     expect(google?.share).toBeCloseTo(8.4 / 31.4655, 5);
     expect(google?.requests).toBeGreaterThan(0);
 
-    // Every model's daily series is ascending and sums to its window spend.
     for (const model of activity.models) {
       const dates = model.daily.map((day) => day.date);
       expect([...dates].sort()).toEqual(dates);
@@ -116,10 +98,8 @@ describe('parsing a recorded /activity response', () => {
       (m) => m.model === 'deepseek/deepseek-v4-flash',
     );
 
-    // 1.80/day: Mon–Thu this week is 7.20; the trailing 7 days (11th–17th) 12.60.
     expect(deepseek?.spendThisWeek).toBe(7.2);
     expect(deepseek?.spendLast7Days).toBe(12.6);
-    // The shares are of this week's total, and they add back up to it.
     const shares = activity.models.reduce((sum, model) => sum + model.share, 0);
     expect(shares).toBeCloseTo(1, 5);
   });
@@ -132,7 +112,6 @@ describe('parsing a recorded /activity response', () => {
       'deepseek/deepseek-v4-flash',
       'moonshotai/kimi-k3.1-pro',
     ]);
-    // Sorted descending by this week's spend.
     const weeks = activity.models.map((m) => m.spendThisWeek);
     expect([...weeks].sort((a, b) => b - a)).toEqual(weeks);
   });
@@ -196,7 +175,6 @@ describe('the activity source through the server', () => {
     const stored = status?.sample as OpenRouterActivity;
     expect(stored.models[0]?.model).toBe('google/gemini-4-neon');
 
-    // A new value is a new frame input, so the next poll is not a 304.
     const second = await api.device().getFrame({ ifNoneMatch: first.etag! });
     expect(second.status).toBe(200);
     expect(second.etag).not.toBe(first.etag);
@@ -227,7 +205,6 @@ describe('the activity source through the server', () => {
       (await api.sourceStatuses())[0]?.sample as OpenRouterActivity,
     ).toMatchObject({ totalThisWeek: 31.4655 });
 
-    // The following day the endpoint reports the day just completed.
     api.clock.advance(24 * 60 * 60_000);
     payload = {
       data: [
@@ -272,7 +249,6 @@ describe('the activity source through the server', () => {
   });
 });
 
-/** Hand-built values for the widget's golden frames. */
 function spendRow(
   model: string,
   provider: string,

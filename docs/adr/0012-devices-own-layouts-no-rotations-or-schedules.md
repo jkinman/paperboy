@@ -2,6 +2,8 @@
 
 **Status:** accepted (2026-12-18)
 
+Amended (2026-12-18): cycling uses one dwell per device; per-layout dwell overrides and Show now were removed (#144).
+
 **Context:** The v1 dashboard modelled playback as a separate **rotation** (an ordered list of layouts) selected by a **schedule** (a weekly time window), with each device pointing at an active rotation. Ticket #114 moved the ordered layout list and per-layout dwells onto the device itself (`device_layouts`), preserving each device's layouts through a one-time migration. Quiet hours had already moved to the Settings screen and overlay the device without changing its state. Keeping the old rotation and schedule concepts alongside device-owned layouts left two competing models, two extra dashboard screens, and dead tables in the schema.
 
 **Decision:**

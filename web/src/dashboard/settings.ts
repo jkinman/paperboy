@@ -1,13 +1,3 @@
-/**
- * The Settings page's server-side module (web/SPEC.md → Dashboard screens →
- * Settings).
- *
- * The page renders a form of plain fields; this module is the one place that
- * turns those strings into typed {@link Settings}, validating as it goes so a
- * mistyped timezone or budget line is reported rather than stored. It wraps the
- * settings store, which is what sources and widgets actually read.
- */
-
 import type { Db } from '../db/client';
 import {
   DEFAULT_SETTINGS,
@@ -19,16 +9,12 @@ import {
 } from '../settings/settings';
 import { geocodeLocation, type Geocoder } from '../sources/weather';
 
-/** What the Settings form shows after a submit. */
 export interface SettingsFormState {
   readonly ok: boolean;
-  /** A sentence for the UI: what was saved, or what to fix. */
   readonly message: string;
-  /** The settings as stored after the attempt. */
   readonly settings: Settings;
 }
 
-/** Parses a form and saves it; never throws, so the form can show the reason. */
 export async function applySettingsForm(
   db: Db,
   form: FormData,
@@ -64,7 +50,6 @@ type ParseResult =
     }
   | { readonly ok: false; readonly message: string };
 
-/** Turns the Settings form's fields into a typed patch, or the first problem. */
 export function settingsFromForm(form: FormData): ParseResult {
   const timezone = field(form, 'timezone').trim() || DEFAULT_SETTINGS.timezone;
   if (!isTimezone(timezone)) {
@@ -82,12 +67,29 @@ export function settingsFromForm(form: FormData): ParseResult {
     return { ok: false, message: budgets.message };
   }
 
+  const startMinute = parseTimeOfDay(field(form, 'quietHoursStart'));
+  const endMinute = parseTimeOfDay(field(form, 'quietHoursEnd'));
+  const hasQuietHours =
+    field(form, 'quietHoursStart') !== '' || field(form, 'quietHoursEnd') !== '';
+  if (hasQuietHours && (startMinute === null || endMinute === null)) {
+    return { ok: false, message: 'Quiet hours need a start and end time.' };
+  }
+
   return {
     ok: true,
     patch: {
       timezone,
       units,
       budgets: budgets.budgets,
+      ...(hasQuietHours
+        ? {
+            quietHours: {
+              enabled: field(form, 'quietHoursEnabled') !== '',
+              startMinute: startMinute!,
+              endMinute: endMinute!,
+            },
+          }
+        : {}),
     },
     weatherLocationName: field(form, 'weatherLocationName').trim(),
   };
@@ -97,11 +99,6 @@ type LocationResult =
   | { readonly ok: true; readonly location: WeatherLocation | null }
   | { readonly ok: false; readonly message: string };
 
-/**
- * Turns the typed city name into coordinates: blank turns weather off, an
- * unchanged name keeps the stored coordinates (no needless lookup), and a new
- * name is geocoded.
- */
 async function resolveLocation(
   name: string,
   current: WeatherLocation | null,
@@ -135,7 +132,6 @@ type BudgetsResult =
   | { readonly ok: true; readonly budgets: Record<string, number> }
   | { readonly ok: false; readonly message: string };
 
-/** One `provider = amount` per line, blank lines ignored. */
 function budgetsFromForm(text: string): BudgetsResult {
   const budgets: Record<string, number> = {};
   for (const rawLine of text.split('\n')) {
@@ -159,7 +155,19 @@ function field(form: FormData, name: string): string {
   return String(form.get(name) ?? '');
 }
 
-/** Whether the runtime's `Intl` accepts `timezone` as an IANA zone. */
+function parseTimeOfDay(raw: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
+  if (match === null) {
+    return null;
+  }
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) {
+    return null;
+  }
+  return hour * 60 + minute;
+}
+
 function isTimezone(timezone: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone });

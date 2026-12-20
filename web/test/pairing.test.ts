@@ -1,12 +1,3 @@
-/**
- * Device pairing (ticket #5, protocol/SPEC.md → Lifecycle → Pair).
- *
- * Every test acts as two parties through the API seam: a device posting to
- * `POST /api/v1/devices/pair`, and the owner invoking the dashboard's claim (or
- * remove) action, exactly as web/SPEC.md's Testing Decisions describe. The
- * device then polls `GET /frame` to prove the token it was handed works.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { hashToken } from '../src/device/tokens';
@@ -28,14 +19,12 @@ afterEach(async () => {
   }
 });
 
-/** A fresh unit asking to pair, with firmware and the only panel v1 allows. */
 const A_DEVICE = {
   hwId: 'hw-00aa11bb',
   fw: '0.1.0',
   panel: 'uc8179-800x480',
 } as const;
 
-/** Waits for the device's pairing code, failing the test if it is paired. */
 async function waitForCode(api: ApiHarness): Promise<string> {
   const attempt = await api.pair(A_DEVICE);
   expect(attempt.status).toBe(202);
@@ -63,7 +52,6 @@ describe('POST /api/v1/devices/pair', () => {
 
     expect(second.status).toBe(202);
     expect(second.pairingCode).toBe(first);
-    // The wait is against the original code's clock, not a fresh 15 minutes.
     expect(second.expiresS).toBe(895);
   });
 
@@ -88,7 +76,6 @@ describe('POST /api/v1/devices/pair', () => {
     expect(paired.deviceId).toBeTruthy();
     expect(paired.token).toBeTruthy();
 
-    // The token is what every later request authenticates with.
     const frame = await api.device({ token: paired.token! }).getFrame();
     expect(frame.status).toBe(200);
   });
@@ -99,12 +86,10 @@ describe('POST /api/v1/devices/pair', () => {
     await api.dashboard.claim(code);
     const paired = await api.pair(A_DEVICE);
 
-    // A post after collection is a fresh pairing request, not a re-delivery.
     const later = await api.pair(A_DEVICE);
 
     expect(later.status).toBe(202);
     expect(later.token).toBeUndefined();
-    // The first token still authenticates the device that holds it.
     expect(
       (await api.device({ token: paired.token! }).getFrame()).status,
     ).toBe(200);
@@ -137,7 +122,6 @@ describe('POST /api/v1/devices/pair', () => {
     const fresh = await waitForCode(api);
     expect(fresh).not.toBe(expired);
 
-    // The fresh code is a real one: claiming it pairs the device.
     expect(await api.dashboard.claim(fresh)).toEqual({ ok: true });
     expect((await api.pair(A_DEVICE)).status).toBe(200);
   });
@@ -208,7 +192,6 @@ describe('POST /api/v1/devices/pair', () => {
     const first = await api.pair(A_DEVICE);
     await api.dashboard.remove(first.deviceId!);
 
-    // The removed unit is back to pairing: a new code, a new claim, a new token.
     const secondCode = await waitForCode(api);
     expect(await api.dashboard.claim(secondCode)).toEqual({ ok: true });
     const second = await api.pair(A_DEVICE);

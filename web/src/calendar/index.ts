@@ -1,12 +1,3 @@
-/**
- * The calendar module (web/SPEC.md → Widgets → calendar; ticket #21).
- *
- * One seam, {@link buildAgenda}: recorded ICS text plus the Settings timezone in,
- * a render-ready agenda out — merged across calendars, ordered, and shown in the
- * owner's timezone across DST. The source that fetches the private ICS URLs and
- * the widget that renders the agenda both build on it.
- */
-
 export {
   buildAgenda,
   type AgendaDay,

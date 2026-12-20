@@ -1,18 +1,8 @@
-/**
- * Quiet hours (ticket #22, #114; web/SPEC.md → Quiet hours;
- * protocol/SPEC.md → Layouts, cycling, pinned and quiet hours).
- *
- * The seam is the device's poll. Quiet hours overlay the night layout without
- * touching the device's own stored layouts; the test acts as the device over
- * fake time and asserts the layout it is shown, the `X-Paperboy-Next` the
- * server sends, and the state that resumes.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { EVERY_DAY } from '../src/quiet-hours';
+import { quietHoursSecondsRemaining } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -31,56 +21,45 @@ afterEach(async () => {
   }
 });
 
-/** A stored layout of the hello widget in a box. */
 function helloWidgets(x: number, w: number): StoredWidgetInstance[] {
   return [{ id: 'hello', type: 'hello', box: { x, y: 0, w, h: PANEL_HEIGHT } }];
 }
 
-/** The layout id of the last frame the device's poll rendered, or null. */
-async function shownLayout(api: ApiHarness): Promise<string | null> {
-  const frame = await api.lastFrame(api.devToken);
-  return frame?.layoutId ?? null;
-}
+const NIGHTLY = { enabled: true, startMinute: 22 * 60, endMinute: 7 * 60 };
 
 describe('quiet hours', () => {
-  it('shows the night layout during quiet hours and sleeps until they end', async () => {
+  it('keeps the last frame during quiet hours and polls again when they end', async () => {
     const api = await harness({ now: '2026-01-05T23:00:00.000Z' });
     const work = await api.seedLayout({
       id: 'work',
       name: 'Work',
       widgets: helloWidgets(0, PANEL_WIDTH),
     });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
     await api.dashboard.addLayout('dev', work.id);
-    await api.settings.createQuietHours({
-      name: 'Night',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-    });
+    await api.settings.write({ quietHours: NIGHTLY });
 
-    const frame = await api.device().getFrame();
+    const first = await api.device().getFrame();
+    expect(first.status).toBe(200);
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('work');
 
-    expect(frame.status).toBe(200);
-    expect(await shownLayout(api)).toBe('night');
-    // 23:00 to 07:00: the next poll is at the end of quiet hours, not in a minute.
-    expect(frame.next).toBe(8 * 60 * 60);
-    expect(api.clock.now().getTime() + (frame.next ?? 0) * 1000).toBe(
-      Date.parse('2026-01-06T07:00:00.000Z'),
-    );
-    // The long interval is recorded, so the sleep is not read as a dead unit.
+    api.clock.set('2026-01-05T23:30:00.000Z');
+    const quiet = await api.device().getFrame({ ifNoneMatch: first.etag! });
+
+    expect(quiet.status).toBe(304);
+    expect(quiet.etag).toBe(first.etag);
+    expect(quiet.next).toBe(7 * 60 * 60 + 30 * 60);
     expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(
-      8 * 60 * 60,
+      7 * 60 * 60 + 30 * 60,
     );
-    // Overlaying the night layout did not change the device's own layouts.
-    expect(
-      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
-    ).toEqual(['work']);
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('work');
+
+    api.clock.set('2026-01-06T07:00:30.000Z');
+    const after = await api.device().getFrame({ ifNoneMatch: first.etag! });
+
+    expect(after.next).toBe(60);
+    expect((await api.lastFrame(api.devToken))?.layoutId).toBe('work');
+    expect((await api.deviceRecord(api.devToken))?.mode).toBe('pinned');
+    expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(60);
   });
 
   it('honours a button during quiet hours and resumes afterwards', async () => {
@@ -95,68 +74,117 @@ describe('quiet hours', () => {
       name: 'Work 2',
       widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
     });
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: helloWidgets(0, PANEL_WIDTH),
-    });
     await api.dashboard.addLayout('dev', work1.id);
     await api.dashboard.addLayout('dev', work2.id);
     await api.dashboard.setMode('dev', 'cycling');
-    await api.settings.createQuietHours({
-      name: 'Night',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
-    });
+    await api.settings.write({ quietHours: NIGHTLY });
 
-    // 22:30 to 07:00: the whole quiet-hours sleep, in seconds.
     const untilDawn = 8 * 60 * 60 + 30 * 60;
 
-    // Quiet hours are open: the night layout is up and the device is told to
-    // sleep until they end.
     const quiet = await api.device().getFrame();
-    expect(quiet.status).toBe(200);
-    expect(await shownLayout(api)).toBe('night');
     expect(quiet.next).toBe(untilDawn);
 
-    // Key1's `next` arrives over HTTP during quiet hours. It advances the
-    // device's own stored layouts (work1 → work2), not the night layout, and the
-    // response still draws the night layout with a next-poll that lasts to the
-    // end of quiet hours — never the usual minute.
     const pressed = await api.device().pressButton('next');
     expect(pressed.status).toBe(200);
-    expect(await shownLayout(api)).toBe('night');
     expect(pressed.next).toBe(untilDawn);
-    // The long interval is what offline marking counts, so it is stored too.
+    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
+      work2.id,
+    );
     expect((await api.deviceRecord(api.devToken))?.nextPollSeconds).toBe(
       untilDawn,
     );
-    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
-      work2.id,
-    );
 
-    // Pressing again keeps advancing through the device's layouts and wraps.
-    await api.device().pressButton('next');
-    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
-      work1.id,
-    );
-    await api.device().pressButton('next');
-    expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(
-      work2.id,
-    );
+    const still = await api.device().getFrame({ ifNoneMatch: pressed.etag! });
+    expect(still.status).toBe(304);
+    expect(still.next).toBe(untilDawn);
 
-    // After quiet hours the device's own stored layouts and mode resume, on the
-    // layout the button moved to.
     api.clock.set('2026-01-06T07:00:30.000Z');
     const after = await api.device().getFrame();
-    expect(after.status).toBe(200);
-    expect(await shownLayout(api)).toBe('work2');
-    const record = await api.deviceRecord(api.devToken);
-    expect(record?.mode).toBe('cycling');
+    expect(after.next).toBe(60);
+    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
+  });
+});
+
+describe('quiet hours ranges', () => {
+  it('covers a range that crosses midnight', () => {
     expect(
-      (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
-    ).toEqual([work1.id, work2.id]);
+      quietHoursSecondsRemaining(
+        NIGHTLY,
+        new Date('2026-01-05T23:00:00.000Z'),
+        'UTC',
+      ),
+    ).toBe(8 * 60 * 60);
+    expect(
+      quietHoursSecondsRemaining(
+        NIGHTLY,
+        new Date('2026-01-06T02:00:00.000Z'),
+        'UTC',
+      ),
+    ).toBe(5 * 60 * 60);
+    expect(
+      quietHoursSecondsRemaining(
+        NIGHTLY,
+        new Date('2026-01-05T21:59:00.000Z'),
+        'UTC',
+      ),
+    ).toBeNull();
+    expect(
+      quietHoursSecondsRemaining(
+        NIGHTLY,
+        new Date('2026-01-06T07:00:00.000Z'),
+        'UTC',
+      ),
+    ).toBeNull();
+  });
+
+  it('covers a range within one day', () => {
+    const day = { enabled: true, startMinute: 8 * 60, endMinute: 18 * 60 };
+    expect(
+      quietHoursSecondsRemaining(day, new Date('2026-01-05T09:00:00.000Z'), 'UTC'),
+    ).toBe(9 * 60 * 60);
+    expect(
+      quietHoursSecondsRemaining(
+        day,
+        new Date('2026-01-05T19:00:00.000Z'),
+        'UTC',
+      ),
+    ).toBeNull();
+  });
+
+  it('is off when disabled or when start and end match', () => {
+    expect(
+      quietHoursSecondsRemaining(
+        { ...NIGHTLY, enabled: false },
+        new Date('2026-01-05T23:00:00.000Z'),
+        'UTC',
+      ),
+    ).toBeNull();
+    expect(
+      quietHoursSecondsRemaining(
+        { ...NIGHTLY, endMinute: NIGHTLY.startMinute },
+        new Date('2026-01-05T23:00:00.000Z'),
+        'UTC',
+      ),
+    ).toBeNull();
+  });
+
+  it('measures the end across the spring-forward DST change', () => {
+    expect(
+      quietHoursSecondsRemaining(
+        NIGHTLY,
+        new Date('2026-03-28T23:00:00.000Z'),
+        'Europe/London',
+      ),
+    ).toBe(7 * 60 * 60);
+  });
+
+  it('measures the end across the fall-back DST change', () => {
+    expect(
+      quietHoursSecondsRemaining(
+        NIGHTLY,
+        new Date('2026-10-24T23:00:00.000Z'),
+        'Europe/London',
+      ),
+    ).toBe(8 * 60 * 60);
   });
 });

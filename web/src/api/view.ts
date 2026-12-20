@@ -1,22 +1,3 @@
-/**
- * `GET /api/v1/view/frame` and `POST /api/v1/view/button` (ADR 0013,
- * web/SPEC.md → View links).
- *
- * A view link lets a browser read one Device's current frame and press its
- * Next/Mode keys, without being that Device. Both endpoints authenticate with
- * `Authorization: Bearer <view token>` and answer `401` for a missing, unknown
- * or revoked token, or a removed Device.
- *
- * The frame path is deliberately read-only about the Device's own state: it
- * renders the Device's current inputs as a full `gray2` frame and never calls
- * `frameFor`, `storeFrame`, `recordFrameSent`, `recordDevicePoll`,
- * `recordDeviceStatus` or `clearForceFull`. That per-device frame and poll
- * state is what the real unit's refresh planning diffs against, so a second
- * poller must not disturb it (ADR 0013). `next` and `mode` change the Device
- * exactly as `POST /api/v1/button` does, so the hardware follows on its next
- * poll; a poll records only the link's `lastUsedAt`.
- */
-
 import type { Db } from '../db/client';
 import type { DeviceViewLinkRow } from '../db/schema';
 import type { DeviceRecord } from '../device/devices';
@@ -33,13 +14,11 @@ import { applyButtonPress, readButtonKey } from './button-press';
 import { encodeFrame, nextPollSeconds, notModified } from './frame';
 import { badRequest, unauthorized } from './responses';
 
-/** A view link resolved to the Device it may read and press keys for. */
 interface AuthenticatedView {
   readonly link: DeviceViewLinkRow;
   readonly device: DeviceRecord;
 }
 
-/** Answers the read-only frame poll for a view: a full `gray2` frame or `304`. */
 export async function handleViewFrame(
   request: Request,
   deps: ApiDeps,
@@ -50,16 +29,12 @@ export async function handleViewFrame(
   }
 
   const now = deps.clock.now();
-  // The interval a poll would tell a device: quiet hours still sleep a view, so
-  // it wakes at the same time the real unit does.
   const nextSeconds = await nextPollSeconds(deps.db, now);
-  // The only write a view poll makes (ADR 0013).
   await touchViewLink(deps.db, session.link.id, now);
 
   const inputs = await deps.frameInputs(session.device, now);
   const etag = frameEtag(inputs);
   if (ifNoneMatchSatisfied(request.headers.get('if-none-match'), etag)) {
-    // Nothing changed: no rendering, no body, and the Device is untouched.
     return notModified(etag, nextSeconds);
   }
 
@@ -67,7 +42,6 @@ export async function handleViewFrame(
   return encodeFrame(frame, nextSeconds);
 }
 
-/** Applies a view's Next/Mode press to the Device and returns its new frame. */
 export async function handleViewButton(
   request: Request,
   deps: ApiDeps,
@@ -83,20 +57,12 @@ export async function handleViewButton(
   }
 
   const now = deps.clock.now();
-  // The press changed the Device's layout or mode; the returned row is what the
-  // frame's inputs come from. Unlike a device press, this records no poll and no
-  // sent frame — the key press's own change is the only state it writes.
   const updated = await applyButtonPress(deps.db, session.device, key, now);
   const inputs = await deps.frameInputs(updated, now);
   const frame = await renderFullFrame(inputs, now);
   return encodeFrame(frame, await nextPollSeconds(deps.db, now));
 }
 
-/**
- * Resolves the view token to its link and Device, or null when the token is
- * missing, unknown, revoked or the Device is gone. A view token never resolves
- * here as a Device token, and a Device token never resolves as a view link.
- */
 async function authenticateView(
   request: Request,
   db: Db,

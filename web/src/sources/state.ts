@@ -1,33 +1,17 @@
-/**
- * The source-state store (web/SPEC.md → Schema → source state; → Modules →
- * Source registry).
- *
- * Each source keeps its **last good value** with the time it arrived and its
- * **last error** with the time it happened. A failure never overwrites the good
- * value, so a widget can keep showing stale data while the Sources page shows
- * what is wrong; a success clears the error.
- */
-
 import { asc, eq, isNotNull } from 'drizzle-orm';
 
 import type { Db } from '../db/client';
 import { sourceStates } from '../db/schema';
 import { decodeJson } from '../lib/json';
 
-/** One source's stored state, decoded. */
 export interface SourceState {
   readonly sourceId: string;
-  /** The last good value, or null before the first success or push. */
   readonly value: unknown;
-  /** When the last good value arrived. */
   readonly fetchedAt: Date | null;
-  /** The last error message, or null after a success. */
   readonly error: string | null;
-  /** When the last error was recorded. */
   readonly errorAt: Date | null;
 }
 
-/** Every source's state, in source-id order (stable, for hashing frames). */
 export async function readSourceStates(db: Db): Promise<SourceState[]> {
   const rows = await db
     .select()
@@ -36,7 +20,6 @@ export async function readSourceStates(db: Db): Promise<SourceState[]> {
   return rows.map(decode);
 }
 
-/** One source's state, or null when it has never run. */
 export async function readSourceState(
   db: Db,
   sourceId: string,
@@ -50,11 +33,6 @@ export async function readSourceState(
   return row === undefined ? null : decode(row);
 }
 
-/**
- * The last good values of every source that has one, keyed by source id. This
- * is what the frame service puts in a frame's widget data, so a value changing
- * changes the frame's input hash and the next poll renders a new frame.
- */
 export async function readSourceValues(
   db: Db,
 ): Promise<Record<string, unknown>> {
@@ -71,7 +49,6 @@ export async function readSourceValues(
   return values;
 }
 
-/** Records a good value at `at`: it becomes the last good value, error cleared. */
 export async function recordSourceSuccess(
   db: Db,
   sourceId: string,
@@ -85,10 +62,6 @@ export async function recordSourceSuccess(
     .onConflictDoUpdate({ target: sourceStates.sourceId, set: fields });
 }
 
-/**
- * Records a failure at `at`, keeping the last good value and its timestamp: the
- * page shows stale data plus the error rather than a blank widget.
- */
 export async function recordSourceFailure(
   db: Db,
   sourceId: string,

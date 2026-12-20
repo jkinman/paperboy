@@ -1,10 +1,3 @@
-/**
- * Fixed data for the calendar golden frames (web/SPEC.md, Testing Decisions →
- * Seam 2). The agendas are built from the recorded ICS fixtures through the same
- * `buildAgenda` seam the source uses, at a frozen instant, so the frames are
- * deterministic and review what a real calendar renders.
- */
-
 import { readFileSync } from 'node:fs';
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
@@ -21,11 +14,9 @@ const homeIcs = readFileSync(
   'utf8',
 );
 
-/** Thursday 15 January 2026, the day the busy fixture is built around. */
 const NOW = new Date('2026-01-15T07:00:00Z');
 const LONDON = 'Europe/London';
 
-/** A busy agenda: work and home events over today and the next days. */
 export const busyAgenda: CalendarAgenda = buildAgenda({
   feeds: [
     { name: 'Work', ics: workIcs },
@@ -35,14 +26,12 @@ export const busyAgenda: CalendarAgenda = buildAgenda({
   now: NOW,
 });
 
-/** An agenda with no calendars: the same days, all empty. */
 export const emptyAgenda: CalendarAgenda = buildAgenda({
   feeds: [],
   timezone: LONDON,
   now: NOW,
 });
 
-/** The agenda widget filling the 800×480 panel. */
 export const calendarLayout: Layout = {
   id: 'calendar',
   widgets: [
@@ -54,7 +43,6 @@ export const calendarLayout: Layout = {
   ],
 };
 
-/** The widget data the frame's inputs carry: the stored calendar source value. */
 export function calendarData(agenda: CalendarAgenda): WidgetData {
   return { sources: { calendar: agenda } };
 }

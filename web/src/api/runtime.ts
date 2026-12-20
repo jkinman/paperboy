@@ -1,19 +1,14 @@
-/**
- * The runtime's dependencies, and the one seam tests inject through.
- *
- * In production every `Request` resolves to the app's real dependencies: the
- * configured database (migrated and seeded), the system clock and the real
- * source fetchers. In tests, the harness attaches its own deps to the request
- * with {@link injectApiDeps}, so the real route handler runs unchanged against
- * an in-memory database and a controllable clock.
- */
-
 import { appConfig } from '../config';
 import {
   CALENDAR_SOURCE_ID,
   createCalendarFetcher,
   listCalendarLinks,
 } from '../calendar';
+import {
+  createTodoFetcher,
+  listTodoLinks,
+  TODO_SOURCE_ID,
+} from '../todo';
 import { createFileDb } from '../db/client';
 import { migrateDb } from '../db/migrate';
 import { storedFrameInputsProvider } from '../frame/inputs';
@@ -39,16 +34,11 @@ import type { ApiDeps } from './deps';
 
 const injected = new WeakMap<Request, ApiDeps>();
 
-/**
- * Attaches `deps` to a request, for in-process tests. The production path never
- * calls this; it is the deliberate seam the API test harness uses.
- */
 export function injectApiDeps(request: Request, deps: ApiDeps): Request {
   injected.set(request, deps);
   return request;
 }
 
-/** The dependencies for one request: injected in tests, otherwise the runtime's. */
 export function resolveApiDeps(request: Request): Promise<ApiDeps> {
   const overridden = injected.get(request);
   return overridden === undefined ? runtimeDeps() : Promise.resolve(overridden);
@@ -56,11 +46,6 @@ export function resolveApiDeps(request: Request): Promise<ApiDeps> {
 
 let runtime: Promise<ApiDeps> | undefined;
 
-/**
- * The app's dependencies, built once per process: the database opened and
- * migrated, the clock and fetchers wired in. Devices arrive through pairing
- * (#5); the seeded development device lives only in the test harness.
- */
 export function runtimeDeps(): Promise<ApiDeps> {
   runtime ??= createRuntimeDeps();
   return runtime;
@@ -77,15 +62,15 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
     db,
     clock: systemClock,
     sources: appSources,
-    // Source fetchers, keyed by source id, are registered with their sources.
-    // The calendar merges the links pasted on Settings with any in Doppler; the
-    // OpenRouter balance reads its key from Doppler, and the Claude usage probe
-    // its `claude setup-token` token.
     fetchers: {
       weather: weatherFetcher,
       [CALENDAR_SOURCE_ID]: createCalendarFetcher({
         urls: config.icsUrls,
         loadLinks: () => listCalendarLinks(db),
+      }),
+      [TODO_SOURCE_ID]: createTodoFetcher({
+        apiKey: config.openRouterApiKey,
+        loadLinks: () => listTodoLinks(db),
       }),
       openrouter: createOpenRouterFetcher({ apiKey: config.openRouterApiKey }),
       [CLAUDE_CODE_SOURCE_ID]: createClaudeCodeFetcher({
@@ -105,15 +90,8 @@ async function createRuntimeDeps(): Promise<ApiDeps> {
         key: config.grokBotSupabaseKey,
       }),
     },
-    // The frame's inputs: the device's active layout and playback state composed with
-    // #19's stored source data and settings. The badge and attention layers
-    // arrive with later tickets.
     frameInputs: storedFrameInputsProvider(db),
-    // Vercel signs the source cron with this; unset locally, where the cron
-    // route is simply never called.
     cronSecret: config.cronSecret,
-    // The owner registers a firmware release through the environment (Doppler);
-    // with none set the server has nothing to offer.
     firmwareRelease: config.firmwareRelease,
   };
 }

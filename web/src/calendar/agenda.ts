@@ -1,14 +1,3 @@
-/**
- * The calendar's agenda (web/SPEC.md → Widgets → calendar: "Agenda for today and
- * the next few days; merges several calendars").
- *
- * `buildAgenda` is the module's one seam: recorded ICS text and the Settings
- * timezone go in; a render-ready agenda comes out. Behind it, occurrences are
- * parsed, expanded and merged, converted to the Settings timezone and sorted —
- * all-day events first, then timed ones by start. Nothing here fetches or reads
- * a clock; a source calls it with the instant it ran.
- */
-
 import { DEFAULT_AGENDA_DAYS } from './constants';
 import { parseIcsEvents, type IcsEvent } from './ics';
 import {
@@ -29,40 +18,29 @@ import {
   type WallTime,
 } from './timezone';
 
-/** One calendar to read: its display name and its raw ICS text. */
 export interface CalendarFeed {
   readonly name: string;
   readonly ics: string;
 }
 
-/** One occurrence, as the agenda lists it on one day. */
 export interface AgendaEvent {
   readonly title: string;
-  /** The feed it came from, shown beside it. */
   readonly calendar: string;
   readonly allDay: boolean;
-  /** `All day`, the local `HH:MM`, or empty on the later days of a timed multi-day event. */
   readonly time: string;
-  /** The local date it is listed under, `YYYY-MM-DD`. */
   readonly date: string;
-  /** True on the second and later days of a multi-day event. */
   readonly continues: boolean;
-  /** The occurrence's start and end instants (ms), for ordering and hashing. */
   readonly start: number;
   readonly end: number;
 }
 
-/** One day of the agenda. */
 export interface AgendaDay {
   readonly date: string;
-  /** `Today`, `Tomorrow`, or `Sat 17 Jan`. */
   readonly label: string;
   readonly events: readonly AgendaEvent[];
 }
 
-/** The agenda a widget renders, and the value the calendar source stores. */
 export interface CalendarAgenda {
-  /** The Settings timezone the wall-clock times are shown in. */
   readonly timezone: string;
   readonly days: readonly AgendaDay[];
   readonly asOfMinute?: number;
@@ -70,15 +48,11 @@ export interface CalendarAgenda {
 
 export interface BuildAgendaInput {
   readonly feeds: readonly CalendarFeed[];
-  /** The Settings timezone, e.g. `Europe/London`. */
   readonly timezone: string;
-  /** The instant "today" is measured from. */
   readonly now: Date;
-  /** How many days to cover, starting with today; defaults to 4. */
   readonly days?: number;
 }
 
-/** The most days an agenda may cover. */
 const MAX_AGENDA_DAYS = 14;
 
 const AS_OF_STEP_MINUTES = 15;
@@ -89,10 +63,8 @@ const MONTHS = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ] as const;
 
-/** A safety bound on recurrence expansion. */
 const MAX_OCCURRENCES = 20_000;
 
-/** Merges every feed into one agenda for today and the next `days`. */
 export function buildAgenda(input: BuildAgendaInput): CalendarAgenda {
   const { timezone } = input;
   const days = clampDays(input.days ?? DEFAULT_AGENDA_DAYS);
@@ -138,20 +110,16 @@ export function buildAgenda(input: BuildAgendaInput): CalendarAgenda {
   };
 }
 
-/** One occurrence of an event: a start and end instant and their display dates. */
 interface Occurrence {
   readonly title: string;
   readonly calendar: string;
   readonly allDay: boolean;
   readonly start: Date;
   readonly end: Date;
-  /** The local date the occurrence starts on. */
   readonly startDate: string;
-  /** The last local date it covers (inclusive). */
   readonly endDate: string;
 }
 
-/** How long an occurrence lasts, in the form its kind uses. */
 interface EventSpan {
   readonly allDay: boolean;
   readonly durationDays: number;
@@ -181,8 +149,6 @@ function* occurrenceStream(
     if (iterations > MAX_OCCURRENCES) {
       return;
     }
-    // A weekly BYDAY rule can name days earlier in the first week; those are
-    // before DTSTART and are neither listed nor counted.
     if (compareWall(wall, base) < 0) {
       continue;
     }
@@ -201,7 +167,6 @@ function* occurrenceStream(
   }
 }
 
-/** The instant an `RRULE`'s `UNTIL` bounds occurrences at, or null. */
 function resolveUntil(event: IcsEvent, timezone: string): Date | null {
   const raw = event.rrule?.until;
   if (raw === undefined || raw === null) {
@@ -223,7 +188,6 @@ function resolveUntil(event: IcsEvent, timezone: string): Date | null {
     second: hasTime ? Number(match[6]) : 0,
   };
   if (!hasTime) {
-    // A date-only UNTIL includes that day: it ends at the next midnight.
     const end = instantOfWallTime(wallOfDate(addDays(dateKey(wall), 1)), timezone);
     return new Date(end.getTime() - 1);
   }
@@ -268,7 +232,6 @@ function eventSpan(event: IcsEvent, timezone: string): EventSpan {
   };
 }
 
-/** The occurrence whose start is the wall clock `wall`. */
 function occurrenceAt(
   event: IcsEvent,
   wall: WallTime,
@@ -308,7 +271,6 @@ function occurrenceAt(
   };
 }
 
-/** Candidate wall clocks a rule names, in chronological order (unbounded). */
 function* candidateWalls(base: WallTime, rule: ParsedRrule): Generator<WallTime> {
   const step = Math.max(1, rule.interval);
 
@@ -349,11 +311,9 @@ function* candidateWalls(base: WallTime, rule: ParsedRrule): Generator<WallTime>
   }
 }
 
-/** The local dates an occurrence is listed under. */
 function coveredDates(occurrence: Occurrence): string[] {
   const dates: string[] = [];
   let cursor = occurrence.startDate;
-  // All-day: DTEND is exclusive; timed: through the last date it touches.
   const last = occurrence.allDay
     ? addDays(occurrence.endDate, -1)
     : maxDate(occurrence.startDate, occurrence.endDate);
@@ -415,7 +375,6 @@ function agendaEvent(
   };
 }
 
-/** All-day events first (by title), then timed events by start. */
 function sortEvents(events: readonly AgendaEvent[]): AgendaEvent[] {
   return [...events].sort((a, b) => {
     if (a.allDay !== b.allDay) {

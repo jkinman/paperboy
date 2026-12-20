@@ -1,14 +1,3 @@
-/**
- * The source registry, the per-minute cron and the Settings store (web/SPEC.md
- * → Modules → Source registry, → Pipeline; ticket #19).
- *
- * Everything is observed through the seams the spec names: the cron route as
- * Vercel calls it, the frame the device polls, and the small read/write the
- * Sources and Settings pages use. A source fetcher, the clock, the environment
- * and the database are all injected, so nothing here touches the network or the
- * wall clock.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { SourceFetcher } from '../src/api/deps';
@@ -44,12 +33,10 @@ describe('the cron tick: due sources only', () => {
     api.fetchers.value('fast', { n: 1 });
     api.fetchers.value('slow', { n: 1 });
 
-    // Never fetched, so both are due on the first tick.
     const first = await api.runCron();
     expect(first.status).toBe(200);
     expect(api.fetchers.calls).toEqual(['fast', 'slow']);
 
-    // A minute later only the minute source is due; the quarter-hour one waits.
     api.clock.advance(60_000);
     const second = await api.runCron();
     expect(second.status).toBe(200);
@@ -84,15 +71,12 @@ describe('a failing fetch', () => {
     await api.runCron();
 
     const [feed] = await api.sourceStatuses();
-    // The good value and its timestamp survive, so a widget can show stale data...
     expect(feed?.sample).toEqual({ temp: 12 });
     expect(feed?.lastFetchedAt?.toISOString()).toBe(
       '2026-01-01T00:00:00.000Z',
     );
-    // ...and the page can show what went wrong.
     expect(feed?.lastError).toBe('upstream 503');
 
-    // A later success clears the error.
     api.clock.advance(60_000);
     api.fetchers.value('feed', { temp: 9 });
     await api.runCron();
@@ -136,20 +120,16 @@ describe('a changed value reaches the device', () => {
     });
     api.fetchers.value('weather', { temp: 10 });
 
-    // The device polls before the source has any value.
     const first = await api.device().getFrame();
     expect(first.status).toBe(200);
 
-    // The cron stores the value...
     await api.runCron();
 
-    // ...so the next poll is a new frame, not a cache hit.
     api.clock.advance(60_000);
     const second = await api.device().getFrame({ ifNoneMatch: first.etag! });
     expect(second.status).toBe(200);
     expect(second.etag).not.toBe(first.etag);
 
-    // The value changing again changes the frame again.
     api.fetchers.value('weather', { temp: 22 });
     api.clock.advance(60_000);
     await api.runCron();
@@ -222,9 +202,7 @@ describe('the Sources page data', () => {
 
     expect(byId.get('weather')?.sample).toEqual({ temp: 12 });
     expect(byId.get('weather')?.missingCredentials).toEqual([]);
-    // A source whose Doppler secret is present lists none missing...
     expect(byId.get('calendar')?.missingCredentials).toEqual([]);
-    // ...and one whose secret is absent names it, so the page can flag it.
     expect(byId.get('openrouter')?.missingCredentials).toEqual([
       'OPENROUTER_MANAGEMENT_KEY',
     ]);
@@ -251,7 +229,6 @@ describe('settings', () => {
       budgets: { openrouter: 20 },
     });
 
-    // Persisted: a fresh read returns the saved values.
     const saved = await api.settings.read();
     expect(saved.timezone).toBe('Europe/London');
     expect(saved.units).toBe('imperial');
@@ -262,7 +239,6 @@ describe('settings', () => {
     });
     expect(saved.budgets).toEqual({ openrouter: 20 });
 
-    // Readable by sources: the fetch context carries them.
     await api.runCron();
     expect(seen).toBe('Europe/London');
   });
@@ -289,6 +265,7 @@ describe('settings', () => {
       units: 'metric',
       weatherLocation: null,
       budgets: {},
+      quietHours: { enabled: false, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
   });
 
