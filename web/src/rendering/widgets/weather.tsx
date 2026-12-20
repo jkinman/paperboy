@@ -362,6 +362,15 @@ function SnowMark({ x, y }: { x: number; y: number }) {
 
 const CHART_PAD_Y = 16;
 const CHART_PAD_X = 28;
+const SCALE_WIDTH = 46;
+const SCALE_GAP = 8;
+const SCALE_FONT = 16;
+const PLOT_TOP = 10;
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
 
 function Precipitation({
   weather,
@@ -373,45 +382,54 @@ function Precipitation({
   style: PrecipitationStyle;
 }) {
   const hours = weather.hours;
-  const contentWidth = size.width - CHART_PAD_X * 2;
+  const plotWidth = size.width - CHART_PAD_X * 2 - SCALE_WIDTH - SCALE_GAP;
   const chartHeight = Math.max(40, size.height - CHART_PAD_Y * 2);
-  const columnWidth = contentWidth / Math.max(1, hours.length);
+  const baseline = chartHeight - 1;
+  const span = baseline - PLOT_TOP;
+  const chanceY = (chance: number) => baseline - (chance / 100) * span;
+  const columnWidth = plotWidth / Math.max(1, hours.length);
   const chanceBar = Math.min(18, columnWidth * 0.56);
   const dry = hours.every((hour) => hour.probability === 0);
   const linePoints = hours
-    .map((hour, index) => {
-      const center = index * columnWidth + columnWidth / 2;
-      const chanceHeight = (hour.probability / 100) * chartHeight;
-      return `${center},${chartHeight - chanceHeight}`;
-    })
+    .map((hour, index) => `${index * columnWidth + columnWidth / 2},${chanceY(hour.probability)}`)
     .join(' ');
-  const curveTop = 2;
-  const curveSpan = chartHeight - curveTop;
-  const smoothed = smoothChances(hours.map((hour) => hour.probability));
-  const curvePoints = smoothed.map((chance, index): Point => ({
-    x: smoothed.length > 1 ? (index / (smoothed.length - 1)) * contentWidth : contentWidth / 2,
-    y: curveTop + curveSpan - (chance / 100) * curveSpan,
+  const curvePoints = hours.map((hour, index): Point => ({
+    x: hours.length > 1 ? (index / (hours.length - 1)) * plotWidth : plotWidth / 2,
+    y: chanceY(hour.probability),
   }));
+  const curve = smoothCurve(curvePoints, PLOT_TOP, baseline);
 
   return (
     <div style={chartFrame}>
-      <div style={{ position: 'relative', display: 'flex' }}>
+      <div style={{ position: 'relative', display: 'flex', height: chartHeight }}>
+        <ScaleLabel text="100%" center={PLOT_TOP} />
+        <ScaleLabel text="0%" center={baseline} />
         <svg
-          width={contentWidth}
+          width={plotWidth}
           height={chartHeight}
-          viewBox={`0 0 ${contentWidth} ${chartHeight}`}
+          viewBox={`0 0 ${plotWidth} ${chartHeight}`}
           xmlns="http://www.w3.org/2000/svg"
+          style={{ position: 'absolute', top: 0, left: SCALE_WIDTH + SCALE_GAP }}
         >
-          {style === 'curve' ? (
+          <line
+            x1={0}
+            y1={PLOT_TOP}
+            x2={plotWidth}
+            y2={PLOT_TOP}
+            stroke="#000000"
+            strokeWidth={1}
+            strokeDasharray="4 6"
+          />
+          {style === 'curve' && curvePoints.length > 0 ? (
             <path
-              d={curveArea(curvePoints, chartHeight)}
+              d={`M${curvePoints[0].x},${baseline} L${curvePoints[0].x},${curvePoints[0].y}${curve} L${curvePoints[curvePoints.length - 1].x},${baseline} Z`}
               fill="#b4b4b4"
               stroke="none"
             />
           ) : null}
-          {style === 'curve' ? (
+          {style === 'curve' && curvePoints.length > 0 ? (
             <path
-              d={curveStroke(curvePoints)}
+              d={`M${curvePoints[0].x},${curvePoints[0].y}${curve}`}
               fill="none"
               stroke="#000000"
               strokeWidth={3}
@@ -427,27 +445,27 @@ function Precipitation({
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-          ) : (
+          ) : style === 'bars' ? (
             hours.map((hour, index) => {
               const center = index * columnWidth + columnWidth / 2;
-              const chanceHeight = (hour.probability / 100) * chartHeight;
+              const top = chanceY(hour.probability);
               return (
                 <rect
                   key={hour.time}
                   x={center - chanceBar / 2}
-                  y={chartHeight - chanceHeight}
+                  y={top}
                   width={chanceBar}
-                  height={chanceHeight}
+                  height={baseline - top}
                   fill="#b4b4b4"
                 />
               );
             })
-          )}
+          ) : null}
           <line
             x1={0}
-            y1={chartHeight - 0.5}
-            x2={contentWidth}
-            y2={chartHeight - 0.5}
+            y1={baseline + 0.5}
+            x2={plotWidth}
+            y2={baseline + 0.5}
             stroke="#000000"
             strokeWidth={1}
           />
@@ -457,8 +475,8 @@ function Precipitation({
             style={{
               position: 'absolute',
               top: 0,
-              left: 0,
-              width: contentWidth,
+              left: SCALE_WIDTH + SCALE_GAP,
+              width: plotWidth,
               height: chartHeight,
               display: 'flex',
               alignItems: 'center',
@@ -473,95 +491,40 @@ function Precipitation({
   );
 }
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
+function ScaleLabel({ text, center }: { text: string; center: number }) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: center - SCALE_FONT * 0.6,
+        width: SCALE_WIDTH,
+        display: 'flex',
+        justifyContent: 'flex-end',
+        fontSize: SCALE_FONT,
+        lineHeight: 1.2,
+      }}
+    >
+      {text}
+    </div>
+  );
 }
 
-const SMOOTHING_SIGMA = 1.4;
-
-function smoothChances(chances: readonly number[]): number[] {
-  const reach = Math.ceil(SMOOTHING_SIGMA * 3);
-  return chances.map((_, index) => {
-    let total = 0;
-    let weights = 0;
-    for (let offset = -reach; offset <= reach; offset += 1) {
-      const neighbour = chances[index + offset];
-      if (neighbour === undefined) {
-        continue;
-      }
-      const weight = Math.exp(-(offset * offset) / (2 * SMOOTHING_SIGMA * SMOOTHING_SIGMA));
-      total += neighbour * weight;
-      weights += weight;
-    }
-    return total / weights;
-  });
-}
-
-function monotoneSlopes(points: readonly Point[]): number[] {
-  const n = points.length;
-  const secants: number[] = [];
-  for (let i = 0; i < n - 1; i += 1) {
-    secants.push(
-      (points[i + 1].y - points[i].y) / (points[i + 1].x - points[i].x),
-    );
-  }
-  const slopes: number[] = [];
-  for (let i = 0; i < n; i += 1) {
-    if (i === 0) {
-      slopes.push(secants[0] ?? 0);
-    } else if (i === n - 1) {
-      slopes.push(secants[n - 2]);
-    } else if (secants[i - 1] * secants[i] <= 0) {
-      slopes.push(0);
-    } else {
-      slopes.push((secants[i - 1] + secants[i]) / 2);
-    }
-  }
-  for (let i = 0; i < n - 1; i += 1) {
-    if (secants[i] === 0) {
-      slopes[i] = 0;
-      slopes[i + 1] = 0;
-      continue;
-    }
-    const a = slopes[i] / secants[i];
-    const b = slopes[i + 1] / secants[i];
-    const length = a * a + b * b;
-    if (length > 9) {
-      const scale = 3 / Math.sqrt(length);
-      slopes[i] = scale * a * secants[i];
-      slopes[i + 1] = scale * b * secants[i];
-    }
-  }
-  return slopes;
-}
-
-function curveSegments(points: readonly Point[]): string {
-  const slopes = monotoneSlopes(points);
+function smoothCurve(points: readonly Point[], top: number, bottom: number): string {
+  const clampY = (y: number) => Math.min(bottom, Math.max(top, y));
   let d = '';
   for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const third = (p1.x - p0.x) / 3;
-    d += ` C${p0.x + third},${p0.y + slopes[i] * third} ${p1.x - third},${p1.y - slopes[i + 1] * third} ${p1.x},${p1.y}`;
+    const before = points[Math.max(0, i - 1)];
+    const from = points[i];
+    const to = points[i + 1];
+    const after = points[Math.min(points.length - 1, i + 2)];
+    const c1x = from.x + (to.x - before.x) / 6;
+    const c1y = clampY(from.y + (to.y - before.y) / 6);
+    const c2x = to.x - (after.x - from.x) / 6;
+    const c2y = clampY(to.y - (after.y - from.y) / 6);
+    d += ` C${c1x},${c1y} ${c2x},${c2y} ${to.x},${to.y}`;
   }
   return d;
-}
-
-function curveStroke(points: readonly Point[]): string {
-  if (points.length === 0) {
-    return '';
-  }
-  return `M${points[0].x},${points[0].y}${curveSegments(points)}`;
-}
-
-function curveArea(points: readonly Point[], baseline: number): string {
-  if (points.length === 0) {
-    return '';
-  }
-  const first = points[0];
-  const last = points[points.length - 1];
-  return `M${first.x},${baseline} L${first.x},${first.y}${curveSegments(points)} L${last.x},${baseline} Z`;
 }
 
 function Placeholder() {
