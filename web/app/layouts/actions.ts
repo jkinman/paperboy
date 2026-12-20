@@ -11,6 +11,8 @@ import {
   saveLayout,
 } from '@/layouts';
 import type { StoredWidgetInstance } from '@/layouts/types';
+import { refreshSourceNow } from '@/sources/refresh';
+import { TODO_SOURCE_ID } from '@/todo';
 
 export interface SaveLayoutState {
   readonly ok: boolean;
@@ -53,7 +55,7 @@ export async function saveLayoutAction(
   if (!isWidgetDraft(widgets)) {
     return { ok: false, message: 'That draft is not a valid set of widgets.' };
   }
-  const { db, clock } = await runtimeDeps();
+  const { db, clock, sources, fetchers } = await runtimeDeps();
   const result = await saveLayout(db, layoutId, widgets, clock.now());
   if (!result.ok) {
     return {
@@ -65,6 +67,15 @@ export async function saveLayoutAction(
             ? `Invalid settings for ${result.id}: ${result.message}.`
             : 'That layout no longer exists.',
     };
+  }
+  if (result.layout.widgets.some((widget) => widget.type === 'todo')) {
+    await refreshSourceNow({
+      db,
+      now: clock.now(),
+      sources,
+      fetchers,
+      id: TODO_SOURCE_ID,
+    });
   }
   revalidatePath(`/layouts/${layoutId}`);
   revalidatePath('/layouts');

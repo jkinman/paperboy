@@ -1,15 +1,26 @@
 import { dateKeyIn } from '../../calendar/timezone';
-import { isTodoData, TODO_SOURCE_ID, type TodoItem, type TodoSection } from '../../todo';
-import type { Widget, WidgetData, WidgetSize } from '../types';
+import {
+  isTodoData,
+  normaliseTodoUrl,
+  TODO_SOURCE_ID,
+  type TodoDocumentEntry,
+  type TodoItem,
+} from '../../todo';
+import type { Widget, WidgetData } from '../types';
 
 const PADDING = 20;
 const COLUMN_GAP = 24;
 const TWO_COLUMN_MIN_WIDTH = 500;
-const SUMMARY_MIN_HEIGHT = 200;
+const SUMMARY_MIN_HEIGHT = 120;
 const HEADER_HEIGHT = 34;
-const SUMMARY_HEIGHT = 26;
+const SUMMARY_HEIGHT = 44;
 const ITEM_HEIGHT = 32;
 const FOOTER_HEIGHT = 30;
+
+export const TODO_PASTE_MESSAGE =
+  "Paste a Google Doc or Sheet link in this widget's settings";
+
+export const TODO_READING_MESSAGE = 'Reading the document…';
 
 type Unit =
   | { readonly kind: 'header'; readonly text: string }
@@ -17,29 +28,27 @@ type Unit =
   | { readonly kind: 'item'; readonly item: TodoItem };
 
 export const todoWidget: Widget = (data, size, settings) => {
-  const todo = readTodo(data);
-  if (todo === null) {
-    return <Empty message="Add a sheet in Settings" />;
+  const url = urlSetting(settings);
+  if (url === null) {
+    return <Empty message={TODO_PASTE_MESSAGE} />;
   }
 
-  const filter = sectionFilter(settings);
-  const sections =
-    filter === null
-      ? todo.sections
-      : todo.sections.filter((section) =>
-          section.name.toLowerCase().includes(filter),
-        );
-  const doneCount = sections.reduce(
+  const todo = readTodo(data);
+  const entry = todo?.documents.find((document) => document.url === url) ?? null;
+  if (entry === null) {
+    return <Empty message={TODO_READING_MESSAGE} />;
+  }
+  if (entry.error !== null && entry.sections.length === 0) {
+    return <Empty message={entry.error} />;
+  }
+
+  const doneCount = entry.sections.reduce(
     (total, section) => total + section.items.filter((item) => item.done).length,
     0,
   );
-  if (!sections.some((section) => section.items.length > 0)) {
-    return <Empty message="Nothing to do" />;
-  }
-
   const today = dateKeyIn(new Date(), timezoneOf(data));
-  const showSummary = filter === null && size.height >= SUMMARY_MIN_HEIGHT;
-  const units = buildUnits(sections, todo.summary, showSummary);
+  const showSummary = size.height >= SUMMARY_MIN_HEIGHT;
+  const units = buildTodoUnits(entry, showSummary);
   const columns = size.width > TWO_COLUMN_MIN_WIDTH ? 2 : 1;
   const capacity = size.height - PADDING * 2 - FOOTER_HEIGHT;
   const { placed, hiddenItems } = packUnits(units, columns, capacity);
@@ -62,6 +71,9 @@ export const todoWidget: Widget = (data, size, settings) => {
         <span style={footerText}>
           {hiddenItems > 0 ? `+${hiddenItems} more` : ''}
         </span>
+        {entry.error === null ? null : (
+          <span style={footerText}>Last update failed</span>
+        )}
         <span style={footerText}>{`${doneCount} done`}</span>
       </div>
     </div>
@@ -113,29 +125,28 @@ function ItemView({ item, today }: { item: TodoItem; today: string }) {
 function Empty({ message }: { message: string }) {
   return (
     <div style={{ ...frame, justifyContent: 'center', alignItems: 'center' }}>
-      <span style={{ display: 'flex', fontSize: 22 }}>{message}</span>
+      <span style={emptyText}>{message}</span>
     </div>
   );
 }
 
-function buildUnits(
-  sections: readonly TodoSection[],
-  summary: string,
+export function buildTodoUnits(
+  entry: TodoDocumentEntry,
   showSummary: boolean,
 ): Unit[] {
-  const units: Unit[] = [];
-  sections.forEach((section, index) => {
+  const units: Unit[] = [{ kind: 'header', text: entry.title }];
+  if (showSummary && entry.summary !== '') {
+    units.push({ kind: 'summary', text: entry.summary });
+  }
+  for (const section of entry.sections) {
     units.push({ kind: 'header', text: section.name });
-    if (index === 0 && showSummary && summary !== '') {
-      units.push({ kind: 'summary', text: summary });
-    }
     const items = [...section.items].sort(
       (a, b) => Number(a.done) - Number(b.done),
     );
     for (const item of items) {
       units.push({ kind: 'item', item });
     }
-  });
+  }
   return units;
 }
 
@@ -184,13 +195,14 @@ function heightOf(unit: Unit): number {
   return ITEM_HEIGHT;
 }
 
-function sectionFilter(
+function urlSetting(
   settings: Readonly<Record<string, unknown>> | undefined,
 ): string | null {
-  const value = settings?.section;
-  return typeof value === 'string' && value.trim() !== ''
-    ? value.trim().toLowerCase()
-    : null;
+  const value = settings?.url;
+  if (typeof value !== 'string' || value.trim() === '') {
+    return null;
+  }
+  return normaliseTodoUrl(value)?.url ?? null;
 }
 
 function timezoneOf(data: WidgetData): string {
@@ -289,12 +301,19 @@ const headerStyle = {
 } as const;
 
 const summaryStyle = {
-  display: 'flex',
-  height: SUMMARY_HEIGHT,
-  alignItems: 'center',
+  display: 'block',
+  lineClamp: 2,
+  overflow: 'hidden',
   flexShrink: 0,
   fontSize: 17,
-  ...ellipsis,
+  lineHeight: 1.25,
+} as const;
+
+const emptyText = {
+  display: 'block',
+  fontSize: 20,
+  lineHeight: 1.3,
+  textAlign: 'center',
 } as const;
 
 const itemRow = {

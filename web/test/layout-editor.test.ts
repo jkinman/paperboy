@@ -318,6 +318,22 @@ describe('the Layout editor screen', () => {
     ]);
   });
 
+  it('presents the todo widget as a Document summary with a link field', async () => {
+    const api = await harness();
+
+    const options = api.dashboard.layouts.options();
+    const todo = options.find((option) => option.type === 'todo');
+
+    expect(todo?.label).toBe('Document summary');
+    expect(todo?.settingsFields).toEqual([
+      expect.objectContaining({
+        kind: 'text',
+        name: 'url',
+        label: 'Google Doc or Sheet link',
+      }),
+    ]);
+  });
+
   it('re-renders the device on a settings-only edit', async () => {
     const api = await harness();
     const layout = await api.seedLayout({

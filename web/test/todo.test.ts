@@ -1,185 +1,306 @@
-import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { describe, expect, it } from 'vitest';
-
+import { createInMemoryDb, closeDb, type Db } from '../src/db/client';
+import { migrateDb } from '../src/db/migrate';
+import { createLayout } from '../src/layouts';
+import type { StoredWidgetInstance } from '../src/layouts/types';
 import {
+  buildTodoUnits,
   render,
   todoWidget,
   type Layout,
   type WidgetData,
 } from '../src/rendering';
+import {
+  TODO_PASTE_MESSAGE,
+  TODO_READING_MESSAGE,
+} from '../src/rendering/widgets/todo';
+import { parseWidgetSettings } from '../src/rendering/widget-settings';
 import { DEFAULT_SETTINGS } from '../src/settings/settings';
 import {
   createTodoFetcher,
+  normaliseTodoUrl,
+  TODO_SHARE_ERROR,
   type CompleteTodo,
-  type FetchText,
   type TodoData,
   type TodoItem,
 } from '../src/todo';
+import { listTodoUrls } from '../src/todo/urls';
 
-const sheetCsv = readFileSync(
-  new URL('./fixtures/todo/sheet.csv', import.meta.url),
-  'utf8',
-);
-
+const DOC_EDIT_LINK = 'https://docs.google.com/document/d/DOCID/edit';
+const DOC_URL = 'https://docs.google.com/document/d/DOCID/export?format=txt';
+const MISSING_EDIT_LINK = 'https://docs.google.com/document/d/MISSING/edit';
+const SHEET_LINK = 'https://docs.google.com/spreadsheets/d/SHEETID/edit?gid=0#gid=0';
 const SHEET_URL =
   'https://docs.google.com/spreadsheets/d/SHEETID/export?format=csv&gid=0';
+
 const settings = { ...DEFAULT_SETTINGS, timezone: 'Europe/London' };
 const now = new Date('2026-01-15T07:00:00Z');
 
-const item: TodoItem = {
+const fan: TodoItem = {
   text: 'Fix bathroom fan',
-  detail: 'Ventilation issue',
-  tag: 'High',
-  who: 'Joel',
-  due: '2020-01-01',
+  detail: null,
+  tag: null,
+  who: null,
+  due: null,
   done: false,
 };
 
-function fetchTextFor(body: string): FetchText {
-  return async () => ({ status: 200, contentType: 'text/csv', body });
+const milk: TodoItem = {
+  text: 'Buy milk',
+  detail: null,
+  tag: null,
+  who: null,
+  due: null,
+  done: true,
+};
+
+const openDbs: Db[] = [];
+
+afterEach(async () => {
+  while (openDbs.length > 0) {
+    await closeDb(openDbs.pop()!);
+  }
+});
+
+function todoInstance(id: string, url: string): StoredWidgetInstance {
+  return {
+    id,
+    type: 'todo',
+    box: { x: 0, y: 0, w: 400, h: 320 },
+    settings: { url },
+  };
 }
 
-function loadLinks() {
-  return Promise.resolve([{ name: 'House', url: SHEET_URL }]);
-}
+describe('normalising a to-do link', () => {
+  it('turns a Doc share link and a Sheet share link into export urls', () => {
+    expect(normaliseTodoUrl(DOC_EDIT_LINK)).toEqual({ url: DOC_URL, kind: 'doc' });
+    expect(normaliseTodoUrl(SHEET_LINK)).toEqual({
+      url: SHEET_URL,
+      kind: 'sheet',
+    });
+  });
+
+  it('rejects anything that is not a Google Doc or Sheet link', () => {
+    expect(normaliseTodoUrl('https://example.com/notes')).toBeNull();
+    expect(
+      normaliseTodoUrl('https://docs.google.com/presentation/d/X/edit'),
+    ).toBeNull();
+    expect(normaliseTodoUrl('my list')).toBeNull();
+    expect(normaliseTodoUrl('')).toBeNull();
+  });
+});
+
+describe('the todo widget settings', () => {
+  it('accepts a Doc or Sheet link and rejects other urls', () => {
+    expect(parseWidgetSettings('todo', { url: DOC_EDIT_LINK })).toEqual({
+      ok: true,
+      settings: { url: DOC_EDIT_LINK },
+    });
+    expect(parseWidgetSettings('todo', { url: SHEET_LINK }).ok).toBe(true);
+    expect(parseWidgetSettings('todo', {})).toEqual({
+      ok: true,
+      settings: undefined,
+    });
+    expect(parseWidgetSettings('todo', { url: 'https://example.com' }).ok).toBe(
+      false,
+    );
+    expect(parseWidgetSettings('todo', { section: 'home' }).ok).toBe(false);
+  });
+
+  it('explains how to get a valid link', () => {
+    expect(parseWidgetSettings('todo', { url: 'https://example.com' })).toEqual({
+      ok: false,
+      message:
+        "url: That isn't a Google Doc or Sheet link. Paste the link from the browser's address bar or from Share → Copy link.",
+    });
+  });
+});
+
+describe('collecting to-do urls from layouts', () => {
+  it('reads every todo widget and drops duplicates', async () => {
+    const db = createInMemoryDb();
+    openDbs.push(db);
+    await migrateDb(db);
+
+    await createLayout(
+      db,
+      {
+        name: 'Home',
+        widgets: [
+          todoInstance('a', DOC_EDIT_LINK),
+          todoInstance('b', SHEET_LINK),
+          { id: 'c', type: 'hello', box: { x: 0, y: 0, w: 400, h: 160 } },
+        ],
+      },
+      now,
+    );
+    await createLayout(db, { name: 'Work', widgets: [todoInstance('d', DOC_EDIT_LINK)] }, now);
+
+    expect(await listTodoUrls(db)).toEqual([DOC_URL, SHEET_URL]);
+  });
+});
 
 describe('the to-do source', () => {
-  it('returns the previous value without calling the model when the hash is unchanged', async () => {
+  function bodies(map: Record<string, string>) {
+    return async (url: string) => ({
+      status: 200,
+      contentType: url === DOC_URL ? 'text/plain' : 'text/csv',
+      body: map[url] ?? '',
+    });
+  }
+
+  it('summarises each document and only re-runs the one that changed', async () => {
     let calls = 0;
-    const complete: CompleteTodo = async () => {
+    let docBody = 'buy milk';
+    const complete: CompleteTodo = async ({ documents }) => {
       calls += 1;
-      return { summary: 'Do the fan.', sections: [] };
+      const text = documents[0]?.text ?? '';
+      return { title: `Title of ${text}`, summary: `Summary of ${text}`, sections: [] };
     };
     const fetcher = createTodoFetcher({
       apiKey: 'test-key',
-      loadLinks,
-      fetchText: fetchTextFor(sheetCsv),
+      loadUrls: async () => [DOC_URL, SHEET_URL],
+      fetchText: async (url) => ({
+        status: 200,
+        contentType: url === DOC_URL ? 'text/plain' : 'text/csv',
+        body: url === DOC_URL ? docBody : 'sheet body',
+      }),
       complete,
     });
 
-    const first = await fetcher({ settings, now });
-    const second = await fetcher({ settings, now, previous: first });
+    const first = (await fetcher({ settings, now })) as TodoData;
+    expect(calls).toBe(2);
+    expect(first.documents.map((entry) => entry.url)).toEqual([DOC_URL, SHEET_URL]);
 
-    expect(calls).toBe(1);
-    expect(second).toBe(first);
-  });
-
-  it('calls the model once more when the CSV changes and validates the result', async () => {
-    let calls = 0;
-    let csv = sheetCsv;
-    const complete: CompleteTodo = async () => {
-      calls += 1;
-      return {
-        summary: 'Fix the bathroom fan first.',
-        sections: [{ name: 'Home Tasks', items: [item] }],
-      };
-    };
-    const fetcher = createTodoFetcher({
-      apiKey: 'test-key',
-      loadLinks,
-      fetchText: async () => ({ status: 200, contentType: 'text/csv', body: csv }),
-      complete,
-    });
-
-    const first = await fetcher({ settings, now });
-    csv = `${sheetCsv}\nNew,Do the thing,,`;
+    docBody = 'buy milk and eggs';
     const second = (await fetcher({ settings, now, previous: first })) as TodoData;
 
-    expect(calls).toBe(2);
-    expect(second.summary).toBe('Fix the bathroom fan first.');
-    expect(second.sections[0]?.items[0]?.text).toBe('Fix bathroom fan');
-    expect(second.hash).not.toBe((first as TodoData).hash);
+    expect(calls).toBe(3);
+    const doc = second.documents.find((entry) => entry.url === DOC_URL)!;
+    const sheet = second.documents.find((entry) => entry.url === SHEET_URL)!;
+    expect(doc.hash).not.toBe(first.documents[0]!.hash);
+    expect(sheet).toBe(first.documents.find((entry) => entry.url === SHEET_URL));
+    expect(doc.error).toBeNull();
   });
 
-  it('throws on a bad model response', async () => {
-    const fetcher = createTodoFetcher({
-      apiKey: 'test-key',
-      loadLinks,
-      fetchText: fetchTextFor(sheetCsv),
-      complete: async () => ({ summary: 5 }),
+  it('records a failure without throwing and keeps the previous fields', async () => {
+    let fail = false;
+    const complete: CompleteTodo = async () => ({
+      title: 'House jobs',
+      summary: 'Fix the fan.',
+      sections: [{ name: 'Home', items: [fan] }],
     });
-
-    await expect(fetcher({ settings, now })).rejects.toThrow();
-  });
-
-  it('throws the model error so the last good value is kept', async () => {
     const fetcher = createTodoFetcher({
       apiKey: 'test-key',
-      loadLinks,
-      fetchText: fetchTextFor(sheetCsv),
-      complete: async () => {
-        throw new Error('OpenRouter responded 500');
+      loadUrls: async () => [DOC_URL, SHEET_URL],
+      fetchText: async (url) => {
+        if (url === DOC_URL && fail) {
+          throw new Error('network down');
+        }
+        return {
+          status: 200,
+          contentType: url === DOC_URL ? 'text/plain' : 'text/csv',
+          body: url === DOC_URL ? 'doc body' : 'sheet body',
+        };
       },
+      complete,
     });
 
-    await expect(fetcher({ settings, now })).rejects.toThrow(
-      'OpenRouter responded 500',
+    const first = (await fetcher({ settings, now })) as TodoData;
+    fail = true;
+    const second = (await fetcher({ settings, now, previous: first })) as TodoData;
+
+    const doc = second.documents.find((entry) => entry.url === DOC_URL)!;
+    expect(doc.error).toContain('network down');
+    expect(doc.title).toBe('House jobs');
+    expect(doc.sections).toEqual(
+      first.documents.find((entry) => entry.url === DOC_URL)!.sections,
     );
+    expect(second.documents.find((entry) => entry.url === SHEET_URL)!.error).toBeNull();
   });
 
-  it('says how to add a link when there are none, and needs a key to call the model', async () => {
-    const none = createTodoFetcher({
+  it('flags a document Google will not share', async () => {
+    const fetcher = createTodoFetcher({
       apiKey: 'test-key',
-      loadLinks: async () => [],
-      fetchText: fetchTextFor(sheetCsv),
-      complete: async () => ({ summary: '', sections: [] }),
+      loadUrls: async () => [DOC_URL],
+      fetchText: async () => ({
+        status: 401,
+        contentType: 'text/html',
+        body: '<html>Sign in</html>',
+      }),
+      complete: async () => ({ title: 't', summary: 's', sections: [] }),
     });
-    await expect(none({ settings, now })).rejects.toThrow('add one on the Settings page');
 
-    const noKey = createTodoFetcher({
-      loadLinks,
-      fetchText: fetchTextFor(sheetCsv),
-      complete: async () => ({ summary: '', sections: [] }),
+    const value = (await fetcher({ settings, now })) as TodoData;
+    expect(value.documents[0]!.error).toBe(TODO_SHARE_ERROR);
+    expect(value.documents[0]!.sections).toEqual([]);
+  });
+
+  it('records a missing key per document and never throws', async () => {
+    const fetcher = createTodoFetcher({
+      loadUrls: async () => [DOC_URL],
+      fetchText: bodies({ [DOC_URL]: 'doc body' }),
+      complete: async () => ({ title: 't', summary: 's', sections: [] }),
     });
-    await expect(noKey({ settings, now })).rejects.toThrow('OPENROUTER_API_KEY');
+
+    const value = (await fetcher({ settings, now })) as TodoData;
+    expect(value.documents[0]!.error).toContain('OPENROUTER_API_KEY');
+  });
+
+  it('returns no documents when no widget points at one', async () => {
+    const fetcher = createTodoFetcher({
+      apiKey: 'test-key',
+      loadUrls: async () => [],
+    });
+
+    expect(await fetcher({ settings, now })).toEqual({ documents: [] });
   });
 });
 
 const todoData: TodoData = {
-  hash: 'hash',
-  summary: 'Fix the bathroom fan first.',
-  sections: [
+  documents: [
     {
-      name: 'Home Tasks',
-      items: [
-        item,
-        {
-          text: 'Fix closet light',
-          detail: null,
-          tag: 'Medium',
-          who: null,
-          due: null,
-          done: false,
-        },
-        {
-          text: 'Renew insurance',
-          detail: null,
-          tag: null,
-          who: null,
-          due: null,
-          done: true,
-        },
-      ],
+      url: DOC_URL,
+      hash: 'doc-hash',
+      title: 'House jobs',
+      summary: 'Fix the fan.',
+      sections: [{ name: 'Home', items: [fan] }],
+      error: null,
     },
     {
-      name: 'Movies',
-      items: [
-        {
-          text: 'Watch The Shining',
-          detail: null,
-          tag: 'Must Watch',
-          who: null,
-          due: null,
-          done: false,
-        },
-      ],
+      url: SHEET_URL,
+      hash: 'sheet-hash',
+      title: 'Groceries',
+      summary: 'Restock the fridge.',
+      sections: [{ name: 'Shop', items: [milk] }],
+      error: null,
     },
   ],
 };
 
+const failureUrl = 'https://docs.google.com/document/d/FAIL/export?format=txt';
+
 const data: WidgetData = {
   sources: { todo: todoData },
+  settings: { timezone: 'Europe/London' },
+};
+
+const failureData: WidgetData = {
+  sources: {
+    todo: {
+      documents: [
+        {
+          url: failureUrl,
+          hash: '',
+          title: '',
+          summary: '',
+          sections: [],
+          error: TODO_SHARE_ERROR,
+        },
+      ],
+    },
+  },
   settings: { timezone: 'Europe/London' },
 };
 
@@ -204,76 +325,82 @@ async function renderTodo(
 }
 
 describe('the to-do widget', () => {
-  it('renders items, sections and a summary', async () => {
-    const drawn = await renderTodo(data, { width: 800, height: 480 });
-    expect(drawn.length).toBeGreaterThan(0);
-  });
+  it('renders the chosen document\u2019s title, summary and items only', async () => {
+    const units = buildTodoUnits(todoData.documents[0]!, true);
+    expect(units[0]).toEqual({ kind: 'header', text: 'House jobs' });
+    expect(units[1]).toEqual({ kind: 'summary', text: 'Fix the fan.' });
+    expect(units.some((unit) => unit.kind === 'item' && unit.item.text === 'Fix bathroom fan')).toBe(true);
+    expect(units.some((unit) => unit.kind === 'item' && unit.item.text === 'Buy milk')).toBe(false);
 
-  it('shows a calm state when there is nothing or no data', async () => {
-    const empty = await renderTodo(
-      { sources: { todo: { ...todoData, sections: [] } }, settings: { timezone: 'UTC' } },
-      { width: 800, height: 480 },
-    );
-    const missing = await renderTodo(
-      { sources: {}, settings: { timezone: 'UTC' } },
-      { width: 800, height: 480 },
-    );
-    const drawn = await renderTodo(data, { width: 800, height: 480 });
+    const doc = await renderTodo(data, { width: 800, height: 480 }, { url: DOC_EDIT_LINK });
+    const sheet = await renderTodo(data, { width: 800, height: 480 }, { url: SHEET_LINK });
+    expect(doc).not.toEqual(sheet);
 
-    expect(empty).not.toEqual(drawn);
-    expect(missing).not.toEqual(drawn);
-    expect(missing).not.toEqual(empty);
-  });
-
-  it('fills the height and hides what does not fit', async () => {
-    const many: TodoData = {
-      hash: 'hash',
-      summary: '',
-      sections: [
-        {
-          name: 'Home Tasks',
-          items: Array.from({ length: 40 }, (_, index) => ({
-            text: `Task number ${index}`,
-            detail: null,
-            tag: null,
-            who: null,
-            due: null,
-            done: false,
-          })),
+    const otherChanged: WidgetData = {
+      ...data,
+      sources: {
+        todo: {
+          documents: [
+            todoData.documents[0]!,
+            {
+              ...todoData.documents[1]!,
+              summary: 'A different summary.',
+              sections: [{ name: 'Other', items: [{ ...milk, text: 'Something else' }] }],
+            },
+          ],
         },
-      ],
+      },
     };
-    const tall = await renderTodo(
-      { sources: { todo: many }, settings: { timezone: 'UTC' } },
-      { width: 800, height: 480 },
-    );
-    const short = await renderTodo(
-      { sources: { todo: many }, settings: { timezone: 'UTC' } },
-      { width: 800, height: 120 },
-    );
-
-    expect(short).not.toEqual(tall);
+    const docAgain = await renderTodo(otherChanged, { width: 800, height: 480 }, {
+      url: DOC_EDIT_LINK,
+    });
+    expect(docAgain).toEqual(doc);
   });
 
-  it('honours a section filter and the summary height rule', async () => {
-    const filtered = await renderTodo(
-      data,
-      { width: 800, height: 480 },
-      { section: 'movies' },
-    );
-    const all = await renderTodo(data, { width: 800, height: 480 });
+  it('shows a prompt to paste a link when none is set', async () => {
+    const paste = await renderTodo(data, { width: 800, height: 480 });
+    const ready = await renderTodo(data, { width: 800, height: 480 }, { url: DOC_EDIT_LINK });
+    expect(paste).not.toEqual(ready);
+    expect(TODO_PASTE_MESSAGE).toContain('Paste');
+  });
+
+  it('shows a reading state before the document has an entry', async () => {
+    const reading = await renderTodo(data, { width: 800, height: 480 }, { url: MISSING_EDIT_LINK });
+    const ready = await renderTodo(data, { width: 800, height: 480 }, { url: DOC_EDIT_LINK });
+    expect(reading).not.toEqual(ready);
+    expect(TODO_READING_MESSAGE).toContain('Reading');
+  });
+
+  it('shows the error text when a document failed and has no sections', async () => {
+    const failed = await renderTodo(failureData, { width: 800, height: 480 }, {
+      url: 'https://docs.google.com/document/d/FAIL/edit',
+    });
+    const ready = await renderTodo(data, { width: 800, height: 480 }, { url: DOC_EDIT_LINK });
+    expect(failed).not.toEqual(ready);
+    expect(TODO_SHARE_ERROR).toContain('Share');
+  });
+
+  it('shows the summary from 120px tall and hides it below', async () => {
+    const tall = await renderTodo(data, { width: 800, height: 120 }, { url: DOC_EDIT_LINK });
     const tallNoSummary = await renderTodo(
-      { ...data, sources: { todo: { ...todoData, summary: '' } } },
-      { width: 800, height: 480 },
+      { ...data, sources: { todo: clearSummary(todoData) } },
+      { width: 800, height: 120 },
+      { url: DOC_EDIT_LINK },
     );
-    const shortWithSummary = await renderTodo(data, { width: 800, height: 180 });
+    const short = await renderTodo(data, { width: 800, height: 119 }, { url: DOC_EDIT_LINK });
     const shortNoSummary = await renderTodo(
-      { ...data, sources: { todo: { ...todoData, summary: '' } } },
-      { width: 800, height: 180 },
+      { ...data, sources: { todo: clearSummary(todoData) } },
+      { width: 800, height: 119 },
+      { url: DOC_EDIT_LINK },
     );
 
-    expect(filtered).not.toEqual(all);
-    expect(tallNoSummary).not.toEqual(all);
-    expect(shortWithSummary).toEqual(shortNoSummary);
+    expect(tall).not.toEqual(tallNoSummary);
+    expect(short).toEqual(shortNoSummary);
   });
 });
+
+function clearSummary(value: TodoData): TodoData {
+  return {
+    documents: value.documents.map((entry) => ({ ...entry, summary: '' })),
+  };
+}

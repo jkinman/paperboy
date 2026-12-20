@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { normaliseTodoUrl } from '../todo';
+
 export const GAUGE_PROVIDERS = ['openrouter', 'anthropic', 'grok'] as const;
 
 export type GaugeProvider = (typeof GAUGE_PROVIDERS)[number];
@@ -27,7 +29,14 @@ export const weatherSettingsSchema = z.strictObject({
 export type WeatherSettings = z.infer<typeof weatherSettingsSchema>;
 
 export const todoSettingsSchema = z.strictObject({
-  section: z.string().optional(),
+  url: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || normaliseTodoUrl(value) !== null,
+      "That isn't a Google Doc or Sheet link. Paste the link from the browser's address bar or from Share → Copy link.",
+    )
+    .optional(),
 });
 
 export type TodoSettings = z.infer<typeof todoSettingsSchema>;

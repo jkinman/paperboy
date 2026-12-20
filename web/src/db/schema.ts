@@ -168,17 +168,6 @@ export const calendarLinks = sqliteTable('calendar_links', {
 });
 export type CalendarLinkRow = typeof calendarLinks.$inferSelect;
 
-export type TodoLinkKind = 'sheet' | 'doc';
-
-export const todoLinks = sqliteTable('todo_links', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  url: text('url').notNull().unique(),
-  kind: text('kind').$type<TodoLinkKind>().notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-});
-export type TodoLinkRow = typeof todoLinks.$inferSelect;
-
 export const reporters = sqliteTable(
   'reporters',
   {
