@@ -26,14 +26,16 @@ import {
   type TodoData,
   type TodoItem,
 } from '../src/todo';
+import { documentHtmlToText } from '../src/todo/html';
+import { isSharedFetch } from '../src/todo/source';
 import { listTodoUrls } from '../src/todo/urls';
 
 const DOC_EDIT_LINK = 'https://docs.google.com/document/d/DOCID/edit';
-const DOC_URL = 'https://docs.google.com/document/d/DOCID/export?format=txt';
+const DOC_URL = 'https://docs.google.com/document/d/DOCID/export?format=html';
 const MISSING_EDIT_LINK = 'https://docs.google.com/document/d/MISSING/edit';
 const SHEET_LINK = 'https://docs.google.com/spreadsheets/d/SHEETID/edit?gid=0#gid=0';
 const SHEET_URL =
-  'https://docs.google.com/spreadsheets/d/SHEETID/export?format=csv&gid=0';
+  'https://docs.google.com/spreadsheets/d/SHEETID/htmlview/sheet?headers=false&gid=0';
 
 const settings = { ...DEFAULT_SETTINGS, timezone: 'Europe/London' };
 const now = new Date('2026-01-15T07:00:00Z');
@@ -82,6 +84,19 @@ describe('normalising a to-do link', () => {
     });
   });
 
+  it('reads published Docs and Sheets as HTML so formatting survives', () => {
+    expect(normaliseTodoUrl('https://docs.google.com/document/d/e/2PACX-doc/pub')).toEqual({
+      url: 'https://docs.google.com/document/d/e/2PACX-doc/pub',
+      kind: 'doc',
+    });
+    expect(
+      normaliseTodoUrl('https://docs.google.com/spreadsheets/d/e/2PACX-sheet/pubhtml?gid=7'),
+    ).toEqual({
+      url: 'https://docs.google.com/spreadsheets/d/e/2PACX-sheet/pubhtml?gid=7&single=true',
+      kind: 'sheet',
+    });
+  });
+
   it('rejects anything that is not a Google Doc or Sheet link', () => {
     expect(normaliseTodoUrl('https://example.com/notes')).toBeNull();
     expect(
@@ -89,6 +104,52 @@ describe('normalising a to-do link', () => {
     ).toBeNull();
     expect(normaliseTodoUrl('my list')).toBeNull();
     expect(normaliseTodoUrl('')).toBeNull();
+  });
+});
+
+describe('reading struck-through text from a document', () => {
+  it('wraps text a Google Doc styles as line-through in ~~', () => {
+    const html =
+      '<html><head><style>.c3{font-weight:700;text-decoration:line-through}.c1{color:#000}</style></head>' +
+      '<body><p class="c1"><span class="c3">Fix fan</span><span class="c1"> &amp; vent</span></p>' +
+      '<ul><li><span class="c1">Buy milk</span></li>' +
+      '<li><span style="text-decoration: line-through">Call&nbsp;Amanda</span></li></ul></body></html>';
+
+    expect(documentHtmlToText(html)).toBe('~~Fix fan~~ & vent\nBuy milk\n~~Call Amanda~~');
+  });
+
+  it('keeps each sheet row on one line and marks struck cells', () => {
+    const html =
+      '<style>.ritz .waffle .s2{color:#000}.ritz .waffle .s5{text-decoration:line-through;color:#000}</style>' +
+      '<table class="waffle"><tbody>' +
+      '<tr><th class="row-headers">1</th><td class="s2 softmerge"><div class="softmerge-inner">Must Watch</div></td><td></td><td class="s5">The Shining</td></tr>' +
+      '<tr><td class="s2">Home</td><td class="s2">Paint fence</td></tr>' +
+      '</tbody></table>';
+
+    expect(documentHtmlToText(html)).toBe('Must Watch | ~~The Shining~~\nHome | Paint fence');
+  });
+
+  it('ignores scripts, styles and comments', () => {
+    expect(
+      documentHtmlToText('<script>var a = "<p>no</p>";</script><!-- <p>no</p> --><p>yes &#x2713; &#8212;</p>'),
+    ).toBe('yes ✓ —');
+  });
+});
+
+describe('telling a shared document from a sign-in page', () => {
+  it('rejects a redirect to Google sign-in and accepts the document itself', () => {
+    expect(
+      isSharedFetch({ url: DOC_URL, status: 200, contentType: 'text/html', body: '<p>list</p>' }),
+    ).toBe(true);
+    expect(
+      isSharedFetch({
+        url: 'https://accounts.google.com/v3/signin/identifier?continue=x',
+        status: 200,
+        contentType: 'text/html',
+        body: '<p>Sign in</p>',
+      }),
+    ).toBe(false);
+    expect(isSharedFetch({ url: DOC_URL, status: 401, contentType: 'text/html', body: '' })).toBe(false);
   });
 });
 
@@ -274,6 +335,27 @@ describe('the to-do source', () => {
     expect(value.documents[0]!.error).toContain('OPENROUTER_API_KEY');
   });
 
+  it('sends struck-through items to the model marked with ~~', async () => {
+    const sent: string[] = [];
+    const fetcher = createTodoFetcher({
+      apiKey: 'test-key',
+      loadUrls: async () => [DOC_URL],
+      fetchText: async () => ({
+        url: DOC_URL,
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: '<style>.c2{text-decoration:line-through}</style><p class="c2">Fix fan</p><p>Buy milk</p>',
+      }),
+      complete: async ({ documents }) => {
+        sent.push(documents[0]?.text ?? '');
+        return { title: 't', summary: 's', sections: [] };
+      },
+    });
+
+    await fetcher({ settings, now });
+    expect(sent).toEqual(['~~Fix fan~~\nBuy milk']);
+  });
+
   it('returns no documents when no widget points at one', async () => {
     const fetcher = createTodoFetcher({
       apiKey: 'test-key',
@@ -305,7 +387,7 @@ const todoData: TodoData = {
   ],
 };
 
-const failureUrl = 'https://docs.google.com/document/d/FAIL/export?format=txt';
+const failureUrl = 'https://docs.google.com/document/d/FAIL/export?format=html';
 
 const data: WidgetData = {
   sources: { todo: todoData },

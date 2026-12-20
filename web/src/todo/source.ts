@@ -13,6 +13,7 @@ import {
   TODO_SOURCE_ID,
   TODO_TEXT_LIMIT,
 } from './constants';
+import { documentHtmlToText } from './html';
 import { normaliseTodoUrl } from './links';
 
 export const TODO_SHARE_ERROR =
@@ -60,6 +61,7 @@ export type TodoDocumentEntry = z.infer<typeof todoDocumentSchema>;
 export type TodoData = z.infer<typeof todoDataSchema>;
 
 export interface FetchedText {
+  readonly url?: string;
   readonly status: number;
   readonly contentType: string | null;
   readonly body: string;
@@ -115,7 +117,7 @@ export function createTodoFetcher(options: TodoFetcherOptions = {}): SourceFetch
           if (!isSharedFetch(fetched)) {
             return failedDocument(previousEntry, url, TODO_SHARE_ERROR);
           }
-          text = cutToLimit(fetched.body);
+          text = cutToLimit(readableText(fetched));
         } catch (cause) {
           const reason = cause instanceof Error ? cause.message : String(cause);
           return failedDocument(
@@ -182,6 +184,7 @@ function failedDocument(
 export async function fetchTextOverHttp(url: string): Promise<FetchedText> {
   const response = await fetch(url);
   return {
+    url: response.url,
     status: response.status,
     contentType: response.headers.get('content-type'),
     body: await response.text(),
@@ -254,7 +257,18 @@ export function isSharedFetch(fetched: FetchedText): boolean {
   if (fetched.status < 200 || fetched.status >= 300) {
     return false;
   }
-  return !(fetched.contentType ?? '').toLowerCase().includes('text/html');
+  if (fetched.url === undefined || fetched.url === '') {
+    return true;
+  }
+  return URL.canParse(fetched.url) && new URL(fetched.url).hostname === 'docs.google.com';
+}
+
+function readableText(fetched: FetchedText): string {
+  return isHtml(fetched) ? documentHtmlToText(fetched.body) : fetched.body;
+}
+
+function isHtml(fetched: FetchedText): boolean {
+  return (fetched.contentType ?? '').toLowerCase().includes('text/html');
 }
 
 function cutToLimit(text: string): string {
@@ -272,7 +286,8 @@ function systemPrompt(timezone: string, today: string): string {
     'At most 8 items per section and 30 overall.',
     `Write one summary sentence of 120 characters or fewer saying what matters most right now.`,
     `Give the document a short title of 40 characters or fewer naming the list itself.`,
-    `A tick, “x”, “yes”, “done” or a struck-through word means the item is done. A person’s name or initials become who.`,
+    `Text wrapped in ~~ like ~~this~~ was struck through in the document: an item struck through there is done.`,
+    `A tick, “x”, “yes” or “done” also means the item is done. A person’s name or initials become who.`,
     `Turn relative or loose dates into an ISO YYYY-MM-DD date using today, ${today}, in ${timezone}.`,
     'Give each section a clean title with no emoji, and give each item a short group or priority label as tag.',
     'Keep detail to one short note. Never invent anything that is not in the document.',

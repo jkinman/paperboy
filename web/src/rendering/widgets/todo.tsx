@@ -7,7 +7,7 @@ import {
   type TodoItem,
 } from '../../todo';
 import type { Widget, WidgetData, WidgetSize } from '../types';
-import { BAND_HEIGHT, DARK, ellipsis, EmptyPanel, gutter, INK, LIGHT, PAPER, Panel, Pill } from './kit';
+import { BAND_HEIGHT, DARK, ellipsis, EmptyPanel, gutter, INK, PAPER, Panel, Pill, SectionLabel } from './kit';
 
 const BODY_PAD_Y = 10;
 const COLUMN_GAP = 20;
@@ -31,16 +31,16 @@ type Unit =
 export const todoWidget: Widget = (data, size, settings) => {
   const url = urlSetting(settings);
   if (url === null) {
-    return <EmptyPanel label="To do" message={TODO_PASTE_MESSAGE} size={size} />;
+    return <EmptyPanel label="Document" message={TODO_PASTE_MESSAGE} size={size} />;
   }
 
   const todo = readTodo(data);
   const entry = todo?.documents.find((document) => document.url === url) ?? null;
   if (entry === null) {
-    return <EmptyPanel label="To do" message={TODO_READING_MESSAGE} size={size} />;
+    return <EmptyPanel label="Document" message={TODO_READING_MESSAGE} size={size} />;
   }
   if (entry.error !== null && entry.sections.length === 0) {
-    return <EmptyPanel label={entry.title || 'To do'} message={entry.error} size={size} />;
+    return <EmptyPanel label={entry.title || 'Document'} message={entry.error} size={size} />;
   }
 
   const doneCount = entry.sections.reduce(
@@ -56,15 +56,17 @@ export const todoWidget: Widget = (data, size, settings) => {
   const showSummary = size.height >= SUMMARY_MIN_HEIGHT;
   const units = buildTodoUnits(entry, showSummary).slice(1);
   const columns = size.width > TWO_COLUMN_MIN_WIDTH ? 2 : 1;
-  const capacity = size.height - BAND_HEIGHT - BODY_PAD_Y * 2 - FOOTER_HEIGHT;
-  const { placed, hiddenItems } = packUnits(units, columns, capacity);
+  const body = size.height - BAND_HEIGHT - BODY_PAD_Y * 2;
+  const unfooted = packUnits(units, columns, body);
+  const footed = unfooted.hiddenItems > 0 || entry.error !== null;
+  const { placed, hiddenItems } = footed ? packUnits(units, columns, body - FOOTER_HEIGHT) : unfooted;
   const visible = placed.filter((column) => column.length > 0);
-  const label = entry.title || 'To do';
+  const label = entry.title || 'Document';
 
   return (
     <Panel
       label={label}
-      meta={narrow ? `${openCount} open` : `${openCount} open · ${doneCount} done`}
+      meta={narrow ? null : doneCount > 0 ? `${openCount} open · ${doneCount} done` : `${openCount} open`}
       size={size}
       padding={`${BODY_PAD_Y}px ${gutter(size)}px`}
     >
@@ -98,23 +100,24 @@ export const todoWidget: Widget = (data, size, settings) => {
           </div>
         ))}
       </div>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-end',
-          height: FOOTER_HEIGHT,
-          flexShrink: 0,
-          borderTop: `2px solid ${INK}`,
-          fontSize: 13,
-          fontWeight: 600,
-          color: DARK,
-        }}
-      >
-        <span>{hiddenItems > 0 ? `+${hiddenItems} more` : ''}</span>
-        {entry.error === null ? null : <span style={{ color: INK }}>Last update failed</span>}
-        <span>{narrow ? '' : `${doneCount} done`}</span>
-      </div>
+      {footed ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-end',
+            height: FOOTER_HEIGHT,
+            flexShrink: 0,
+            borderTop: `2px solid ${INK}`,
+            fontSize: 13,
+            fontWeight: 600,
+            color: DARK,
+          }}
+        >
+          <span>{hiddenItems > 0 ? `+${hiddenItems} more` : ''}</span>
+          {entry.error === null ? null : <span style={{ color: INK }}>Last update failed</span>}
+        </div>
+      ) : null}
     </Panel>
   );
 };
@@ -126,17 +129,16 @@ function UnitView({ unit, today, size }: { unit: Unit; today: string; size: Widg
         style={{
           display: 'flex',
           height: HEADER_HEIGHT,
+          boxSizing: 'border-box',
           alignItems: 'flex-end',
           paddingBottom: 4,
           flexShrink: 0,
-          fontSize: 12,
-          fontWeight: 800,
-          letterSpacing: 1.4,
-          textTransform: 'uppercase',
-          ...ellipsis,
+          overflow: 'hidden',
         }}
       >
-        {unit.text}
+        <SectionLabel>
+          <span style={ellipsis}>{unit.text}</span>
+        </SectionLabel>
       </div>
     );
   }
@@ -146,6 +148,7 @@ function UnitView({ unit, today, size }: { unit: Unit; today: string; size: Widg
         style={{
           display: 'block',
           height: SUMMARY_HEIGHT,
+          boxSizing: 'border-box',
           lineClamp: 2,
           overflow: 'hidden',
           flexShrink: 0,
@@ -186,18 +189,7 @@ function ItemView({ item, today, size }: { item: TodoItem; today: string; size: 
         overflow: 'hidden',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 16,
-          height: 16,
-          flexShrink: 0,
-          border: `2px solid ${item.done ? LIGHT : INK}`,
-          backgroundColor: item.done ? LIGHT : PAPER,
-        }}
-      />
+      <Checkbox done={item.done} />
       <div
         style={{
           display: 'flex',
@@ -206,7 +198,7 @@ function ItemView({ item, today, size }: { item: TodoItem; today: string; size: 
           minWidth: 0,
           fontSize: narrow ? 15 : 18,
           fontWeight: item.done ? 400 : 600,
-          color: item.done ? LIGHT : INK,
+          color: item.done ? DARK : INK,
           textDecoration: item.done ? 'line-through' : 'none',
           ...ellipsis,
         }}
@@ -215,10 +207,33 @@ function ItemView({ item, today, size }: { item: TodoItem; today: string; size: 
       </div>
       {overdue && due !== null ? <Pill small={narrow}>{narrow ? 'Late' : `Late · ${due}`}</Pill> : null}
       {meta === '' || narrow ? null : (
-        <div style={{ display: 'flex', flexShrink: 0, fontSize: 13, color: item.done ? LIGHT : DARK }}>
+        <div style={{ display: 'flex', flexShrink: 0, fontSize: 13, color: DARK }}>
           {meta}
         </div>
       )}
+    </div>
+  );
+}
+
+function Checkbox({ done }: { done: boolean }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 16,
+        height: 16,
+        flexShrink: 0,
+        border: `2px solid ${done ? DARK : INK}`,
+        backgroundColor: done ? DARK : PAPER,
+      }}
+    >
+      {done ? (
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          <path d="M2 6.5 L5 9.5 L10.5 3" fill="none" stroke={PAPER} strokeWidth="2.4" />
+        </svg>
+      ) : null}
     </div>
   );
 }
@@ -252,25 +267,27 @@ function packUnits(
   let column = 0;
   let height = 0;
   let hiddenItems = 0;
+  let section: string | null = null;
 
   for (const unit of units) {
+    if (unit.kind === 'header') {
+      section = unit.text;
+    }
     const unitHeight = heightOf(unit);
     const needed = unit.kind === 'header' ? unitHeight + ITEM_HEIGHT : unitHeight;
+    if (column < columns && height + needed > capacity) {
+      column += 1;
+      height = 0;
+      if (column < columns && unit.kind === 'item' && section !== null) {
+        placed[column]!.push({ kind: 'header', text: section });
+        height += HEADER_HEIGHT;
+      }
+    }
     if (column >= columns) {
       if (unit.kind === 'item') {
         hiddenItems += 1;
       }
       continue;
-    }
-    if (height + needed > capacity) {
-      column += 1;
-      height = 0;
-      if (column >= columns) {
-        if (unit.kind === 'item') {
-          hiddenItems += 1;
-        }
-        continue;
-      }
     }
     placed[column]!.push(unit);
     height += unitHeight;

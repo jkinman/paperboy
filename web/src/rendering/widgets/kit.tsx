@@ -55,7 +55,7 @@ export function Band({
         textTransform: 'uppercase',
       }}
     >
-      <span style={{ flexShrink: 0 }}>{label}</span>
+      <span style={{ ...ellipsis, flexShrink: 0, maxWidth: meta ? '65%' : '100%' }}>{label}</span>
       {meta ? (
         <span style={{ ...ellipsis, flexShrink: 1, minWidth: 0, fontWeight: 600 }}>{meta}</span>
       ) : null}
