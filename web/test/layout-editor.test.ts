@@ -1,18 +1,7 @@
-/**
- * The layout editor (ticket #18, web/SPEC.md → Dashboard screens → Layout
- * editor, → Layout, web/SPEC.md → Testing Decisions).
- *
- * The seam is the editor module plus the device's poll. The grid and placement
- * functions are pure, so the editor can snap a drag and refuse an overlap before
- * anything is saved; the test then saves a layout the way the editor's form
- * does and acts as the device — polling a frame — to see the change land on the
- * next poll. The preview is checked against the real frame renderer's own output
- * for the same draft, so a browser approximation could not pass.
- */
-
 import { PANEL_HEIGHT, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { storedWidgetData } from '../src/frame/inputs';
 import {
   GRID_CELL_HEIGHT,
   GRID_CELL_WIDTH,
@@ -27,11 +16,10 @@ import {
   resizeWidget,
   setWidgetSettings,
   snapBox,
-} from '../src/dashboard/layouts';
-import { storedWidgetData } from '../src/frame/inputs';
-import { toRenderLayout } from '../src/layouts';
+  toRenderLayout,
+} from '../src/layouts';
 import type { StoredWidgetInstance } from '../src/layouts/types';
-import { render, type WidgetBox } from '../src/rendering';
+import { WIDGETS, render, type WidgetBox } from '../src/rendering';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -50,7 +38,6 @@ afterEach(async () => {
   }
 });
 
-/** A stored widget instance of the registered `hello` widget, in `box`. */
 function widget(
   id: string,
   box: WidgetBox,
@@ -59,12 +46,6 @@ function widget(
   return { id, type: 'hello', box, ...extra };
 }
 
-/**
- * Seeds a layout and puts the seeded device on it the way the owner does: by
- * adding it to the device's own layout list. A device with no layouts falls
- * back to the hello layout, so the device layout is what makes an edit to this
- * layout observable.
- */
 async function deviceOn(
   api: ApiHarness,
   widgets: readonly StoredWidgetInstance[],
@@ -73,6 +54,8 @@ async function deviceOn(
   await api.dashboard.addLayout('dev', layout.id);
   return layout.id;
 }
+
+const FULL = { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT };
 
 describe('the layout grid', () => {
   it('is 4 x 3 cells of 200 x 160 that fill the 800 x 480 panel', () => {
@@ -100,7 +83,6 @@ describe('the layout grid', () => {
   });
 
   it('keeps a snapped box on the panel and at least one cell big', () => {
-    // Nudged off the top-left, and one that would run off the right edge.
     expect(snapBox({ x: -40, y: -30, w: 200, h: 160 })).toEqual({
       x: 0,
       y: 0,
@@ -113,7 +95,6 @@ describe('the layout grid', () => {
       w: 200,
       h: 160,
     });
-    // A zero-size drag still lands on a whole cell.
     expect(snapBox({ x: 0, y: 0, w: 0, h: 0 })).toEqual({
       x: 0,
       y: 0,
@@ -235,20 +216,214 @@ describe('placing widgets on the grid', () => {
   });
 });
 
+describe('the Layout editor screen', () => {
+  it('lists the layouts with their widget counts and creates a new one to edit', async () => {
+    const api = await harness();
+    const seeded = await api.seedLayout({
+      id: 'home',
+      name: 'Home',
+      widgets: [widget('a', cellsToBox({ col: 0, row: 0, cols: 1, rows: 1 }))],
+    });
+
+    const before = await api.dashboard.layouts.list();
+    expect(before.map((layout) => layout.id)).toEqual([seeded.id]);
+    expect(before[0].name).toBe('Home');
+    expect(before[0].widgetCount).toBe(1);
+    expect(before[0].updatedAt).toBeInstanceOf(Date);
+
+    const created = await api.dashboard.layouts.create('Desk');
+    expect(created.name).toBe('Desk');
+    expect(created.widgets).toEqual([]);
+
+    const listed = await api.dashboard.layouts.list();
+    expect(listed.map((layout) => layout.name)).toEqual(['Home', 'Desk']);
+
+    expect((await api.dashboard.layouts.get(created.id))?.id).toBe(created.id);
+    expect(await api.dashboard.layouts.get('missing')).toBeNull();
+
+    await api.dashboard.layouts.rename(created.id, 'Desk v2');
+    expect((await api.dashboard.layouts.get(created.id))?.name).toBe('Desk v2');
+    expect(await api.dashboard.layouts.rename('missing', 'Nope')).toBe(false);
+  });
+
+  it('offers every registered widget type to add, with a label and a default size', async () => {
+    const api = await harness();
+
+    const options = api.dashboard.layouts.options();
+
+    expect(options.map((option) => option.type).sort()).toEqual(
+      Object.keys(WIDGETS).sort(),
+    );
+    for (const option of options) {
+      expect(option.label).not.toBe('');
+      expect(option.defaultCols).toBeGreaterThanOrEqual(1);
+      expect(option.defaultRows).toBeGreaterThanOrEqual(1);
+      expect(option.defaultCols).toBeLessThanOrEqual(4);
+      expect(option.defaultRows).toBeLessThanOrEqual(3);
+      expect(Array.isArray(option.settingsFields)).toBe(true);
+      expect(option.settingsHelp).not.toBe('');
+    }
+
+    expect(options.some((option) => option.type === 'weather-precipitation')).toBe(
+      false,
+    );
+    const weather = options.find((option) => option.type === 'weather');
+    expect(weather).toEqual(
+      expect.objectContaining({
+        label: 'Weather',
+        defaultCols: 4,
+        defaultRows: 3,
+      }),
+    );
+    expect(weather?.settingsFields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showIcon',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showTemperature',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'checkbox',
+          name: 'showPrecipitation',
+          defaultValue: true,
+        }),
+        expect.objectContaining({
+          kind: 'select',
+          name: 'precipitationStyle',
+          defaultValue: 'curve',
+          choices: [
+            { value: 'curve', label: 'Curve' },
+            { value: 'bars', label: 'Bars' },
+            { value: 'line', label: 'Line' },
+          ],
+        }),
+      ]),
+    );
+
+    const gauge = options.find((option) => option.type === 'gauge');
+    expect(gauge?.settingsFields).toEqual([
+      expect.objectContaining({
+        kind: 'select',
+        name: 'provider',
+        choices: expect.arrayContaining([
+          expect.objectContaining({ value: 'openrouter' }),
+          expect.objectContaining({ value: 'anthropic' }),
+        ]),
+      }),
+    ]);
+  });
+
+  it('re-renders the device on a settings-only edit', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'full',
+      name: 'Full',
+      widgets: [
+        widget('gauge', FULL, {
+          type: 'gauge',
+          settings: { provider: 'openrouter' },
+        }),
+      ],
+    });
+    await api.dashboard.addLayout('dev', layout.id);
+
+    const before = await api.device().getFrame();
+
+    const saved = await api.dashboard.layouts.save(layout.id, [
+      widget('gauge', FULL, { type: 'gauge', settings: { provider: 'anthropic' } }),
+    ]);
+    expect(saved.ok).toBe(true);
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(200);
+    expect(after.etag).not.toBe(before.etag);
+  });
+
+  it('saves Weather display choices and re-renders when they change', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'weather-layout',
+      name: 'Weather',
+      widgets: [
+        widget('weather', FULL, {
+          type: 'weather',
+          settings: { showIcon: false },
+        }),
+      ],
+    });
+    await api.dashboard.addLayout('dev', layout.id);
+    const before = await api.device().getFrame();
+
+    const settings = {
+      showIcon: false,
+      showPrecipitation: true,
+      precipitationStyle: 'line',
+    };
+    const saved = await api.dashboard.layouts.save(layout.id, [
+      widget('weather', FULL, { type: 'weather', settings }),
+    ]);
+    expect(saved.ok).toBe(true);
+    if (saved.ok) {
+      expect(saved.layout.widgets[0].settings).toEqual(settings);
+    }
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(200);
+    expect(after.etag).not.toBe(before.etag);
+  });
+
+  it('refuses invalid per-widget settings before writing anything', async () => {
+    const api = await harness();
+    const layout = await api.seedLayout({
+      id: 'full',
+      name: 'Full',
+      widgets: [
+        widget('gauge', FULL, {
+          type: 'gauge',
+          settings: { provider: 'openrouter' },
+        }),
+      ],
+    });
+    await api.dashboard.addLayout('dev', layout.id);
+    const before = await api.device().getFrame();
+
+    const rejected = await api.dashboard.layouts.save(layout.id, [
+      widget('gauge', FULL, { type: 'gauge', settings: { provider: 'clog' } }),
+    ]);
+    expect(rejected).toEqual(
+      expect.objectContaining({
+        ok: false,
+        reason: 'invalidSettings',
+        id: 'gauge',
+      }),
+    );
+
+    const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
+    expect(after.status).toBe(304);
+  });
+});
+
 describe('saving a layout updates devices on their next poll', () => {
   it('re-renders the device showing an edited layout', async () => {
     const api = await harness();
-    const layoutId = await deviceOn(api, [
-      widget('hello', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }),
-    ]);
+    const layoutId = await deviceOn(api, [widget('hello', FULL)]);
 
     const before = await api.device().getFrame();
     expect(before.status).toBe(200);
     expect(before.refresh).toBe('full');
 
-    // The editor saves the same widget, resized to the right half of the panel.
     const saved = await api.dashboard.layouts.save(layoutId, [
-      widget('hello', { x: PANEL_WIDTH / 2, y: 0, w: PANEL_WIDTH / 2, h: PANEL_HEIGHT }),
+      widget('hello', {
+        x: PANEL_WIDTH / 2,
+        y: 0,
+        w: PANEL_WIDTH / 2,
+        h: PANEL_HEIGHT,
+      }),
     ]);
     expect(saved.ok).toBe(true);
 
@@ -260,9 +435,7 @@ describe('saving a layout updates devices on their next poll', () => {
 
   it('refuses overlapping widgets, leaving the device frame unchanged', async () => {
     const api = await harness();
-    const layoutId = await deviceOn(api, [
-      widget('hello', { x: 0, y: 0, w: PANEL_WIDTH, h: PANEL_HEIGHT }),
-    ]);
+    const layoutId = await deviceOn(api, [widget('hello', FULL)]);
     const before = await api.device().getFrame();
 
     const clash = await api.dashboard.layouts.save(layoutId, [
@@ -275,7 +448,6 @@ describe('saving a layout updates devices on their next poll', () => {
       conflicts: ['a', 'b'],
     });
 
-    // Nothing was written, so the device still has nothing new to draw.
     const after = await api.device().getFrame({ ifNoneMatch: before.etag! });
     expect(after.status).toBe(304);
   });
@@ -291,17 +463,17 @@ describe('the editor preview is the real server-rendered frame', () => {
 
     const preview = await api.dashboard.layouts.preview(widgets);
 
-    // The renderer, called directly with the same draft and stored widget data,
-    // produces the same bytes: the preview is the panel image, not a mock-up.
     const data = await storedWidgetData(api.deps.db, api.clock.now());
     const direct = await render(toRenderLayout({ id: 'preview', widgets }), data);
     expect(preview.png).toEqual(direct.png);
     expect(preview.gray2).toEqual(direct.gray2);
     expect(preview.bw1).toEqual(direct.bw1);
-
-    // And it is a real PNG (magic bytes), not a browser approximation.
     expect(Array.from(preview.png.subarray(0, 8))).toEqual([
       137, 80, 78, 71, 13, 10, 26, 10,
     ]);
+
+    const png = await api.dashboard.layouts.previewPng(widgets);
+    expect(Buffer.from(png, 'base64')).toEqual(Buffer.from(direct.png));
+    expect(png.startsWith('data:image/png;base64,')).toBe(false);
   });
 });

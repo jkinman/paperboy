@@ -13,7 +13,7 @@ import {
   type GrokBotUsage,
 } from '../../sources/grokbot';
 import type { Widget, WidgetData } from '../types';
-import { formatInstant, gaugesFrom, percentLeft } from './gauge';
+import { formatInstant, gaugesFrom, percentLeft, resetLine } from './gauge';
 
 const MUTED = '#4a4a4a';
 
@@ -101,12 +101,7 @@ function AllowanceRow({
     <PercentRow
       name={name}
       percent={percentLeft(gauge)}
-      reset={gauge.resetsAt === null ? '' : `resets ${formatInstant(gauge.resetsAt, timezone)}`}
-      empty={
-        gauge.warning && gauge.projection !== null
-          ? `empty ${formatInstant(gauge.projection, timezone)}`
-          : null
-      }
+      reset={resetLine(gauge, timezone)}
     />
   );
 }
@@ -115,12 +110,10 @@ function PercentRow({
   name,
   percent,
   reset,
-  empty,
 }: {
   name: string;
   percent: number;
   reset: string;
-  empty: string | null;
 }) {
   return (
     <div style={{ ...row, gap: 16 }}>
@@ -131,21 +124,6 @@ function PercentRow({
       <Bar fraction={percent / 100} />
       <div style={{ display: 'flex', flexDirection: 'column', width: 190 }}>
         <div style={{ fontSize: 20 }}>{reset}</div>
-        {empty === null ? null : (
-          <div
-            style={{
-              display: 'flex',
-              alignSelf: 'flex-start',
-              padding: '1px 8px',
-              backgroundColor: '#000000',
-              color: '#ffffff',
-              fontSize: 18,
-              fontWeight: 600,
-            }}
-          >
-            {empty}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -207,7 +185,7 @@ function GrokBotRows({
           weekly limit not connected: add GROKBOT_SUPABASE_URL and GROKBOT_SUPABASE_KEY
         </div>
       ) : (
-        <PercentRow name="Weekly" percent={left} reset={reset} empty={null} />
+        <PercentRow name="Weekly" percent={left} reset={reset} />
       )}
       {grokBot === null ? null : <div style={{ ...row, fontSize: 19 }}>{botLine(grokBot)}</div>}
       <div style={{ ...row, fontSize: 19, color: MUTED }}>{creditLine(grokBot, grok)}</div>

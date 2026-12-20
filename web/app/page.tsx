@@ -1,11 +1,3 @@
-/**
- * The dashboard's overview page (web/SPEC.md → Dashboard screens).
- *
- * The root is the first screen behind sign-in; from here the owner reaches the
- * Devices page and, shortly, the emulator. Later tickets add sources, reporters
- * and settings alongside them.
- */
-
 import Link from 'next/link';
 
 import { DashboardShell } from '@/components/dashboard-shell';

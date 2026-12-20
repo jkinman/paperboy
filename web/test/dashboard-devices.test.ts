@@ -1,19 +1,7 @@
-/**
- * The Devices page's pair-by-code (ticket #6, web/SPEC.md → Dashboard screens →
- * Devices, web/SPEC.md → Testing Decisions).
- *
- * The seam is the dashboard's own action, exercised the way the spec says: the
- * owner's action runs against the real module and database, then the test acts
- * as the device — it posts its waiting code, collects its token and polls a
- * frame — and finally reads the page's device list back. Nothing reaches into
- * the database directly.
- */
-
 import { statusSchema, type PairRequest } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { DEV_DEVICE_ID } from '../src/db/seed';
-import { hashToken } from '../src/device/tokens';
 import { createApiHarness, type ApiHarness } from './api-harness';
 
 const open: ApiHarness[] = [];
@@ -32,14 +20,12 @@ afterEach(async () => {
   }
 });
 
-/** A fresh unit asking to pair, with firmware and the only panel v1 allows. */
 const A_DEVICE = {
   hwId: 'hw-6a6b7c8d',
   fw: '0.1.0',
   panel: 'uc8179-800x480',
 } as const;
 
-/** Posts as a waiting device and returns the code it is showing. */
 async function codeOnScreen(api: ApiHarness): Promise<string> {
   const attempt = await api.pair(A_DEVICE);
   expect(attempt.status).toBe(202);
@@ -47,7 +33,6 @@ async function codeOnScreen(api: ApiHarness): Promise<string> {
   return attempt.pairingCode!;
 }
 
-/** Pairs a fresh device through the dashboard and returns its credential. */
 async function pairDevice(
   api: ApiHarness,
   request: PairRequest,
@@ -62,7 +47,6 @@ async function pairDevice(
   return { deviceId: paired.deviceId!, token: paired.token! };
 }
 
-/** A status report with hardware-looking telemetry plus a log line. */
 const REPORTED_STATUS = statusSchema.parse({
   fw: '0.2.0',
   awakeMs: 4200,
@@ -91,8 +75,6 @@ describe('Devices page: pair by code', () => {
 
     expect(await api.dashboard.pairByCode(code)).toMatchObject({ ok: true });
 
-    // The row (and hashed token) is minted when the device collects on its next
-    // post, so only now does the device exist to be listed.
     const paired = await api.pair(A_DEVICE);
     expect(paired.status).toBe(200);
 
@@ -102,7 +84,6 @@ describe('Devices page: pair by code', () => {
     expect(added!.name).toBe('New device');
     expect(added!.lastSeenAt).toBeNull();
 
-    // The token the device collected actually polls a frame.
     const frame = await api.device({ token: paired.token! }).getFrame();
     expect(frame.status).toBe(200);
   });
@@ -331,7 +312,7 @@ describe('Devices page: browser Device presentation', () => {
       lastError: 'wifi: disconnected',
       log: ['wake: timer 60s'],
     });
-    expect(emulatorRow.emulatorHref).toBe('/emulator/emu-presentation');
+    expect(emulatorRow.emulatorHref).toBe('/emulator');
   });
 
   it('keeps hardware rows unlabelled with full telemetry and no emulator link', async () => {
@@ -346,73 +327,5 @@ describe('Devices page: browser Device presentation', () => {
     expect(hardware.showsHardwareTelemetry).toBe(true);
     expect(hardware.emulatorHref).toBeNull();
     expect(hardware.status).toEqual(REPORTED_STATUS);
-  });
-});
-
-describe('Devices page: Open in browser', () => {
-  it('mints one view link and returns its /display/<id> URL with the token and name in the fragment', async () => {
-    const api = await harness();
-
-    const href = await api.dashboard.openInBrowser(DEV_DEVICE_ID);
-
-    expect(href).not.toBeNull();
-    expect(href).toMatch(`/display/${DEV_DEVICE_ID}#`);
-    const links = await api.viewLinks.list(DEV_DEVICE_ID);
-    expect(links).toHaveLength(1);
-
-    const params = new URLSearchParams(href!.slice(href!.indexOf('#') + 1));
-    const token = params.get('k')!;
-    expect(hashToken(token)).toBe(links[0]!.tokenHash);
-    // The Device's name rides beside the token so the view can name itself.
-    expect(params.get('n')).toBe('Development device');
-    expect((await api.view(token).getFrame()).status).toBe(200);
-  });
-
-  it('returns null for a device that is not there and mints nothing', async () => {
-    const api = await harness();
-
-    expect(await api.dashboard.openInBrowser('no-such-device')).toBeNull();
-    expect(await api.viewLinks.list('no-such-device')).toHaveLength(0);
-  });
-});
-
-describe('Devices page: view links in the list', () => {
-  it("carries each device's links, oldest first, with created and used times and no token hash", async () => {
-    const api = await harness();
-    const first = await api.viewLinks.mint(DEV_DEVICE_ID);
-    api.clock.advance(60_000);
-    const second = await api.viewLinks.mint(DEV_DEVICE_ID);
-    await api.view(second.token).getFrame();
-
-    const device = (await api.dashboard.listDevices()).find(
-      (row) => row.id === DEV_DEVICE_ID,
-    )!;
-
-    expect(device.viewLinks.map((link) => link.id)).toEqual([
-      first.id,
-      second.id,
-    ]);
-    expect(device.viewLinks[0]).toMatchObject({
-      id: first.id,
-      createdAt: new Date('2026-01-01T00:00:00.000Z'),
-      lastUsedAt: null,
-    });
-    expect(device.viewLinks[1]).toMatchObject({
-      id: second.id,
-      createdAt: new Date('2026-01-01T00:01:00.000Z'),
-      lastUsedAt: new Date('2026-01-01T00:01:00.000Z'),
-    });
-    // The plaintext token and its hash never leave the store.
-    expect(device.viewLinks[0]).not.toHaveProperty('tokenHash');
-  });
-
-  it('has an empty list for a device with no links', async () => {
-    const api = await harness();
-
-    const device = (await api.dashboard.listDevices()).find(
-      (row) => row.id === DEV_DEVICE_ID,
-    )!;
-
-    expect(device.viewLinks).toEqual([]);
   });
 });

@@ -1,10 +1,3 @@
-/**
- * The frame renderer: the public entry point widgets, the dashboard preview and
- * the frame service all use.
- *
- * `render(layout, widgetData, options) → { png, gray2, bw1 }`
- */
-
 export { render } from './render';
 export { Badge } from './badge';
 export { helloLayout } from './layouts/hello';
@@ -12,13 +5,11 @@ export { gaugesLayout } from './layouts/gauges';
 export { weatherLayout } from './layouts/weather';
 export { openRouterModelsLayout } from './layouts/openrouter-models';
 export {
-  formatInstant,
-  gaugeSparklineWidget,
   gaugeWidget,
   gaugesFrom,
   percentLeft,
   primaryGauge,
-  projectionLine,
+  resetLine,
   secondaryGauge,
 } from './widgets/gauge';
 export { helloWidget } from './widgets/hello';

@@ -1,20 +1,9 @@
-/**
- * Dashboard access (ticket #6, web/SPEC.md → Stack → Auth).
- *
- * Sign-in is GitHub restricted to the owner's account. The decision the server
- * makes — is this GitHub login the owner? — and the routes that decision guards
- * are pure functions, tested here without a browser, GitHub or the network.
- * Next's own routing and the Auth.js handler are wired in `proxy.ts` and
- * `app/api/auth/[...nextauth]/route.ts` from these same functions.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { createAuthConfig } from '../src/auth/config';
 import { isAllowedOwner, ownerLogins } from '../src/auth/owner';
 import { isProtectedPath } from '../src/auth/paths';
 
-/** Calls the real Auth.js `signIn` callback with a GitHub profile. */
 async function signInVerdict(
   env: Readonly<Record<string, string | undefined>>,
   profile: unknown,
@@ -71,9 +60,6 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/layouts')).toBe(true);
     expect(isProtectedPath('/settings')).toBe(true);
     expect(isProtectedPath('/emulator')).toBe(true);
-    expect(isProtectedPath('/emulator/emu-abc123')).toBe(true);
-    expect(isProtectedPath('/emulator/emu-1b4e28ba-2fa1')).toBe(true);
-    expect(isProtectedPath('/emulator/emu-1234')).toBe(true);
   });
 
   it('leaves the public browser display routes and their assets open', () => {

@@ -1,12 +1,5 @@
 'use client';
 
-/**
- * The Devices page's pair-by-code form (web/SPEC.md → Dashboard screens →
- * Devices). A client component because `useActionState` tracks the submit's
- * pending state and shows the result without a full reload; the work itself
- * happens in the server action.
- */
-
 import { useActionState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';

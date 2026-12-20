@@ -40,22 +40,6 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
-    "grill-me": {
-      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
-      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
-      "installMode": "copy",
-      "skillPath": "skills/productivity/grill-me/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
-    "grill-with-docs": {
-      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
-      "computedHash": "02e258f41d210f9b2e7cce9faf62b3c59e8fcebe5d2736369c3cd07d471324f8",
-      "installMode": "copy",
-      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
     "grilling": {
       "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
       "computedHash": "d5a97de4772ce8bd340be2870235fe94a0c97ec19cfb33f1d9459d59a9dbbd40",
@@ -69,14 +53,6 @@
       "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
       "installMode": "copy",
       "skillPath": "skills/productivity/handoff/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
-    "implement": {
-      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
-      "computedHash": "abe188a500831f368a485445255512b072da7c136d9be3ff3bc20c23b6109ee8",
-      "installMode": "copy",
-      "skillPath": "skills/engineering/implement/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
@@ -125,14 +101,6 @@
       "computedHash": "b8a9784599cae6ee8fcb214ae02ed857a1b36503ea1bc82bbe9fd8c149a87aaf",
       "installMode": "copy",
       "skillPath": "skills/engineering/retro/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
-    "setup-matt-pocock-skills": {
-      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
-      "computedHash": "aaebb918fccc4e490ccae386dfd35e9eb6064b803ca49143b03f8117dc657244",
-      "installMode": "copy",
-      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
     },

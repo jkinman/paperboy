@@ -1,14 +1,3 @@
-/**
- * The Claude plan-usage source (web/SPEC.md → v1 sources and widgets → AI
- * gauges).
- *
- * The server probes the Messages API with a `claude setup-token` token and reads
- * the account's usage from the `anthropic-ratelimit-unified-*` response headers.
- * The headers below are recorded from a real probe (2026-12-19), so the tests
- * run offline: the fetcher's `fetch` is injected and the cron runs through the
- * API harness.
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -31,7 +20,6 @@ afterEach(async () => {
   }
 });
 
-/** The usage headers of a recorded probe: 2% of the 5-hour, 27% of the week. */
 const RECORDED_HEADERS = {
   'anthropic-ratelimit-unified-status': 'allowed',
   'anthropic-ratelimit-unified-5h-status': 'allowed',
@@ -158,7 +146,6 @@ describe('the Claude source through the server', () => {
     const week = gauges.find((gauge) => gauge.id === 'anthropic.week')!;
     expect(week.label).toBe('Weekly');
     expect(week.capacity).toBe(100);
-    // The gauge shows what is left, never what is used.
     expect(week.remaining).toBe(73);
     expect(week.resetsAt?.toISOString()).toBe('2026-12-21T13:00:00.000Z');
     const short = gauges.find((gauge) => gauge.id === 'anthropic.5h')!;

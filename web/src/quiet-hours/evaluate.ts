@@ -1,38 +1,11 @@
-/**
- * Quiet-hours evaluation (web/SPEC.md → Quiet hours).
- *
- * The owner writes windows in their own timezone ("quiet hours 22:00–07:00"),
- * so evaluation reads the wall clock in the configured IANA zone first and only
- * then compares minutes of the day. Everything here is a pure function of `now`
- * and the stored windows — apart from the window reads themselves — so a poll
- * is deterministic under the injected clock, and no state is written just to
- * answer "is quiet hours open now".
- */
-
 import type { Db } from '../db/client';
-import { readSettings } from '../settings/settings';
-import { listQuietHours, type QuietHoursRecord } from './store';
-import { includesDay, type TimeWindow, type Weekday } from './types';
+import { readSettings, type QuietHoursSetting } from '../settings/settings';
 
-/** The local calendar/time view of an instant in one timezone. */
 export interface ZonedTime {
   readonly year: number;
-  /** 1 = January … 12 = December. */
   readonly month: number;
   readonly day: number;
-  /** 0 = Monday … 6 = Sunday. */
-  readonly weekday: Weekday;
-  /** Minutes since local midnight (0 … 1439). */
   readonly minutes: number;
-}
-
-/** A quiet-hours window that is open now, and when it closes. */
-export interface ActiveQuietHours {
-  readonly window: QuietHoursRecord;
-  /** The instant the window closes, in UTC. */
-  readonly endsAt: Date;
-  /** Whole-ish seconds from now until {@link endsAt}, at least 1. */
-  readonly secondsUntilEnd: number;
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -64,7 +37,6 @@ interface WallClock {
   readonly second: number;
 }
 
-/** The wall-clock reading of `at` in `timeZone`, from `Intl`. */
 function wallClock(timeZone: string, at: Date): WallClock {
   const parts = formatterFor(timeZone).formatToParts(at);
   const value = (type: string): number => {
@@ -75,14 +47,12 @@ function wallClock(timeZone: string, at: Date): WallClock {
     year: value('year'),
     month: value('month'),
     day: value('day'),
-    // `h23` can still render midnight as 24 in some engines; fold it back.
     hour: value('hour') % 24,
     minute: value('minute'),
     second: value('second'),
   };
 }
 
-/** `timeZone`'s offset from UTC at `at`, in milliseconds (east is positive). */
 function offsetMs(timeZone: string, at: Date): number {
   const wall = wallClock(timeZone, at);
   const asUtc = Date.UTC(
@@ -96,25 +66,16 @@ function offsetMs(timeZone: string, at: Date): number {
   return asUtc - (at.getTime() - at.getMilliseconds());
 }
 
-/** The wall-clock reading of `now` in `timeZone`. */
 export function readZonedTime(now: Date, timeZone: string): ZonedTime {
   const wall = wallClock(timeZone, now);
-  const jsDay = new Date(
-    Date.UTC(wall.year, wall.month - 1, wall.day),
-  ).getUTCDay();
   return {
     year: wall.year,
     month: wall.month,
     day: wall.day,
-    weekday: ((jsDay + 6) % 7) as Weekday,
     minutes: wall.hour * 60 + wall.minute,
   };
 }
 
-/**
- * The instant with this local wall-clock time in `timeZone`. The offset is read
- * twice so a value near a daylight-saving change still lands on the right side.
- */
 export function instantAtLocal(
   timeZone: string,
   year: number,
@@ -136,92 +97,65 @@ export function instantAtLocal(
   return new Date(instant);
 }
 
-/** Whether `window` is open at `zoned`; crossing windows check the day before. */
-export function windowContains(window: TimeWindow, zoned: ZonedTime): boolean {
-  if (window.startMinute === window.endMinute) {
+export function quietHoursContains(
+  setting: QuietHoursSetting,
+  minutes: number,
+): boolean {
+  if (setting.startMinute === setting.endMinute) {
     return false;
   }
-  if (window.startMinute < window.endMinute) {
-    return (
-      includesDay(window.days, zoned.weekday) &&
-      zoned.minutes >= window.startMinute &&
-      zoned.minutes < window.endMinute
-    );
+  if (setting.startMinute < setting.endMinute) {
+    return minutes >= setting.startMinute && minutes < setting.endMinute;
   }
-  const previous = ((zoned.weekday + 6) % 7) as Weekday;
-  return (
-    (includesDay(window.days, zoned.weekday) &&
-      zoned.minutes >= window.startMinute) ||
-    (includesDay(window.days, previous) && zoned.minutes < window.endMinute)
-  );
+  return minutes >= setting.startMinute || minutes < setting.endMinute;
 }
 
-/** The instant the open `window` that contains `zoned` closes. */
-export function windowEndsAt(
-  window: TimeWindow,
+function quietHoursEndsAt(
+  setting: QuietHoursSetting,
   zoned: ZonedTime,
   now: Date,
   timeZone: string,
 ): Date {
-  const crosses = window.startMinute > window.endMinute;
-  const endWeekday =
-    crosses && zoned.minutes >= window.startMinute
-      ? (((zoned.weekday + 1) % 7) as Weekday)
-      : zoned.weekday;
-  const daysAhead = (endWeekday - zoned.weekday + 7) % 7;
-  const date = new Date(Date.UTC(zoned.year, zoned.month - 1, zoned.day));
-  date.setUTCDate(date.getUTCDate() + daysAhead);
-
   let end = instantAtLocal(
     timeZone,
-    date.getUTCFullYear(),
-    date.getUTCMonth() + 1,
-    date.getUTCDate(),
-    window.endMinute,
+    zoned.year,
+    zoned.month,
+    zoned.day,
+    setting.endMinute,
   );
   if (end.getTime() <= now.getTime()) {
+    const nextDay = new Date(Date.UTC(zoned.year, zoned.month - 1, zoned.day + 1));
     end = instantAtLocal(
       timeZone,
-      date.getUTCFullYear(),
-      date.getUTCMonth() + 1,
-      date.getUTCDate() + 1,
-      window.endMinute,
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      setting.endMinute,
     );
   }
   return end;
 }
 
-/** The quiet-hours window open at `now`, with when it closes. */
-export async function activeQuietHours(
-  db: Db,
+export function quietHoursSecondsRemaining(
+  setting: QuietHoursSetting,
   now: Date,
   timeZone: string,
-): Promise<ActiveQuietHours | null> {
-  const windows = await listQuietHours(db);
-  const zoned = readZonedTime(now, timeZone);
-  const matching = windows.filter((window) => windowContains(window, zoned));
-  if (matching.length === 0) {
+): number | null {
+  if (!setting.enabled) {
     return null;
   }
-  matching.sort((a, b) => b.startMinute - a.startMinute);
-  const window = matching[0]!;
-  const endsAt = windowEndsAt(window, zoned, now, timeZone);
-  const secondsUntilEnd = Math.max(
-    1,
-    Math.ceil((endsAt.getTime() - now.getTime()) / 1000),
-  );
-  return { window, endsAt, secondsUntilEnd };
+  const zoned = readZonedTime(now, timeZone);
+  if (!quietHoursContains(setting, zoned.minutes)) {
+    return null;
+  }
+  const endsAt = quietHoursEndsAt(setting, zoned, now, timeZone);
+  return Math.max(1, Math.ceil((endsAt.getTime() - now.getTime()) / 1000));
 }
 
-/**
- * The `X-Paperboy-Next` while quiet hours are open: the seconds until they end.
- * Null when they are not, so the caller keeps the normal minute.
- */
 export async function quietHoursNextPollSeconds(
   db: Db,
   now: Date,
 ): Promise<number | null> {
   const settings = await readSettings(db);
-  const active = await activeQuietHours(db, now, settings.timezone);
-  return active === null ? null : active.secondsUntilEnd;
+  return quietHoursSecondsRemaining(settings.quietHours, now, settings.timezone);
 }

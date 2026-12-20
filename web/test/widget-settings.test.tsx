@@ -1,11 +1,6 @@
-/**
- * Per-widget settings: typed schemas for every registered widget, and the gauge
- * widgets honouring their selected source.
- */
-
 import { describe, expect, it } from 'vitest';
 
-import type { Gauge, Reading } from '../src/gauges';
+import type { Gauge } from '../src/gauges';
 import {
   WIDGETS,
   render,
@@ -32,9 +27,6 @@ const gauges: Gauge[] = [
     capacity: 77.01,
     remaining: 76.85,
     resetsAt: null,
-    burnRate: 0.1,
-    projection: new Date('2026-12-20T23:45:00.000Z'),
-    warning: false,
     at: AT,
   },
   {
@@ -46,39 +38,12 @@ const gauges: Gauge[] = [
     capacity: 100,
     remaining: 62,
     resetsAt: new Date('2026-12-21T00:00:00.000Z'),
-    burnRate: 0.5,
-    projection: new Date('2026-12-23T16:00:00.000Z'),
-    warning: false,
     at: AT,
-  },
-];
-
-const readings: Reading[] = [
-  {
-    kind: 'balance',
-    provider: 'openrouter',
-    window: 'balance',
-    label: 'Balance',
-    at: AT,
-    balance: 76.85,
-    topUp: 77.01,
-    resetsAt: null,
-  },
-  {
-    kind: 'allowance',
-    provider: 'anthropic',
-    window: 'week',
-    label: 'Weekly',
-    at: AT,
-    limit: 100,
-    used: 38,
-    resetsAt: new Date('2026-12-21T00:00:00.000Z'),
   },
 ];
 
 const data: WidgetData = {
   gauges,
-  gaugeReadings: readings,
   settings: { timezone: 'UTC' },
 };
 
@@ -170,19 +135,10 @@ describe('gauge source selection', () => {
     const claude = await renderGauge('gauge', { provider: 'anthropic' }, onlyOpenRouter);
     expect(openRouter).not.toEqual(claude);
   });
-
-  it('applies the same source choice to the sparkline', async () => {
-    const openRouter = await renderGauge(
-      'gauge-sparkline',
-      { provider: 'openrouter' },
-    );
-    const claude = await renderGauge('gauge-sparkline', { provider: 'anthropic' });
-    expect(openRouter).not.toEqual(claude);
-  });
 });
 
 async function renderGauge(
-  type: 'gauge' | 'gauge-sparkline',
+  type: 'gauge',
   settings: Readonly<Record<string, unknown>> | undefined,
   widgetData: WidgetData = data,
 ): Promise<Uint8Array> {

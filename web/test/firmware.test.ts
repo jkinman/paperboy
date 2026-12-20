@@ -1,14 +1,3 @@
-/**
- * Firmware updates (ticket #26, protocol/SPEC.md → Endpoints → `GET /firmware`,
- * → Frame response headers → `X-Paperboy-Fw`; ADR 0009).
- *
- * The seam is the device API: a test acts as a device — it reports its firmware
- * with `POST /status`, polls a frame and checks for an update at
- * `GET /firmware?v=` — and as the owner, registering the one release the server
- * offers through the harness. The registered release is injected and the clock
- * is fake, so every case is deterministic and no network is touched.
- */
-
 import { statusSchema, type Status } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -31,14 +20,12 @@ afterEach(async () => {
   }
 });
 
-/** The one release the owner has registered (a fixed SHA-256 of a built image). */
 const RELEASE: FirmwareRelease = {
   version: '0.3.0',
   sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
   url: 'https://firmware.paperboy.test/paperboy-0.3.0.bin',
 };
 
-/** A valid wake-run-sleep status report from a device running `fw`. */
 function statusOn(fw: string): Status {
   return statusSchema.parse({
     fw,

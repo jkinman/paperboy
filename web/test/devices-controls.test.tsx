@@ -1,11 +1,3 @@
-/**
- * The Devices card's device-owned layout controls (#114).
- *
- * Server-rendering the controls proves what the owner sees: the ordered layout
- * list with Show now, an Add layout picker, the empty-state Hello message, and
- * no stale legacy layout-picker options.
- */
-
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -25,6 +17,7 @@ function summary(overrides: Partial<DeviceSummary> = {}): DeviceSummary {
     lastSeenAt: null,
     nextPollSeconds: 60,
     mode: 'pinned',
+    dwellSeconds: 300,
     activeLayoutId: null,
     layouts: [],
     badge: true,
@@ -44,7 +37,7 @@ const layoutOptions = [
 ];
 
 describe('Devices card controls', () => {
-  it('lists the device layouts in order with Show now and an Add layout picker', () => {
+  it('lists the device layouts in order with one dwell input and an Add layout picker', () => {
     const html = renderToString(
       <DeviceControls
         device={summary({
@@ -53,15 +46,11 @@ describe('Devices card controls', () => {
               layoutId: 'work',
               layoutName: 'Work',
               position: 0,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
             {
               layoutId: 'home',
               layoutName: 'Home',
               position: 1,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
           ],
         })}
@@ -69,17 +58,14 @@ describe('Devices card controls', () => {
       />,
     );
 
-    // The device's own ordered list: Work before Home, with the current one marked.
     expect(html.indexOf('Work')).toBeLessThan(html.indexOf('Home'));
     expect(html).toContain('Current');
-    expect(html.match(/>Show now</g)).toHaveLength(2);
+    expect(html).not.toContain('Show now');
+    expect(html.match(/name="dwellSeconds"/g)).toHaveLength(1);
+    expect(html).toContain('value="300"');
     expect(html).toContain('Add layout');
-    expect(html.replace(/<!-- -->/g, '')).toContain('5-minute dwell');
-    // No stale legacy layout-picker copy remains.
     expect(html).not.toContain("Rotation's first");
     expect(html).not.toMatch(/rotation/i);
-    // Layouts already on the device are not offered again in the picker; the
-    // remaining one is.
     expect(html).toMatch(/<option value="extra"[^>]*>Extra<\/option>/);
     expect(html).not.toContain('<option value="work"');
     expect(html).not.toContain('<option value="home"');
@@ -97,6 +83,31 @@ describe('Devices card controls', () => {
     expect(html).not.toContain("Rotation's first");
   });
 
+  it('disables the reorder buttons at the ends of the list', () => {
+    const html = renderToString(
+      <DeviceControls
+        device={summary({
+          activeLayoutId: 'work',
+          layouts: [
+            { layoutId: 'work', layoutName: 'Work', position: 0 },
+            { layoutId: 'home', layoutName: 'Home', position: 1 },
+          ],
+        })}
+        layouts={layoutOptions}
+      />,
+    );
+
+    const button = (label: string) =>
+      new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(html)?.[0] ?? '';
+    const isDisabled = (label: string) =>
+      /\sdisabled(?:=""|\s|>)/.test(button(label));
+    expect(isDisabled('Move Work up')).toBe(true);
+    expect(isDisabled('Move Work down')).toBe(false);
+    expect(isDisabled('Move Home up')).toBe(false);
+    expect(isDisabled('Move Home down')).toBe(true);
+    expect(html.match(/>Remove</g)).toHaveLength(2);
+  });
+
   it('explains when every layout is already on the device', () => {
     const html = renderToString(
       <DeviceControls
@@ -106,8 +117,6 @@ describe('Devices card controls', () => {
               layoutId: 'home',
               layoutName: 'Home',
               position: 0,
-              dwellSeconds: 300,
-              dwellOverride: null,
             },
           ],
         })}

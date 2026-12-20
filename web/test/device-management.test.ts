@@ -1,13 +1,3 @@
-/**
- * Device management actions (ticket #14, web/SPEC.md → Dashboard screens →
- * Devices, → Testing Decisions).
- *
- * The seam is the dashboard module plus the device API, exactly as the spec
- * says: each test invokes the owner's action, then acts as the device — it
- * polls a frame, or reports its status — and observes what the device and the
- * page see. Nothing reaches into the database directly.
- */
-
 import { statusSchema, type Status } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -31,7 +21,6 @@ afterEach(async () => {
   }
 });
 
-/** A valid wake-run-sleep status report, as `POST /status` carries it. */
 const STATUS: Status = statusSchema.parse({
   fw: '0.2.0',
   awakeMs: 4200,
@@ -42,7 +31,6 @@ const STATUS: Status = statusSchema.parse({
   refreshCounts: { full: 12, fast: 40, partial: 96 },
 });
 
-/** The Devices page's row for one device, as the owner watches it. */
 async function summary(api: ApiHarness, id: string) {
   const devices = await api.dashboard.listDevices();
   const found = devices.find((device) => device.id === id);
@@ -60,7 +48,6 @@ describe('Devices page: rename', () => {
 
     expect((await summary(api, DEV_DEVICE_ID)).name).toBe('Desk');
 
-    // The device under that name still polls: the rename touched only the label.
     expect((await api.device().getFrame()).status).toBe(200);
   });
 
@@ -100,7 +87,6 @@ describe('Devices page: last frame thumbnail', () => {
     await api.device().getFrame();
     const first = (await summary(api, DEV_DEVICE_ID)).thumbnail;
 
-    // A layout switch changes the frame inputs; the device polls it.
     api.frameInputs.set({ layout: gradientLayout });
     api.clock.advance(60_000);
     await api.device().getFrame();
@@ -144,12 +130,10 @@ describe('Devices page: force full refresh', () => {
     expect(first.refresh).toBe('full');
     expect(first.format).toBe('gray2');
 
-    // Nothing has changed, so a poll with the current ETag is a 304...
     expect(
       (await api.device().getFrame({ ifNoneMatch: first.etag! })).status,
     ).toBe(304);
 
-    // ...until the owner forces a full refresh.
     expect(await api.dashboard.forceFull(DEV_DEVICE_ID)).toBe(true);
 
     const forced = await api.device().getFrame({ ifNoneMatch: first.etag! });
@@ -158,7 +142,6 @@ describe('Devices page: force full refresh', () => {
     expect(forced.format).toBe('gray2');
     expect(forced.body).toHaveLength(96_000);
 
-    // One-shot: that poll consumed the request.
     expect(
       (await api.device().getFrame({ ifNoneMatch: forced.etag! })).status,
     ).toBe(304);

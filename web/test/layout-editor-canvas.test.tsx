@@ -1,16 +1,8 @@
-/**
- * The layout canvas's remove control (web/SPEC.md → Dashboard screens → Layout
- * editor).
- *
- * Every widget on the canvas carries its own × button, so it can be removed
- * without first selecting it and finding a button below the canvas.
- */
-
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { LayoutEditor } from '../app/layouts/[id]/layout-editor';
-import { cellsToBox } from '../src/dashboard/layouts';
+import { cellsToBox } from '../src/layouts';
 import type { StoredWidgetInstance } from '../src/layouts/types';
 
 const OPTIONS = [

@@ -1,22 +1,7 @@
-/**
- * Managing a device's own layout list (#115): reorder, dwell overrides and
- * removal.
- *
- * The seam is the device harness: the owner changes the device's list, then the
- * test acts as the device — polling frames, pressing next and advancing fake
- * time — and observes which layout is shown and how the stored state changed.
- */
-
-import { PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { EVERY_DAY } from '../src/quiet-hours';
 import { createApiHarness, type ApiHarness } from './api-harness';
-import {
-  deviceWithThreeLayouts,
-  helloWidgets,
-  threeLayouts,
-} from './device-layout-fixtures';
+import { deviceWithThreeLayouts, threeLayouts } from './device-layout-fixtures';
 
 const open: ApiHarness[] = [];
 
@@ -39,60 +24,11 @@ async function shownLayout(api: ApiHarness): Promise<string | null> {
   return (await api.lastFrame(api.devToken))?.layoutId ?? null;
 }
 
-describe('editing a device layout dwell', () => {
-  it('honours a saved override while cycling', async () => {
+describe('editing a device dwell', () => {
+  it('does not change the dwell of a device that is not there', async () => {
     const api = await harness();
-    const { a, b } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-    await api.dashboard.addLayout('dev', b.id);
-    await api.dashboard.setMode('dev', 'cycling');
 
-    expect(await api.dashboard.setLayoutDwell('dev', a.id, 30)).toBe(true);
-    const entries = await api.dashboard.deviceLayouts('dev');
-    expect(entries.find((entry) => entry.layoutId === a.id)).toMatchObject({
-      dwellSeconds: 30,
-      dwellOverride: 30,
-    });
-    expect(entries.find((entry) => entry.layoutId === b.id)).toMatchObject({
-      dwellSeconds: 300,
-      dwellOverride: null,
-    });
-
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(29_000);
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(2_000);
-    expect(await shownLayout(api)).toBe(b.id);
-    expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
-  });
-
-  it('clears an override back to the five-minute default', async () => {
-    const api = await harness();
-    const { a, b } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-    await api.dashboard.addLayout('dev', b.id);
-    await api.dashboard.setMode('dev', 'cycling');
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
-
-    expect(await api.dashboard.setLayoutDwell('dev', a.id, null)).toBe(true);
-    const entry = (await api.dashboard.deviceLayouts('dev')).find(
-      (candidate) => candidate.layoutId === a.id,
-    );
-    expect(entry).toMatchObject({ dwellSeconds: 300, dwellOverride: null });
-
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(299_000);
-    expect(await shownLayout(api)).toBe(a.id);
-    api.clock.advance(2_000);
-    expect(await shownLayout(api)).toBe(b.id);
-  });
-
-  it('does not edit a layout that is not on the device', async () => {
-    const api = await harness();
-    const { a, b } = await threeLayouts(api);
-    await api.dashboard.addLayout('dev', a.id);
-
-    expect(await api.dashboard.setLayoutDwell('dev', b.id, 45)).toBe(false);
+    expect(await api.dashboard.setDwell('missing', 45)).toBe(false);
   });
 });
 
@@ -117,12 +53,11 @@ describe('removing a layout from a device', () => {
   it('resets from the layout currently shown while cycling, not merely the stored anchor', async () => {
     const api = await harness();
     const { a, b, c } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
 
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(35_000);
-    // Cycling has moved on to Beta; the stored anchor is still Alpha.
     expect(await shownLayout(api)).toBe(b.id);
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(a.id);
 
@@ -133,8 +68,6 @@ describe('removing a layout from a device', () => {
     expect(device?.mode).toBe('cycling');
     expect(await shownLayout(api)).toBe(a.id);
 
-    // Alpha's 30 s dwell restarted at removal: it stays up nearly a full dwell,
-    // then advances to Gamma.
     api.clock.advance(29_000);
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(2_000);
@@ -144,7 +77,7 @@ describe('removing a layout from a device', () => {
   it('leaves the current layout and dwell alone when removing another layout', async () => {
     const api = await harness();
     const { a, b, c } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', a.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
     const anchorTime = (await api.deviceRecord(api.devToken))!.dwellStartedAt;
     expect(await shownLayout(api)).toBe(a.id);
@@ -160,7 +93,6 @@ describe('removing a layout from a device', () => {
       (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.layoutId),
     ).toEqual([a.id, c.id]);
 
-    // The original dwell was not restarted: 21 s later Alpha's 30 s is over.
     api.clock.advance(21_000);
     expect(await shownLayout(api)).toBe(c.id);
   });
@@ -168,13 +100,11 @@ describe('removing a layout from a device', () => {
   it('keeps the current layout and its remaining dwell when removing the stored cycling anchor', async () => {
     const api = await harness();
     const { a, b, c } = await deviceWithThreeLayouts(api);
-    await api.dashboard.setLayoutDwell('dev', b.id, 30);
+    await api.dashboard.setDwell('dev', 30);
     await api.dashboard.setMode('dev', 'cycling');
 
     expect(await shownLayout(api)).toBe(a.id);
     api.clock.advance(305_000);
-    // Alpha (300 s) has elapsed and Beta is 5 s into its 30 s dwell; the stored
-    // anchor is still Alpha.
     expect(await shownLayout(api)).toBe(b.id);
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(a.id);
 
@@ -187,7 +117,6 @@ describe('removing a layout from a device', () => {
     expect(device?.mode).toBe('cycling');
     expect(await shownLayout(api)).toBe(b.id);
 
-    // The remaining 25 s of Beta's dwell are preserved, then Gamma follows.
     api.clock.advance(24_000);
     expect(await shownLayout(api)).toBe(b.id);
     api.clock.advance(2_000);
@@ -224,27 +153,19 @@ describe('removing a layout from a device', () => {
   it('does not disturb quiet hours when removing the current layout', async () => {
     const api = await harness({ now: '2026-01-05T22:30:00.000Z' });
     const { a, b } = await threeLayouts(api);
-    const night = await api.seedLayout({
-      id: 'night',
-      name: 'Night',
-      widgets: helloWidgets(PANEL_WIDTH / 2, PANEL_WIDTH / 2),
-    });
     await api.dashboard.addLayout('dev', a.id);
     await api.dashboard.addLayout('dev', b.id);
     await api.dashboard.setMode('dev', 'cycling');
-    await api.settings.createQuietHours({
-      name: 'Bedtime',
-      layoutId: night.id,
-      days: EVERY_DAY,
-      startMinute: 22 * 60,
-      endMinute: 7 * 60,
+    await api.settings.write({
+      quietHours: { enabled: true, startMinute: 22 * 60, endMinute: 7 * 60 },
     });
 
-    expect(await shownLayout(api)).toBe('night');
+    const quiet = await api.device().getFrame();
+    expect(quiet.next).toBe(8 * 60 * 60 + 30 * 60);
+
     expect(await api.dashboard.removeLayout('dev', a.id)).toBe(true);
 
-    expect(await api.settings.listQuietHours()).toHaveLength(1);
-    expect(await shownLayout(api)).toBe('night');
+    expect((await api.settings.read()).quietHours.enabled).toBe(true);
     expect((await api.deviceRecord(api.devToken))?.mode).toBe('cycling');
     expect((await api.deviceRecord(api.devToken))?.activeLayoutId).toBe(b.id);
 
@@ -268,7 +189,6 @@ describe('reordering a device layout list', () => {
       (await api.dashboard.deviceLayouts('dev')).map((entry) => entry.position),
     ).toEqual([0, 1, 2]);
 
-    // The device is still anchored on Alpha, now last. Next wraps to Beta.
     expect(await shownLayout(api)).toBe(a.id);
     await api.device().pressButton('next');
     expect((await api.lastFrame(api.devToken))?.layoutId).toBe(b.id);

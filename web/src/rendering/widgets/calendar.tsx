@@ -1,13 +1,3 @@
-/**
- * The calendar widget (web/SPEC.md → Widgets → calendar: "Agenda for today and
- * the next few days").
- *
- * A pure function of the agenda the calendar source stored: the module that
- * fetched and merged the ICS feeds already built the days, ordered the events
- * and put their times in the Settings timezone, so this only lays that out. No
- * clock, no fetching, no locale — the same data renders the same pixels.
- */
-
 import { CALENDAR_SOURCE_ID } from '../../calendar/constants';
 import { shortDateLabel } from '../../calendar/agenda';
 import type { AgendaDay, AgendaEvent, CalendarAgenda } from '../../calendar';

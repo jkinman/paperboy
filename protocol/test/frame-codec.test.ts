@@ -33,7 +33,6 @@ describe('gray2', () => {
     const white = packGray2(new Uint8Array(PANEL_PIXELS).fill(3));
     expect(white[0]).toBe(0xff);
 
-    // Levels 0,1,2,3 -> 00 01 10 11 -> 0b00011011 -> 0x1b.
     const ramp = new Uint8Array(PANEL_PIXELS);
     ramp.set([0, 1, 2, 3], 0);
     expect(packGray2(ramp)[0]).toBe(0x1b);
@@ -41,7 +40,7 @@ describe('gray2', () => {
 
   it('decodes each packed byte back into four levels, most significant first', () => {
     const bytes = new Uint8Array(GRAY2_BYTES);
-    bytes.set([0x1b, 0xe4], 0); // 0,1,2,3 then 3,2,1,0
+    bytes.set([0x1b, 0xe4], 0);
     expect(Array.from(unpackGray2(bytes).slice(0, 8))).toEqual([
       0, 1, 2, 3, 3, 2, 1, 0,
     ]);
@@ -84,7 +83,6 @@ describe('bw1', () => {
     const black = packBw1(new Uint8Array(PANEL_PIXELS));
     expect(black[0]).toBe(0x00);
 
-    // Pixels 1,0,1,0,1,0,1,0 -> 0b10101010 -> 0xaa.
     const stripes = new Uint8Array(PANEL_PIXELS);
     stripes.set([1, 0, 1, 0, 1, 0, 1, 0], 0);
     expect(packBw1(stripes)[0]).toBe(0xaa);
@@ -92,7 +90,7 @@ describe('bw1', () => {
 
   it('decodes each packed byte back into eight pixels, most significant first', () => {
     const bytes = new Uint8Array(BW1_BYTES);
-    bytes[0] = 0xaa; // 1,0,1,0,1,0,1,0
+    bytes[0] = 0xaa;
     expect(Array.from(unpackBw1(bytes).slice(0, 8))).toEqual([
       1, 0, 1, 0, 1, 0, 1, 0,
     ]);
@@ -116,7 +114,7 @@ describe('bw1', () => {
 
     const bytes = packBw1(pixels, window);
 
-    expect(bytes).toHaveLength(256); // 64 * 32 / 8
+    expect(bytes).toHaveLength(256);
     expect(unpackBw1(bytes, window)).toEqual(pixels);
   });
 

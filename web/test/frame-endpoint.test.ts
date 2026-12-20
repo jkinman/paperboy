@@ -28,7 +28,6 @@ describe('GET /api/v1/frame', () => {
     expect(frame.headers.get('x-paperboy-format')).toBe('gray2');
     expect(frame.headers.get('x-paperboy-refresh')).toBe('full');
     expect(frame.headers.get('x-paperboy-next')).toBe('60');
-    // A full 800x480 gray2 body is 4 pixels per byte: 96,000 bytes decoded.
     expect(frame.body).toHaveLength(96_000);
     expect(frame.gray2).toHaveLength(800 * 480);
   });
@@ -54,8 +53,6 @@ describe('GET /api/v1/frame', () => {
 
     const frame = await api.device().getFrame();
 
-    // No Content-Encoding: Next.js strips it from route handlers, so a
-    // self-gzipped body would arrive undecodable on the real host.
     expect(frame.headers.get('content-encoding')).toBeNull();
     expect(frame.rawBody).toHaveLength(96_000);
   });

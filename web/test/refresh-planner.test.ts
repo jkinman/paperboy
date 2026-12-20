@@ -1,14 +1,3 @@
-/**
- * The refresh planner through the device's eyes (web/SPEC.md → Frame service,
- * protocol/SPEC.md → Refresh policy).
- *
- * A device polls `GET /api/v1/frame`; the server diffs the frame it is about to
- * send against the device's last frame and chooses the refresh kind. These
- * tests act as a device through the in-process API harness (Seam 1) and read the
- * `X-Paperboy-Refresh`, `X-Paperboy-Format` and `X-Paperboy-Window` headers and
- * the decoded body, exactly as firmware would.
- */
-
 import { PANEL_PIXELS, PANEL_WIDTH } from 'protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -45,7 +34,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     const first = await api.device().getFrame();
     expect(first.refresh).toBe('full');
 
-    // One widget's number changes: the smallest kind of update.
     api.frameInputs.set({ data: { value: '2' } });
     api.clock.advance(60_000);
     const partial = await api.device().getFrame({ ifNoneMatch: first.etag! });
@@ -54,25 +42,19 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     expect(partial.refresh).toBe('partial');
     expect(partial.format).toBe('bw1');
 
-    // The window is aligned on x and width, so its rows map onto whole bytes...
     const window = partial.window;
     expect(window).toBeDefined();
     expect(window!.x % 8).toBe(0);
     expect(window!.w % 8).toBe(0);
-    // ...and the body covers only the window: w * h / 8 bytes.
     expect(partial.body).toHaveLength((window!.w * window!.h) / 8);
     expect(partial.bw1).toHaveLength(window!.w * window!.h);
 
-    // The change is confined to the widget that changed, well under the
-    // small/large threshold, so it is a partial rather than a fast refresh.
     expect(window!.x).toBeGreaterThanOrEqual(24);
     expect(window!.y).toBeGreaterThanOrEqual(40);
     expect(window!.x + window!.w).toBeLessThanOrEqual(24 + 112);
     expect(window!.y + window!.h).toBeLessThanOrEqual(40 + 64);
     expect(window!.w * window!.h).toBeLessThan(PARTIAL_MAX_PIXELS);
 
-    // A second small change is still a partial: the server diffs against what
-    // the device is showing, not just against the first frame.
     api.clock.advance(60_000);
     api.frameInputs.set({ data: { value: '3' } });
     const next = await api.device().getFrame({ ifNoneMatch: partial.etag! });
@@ -90,8 +72,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
 
     const first = await api.device().getFrame();
 
-    // A change the widget does not draw: the inputs hash moves, the pixels do
-    // not, so the device gets the frame it already shows under the new ETag.
     api.frameInputs.set({ data: { value: '1', unseen: 42 } });
     const idle = await api.device().getFrame({ ifNoneMatch: first.etag! });
 
@@ -110,7 +90,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
 
     await api.device().getFrame();
 
-    // Half the panel goes black: far more than a partial is worth.
     api.frameInputs.set({ data: { block: true } });
     api.clock.advance(60_000);
     const fast = await api.device().getFrame();
@@ -119,7 +98,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     expect(fast.refresh).toBe('fast');
     expect(fast.format).toBe('bw1');
     expect(fast.headers.get('x-paperboy-window')).toBeNull();
-    // A fast refresh is one whole-screen 1-bit body: 48,000 bytes.
     expect(fast.body).toHaveLength(48_000);
     expect(fast.bw1).toHaveLength(PANEL_PIXELS);
   });
@@ -132,23 +110,21 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
       }),
     });
 
-    await api.device().getFrame(); // full at T+0
+    await api.device().getFrame();
 
     api.clock.advance(60_000);
     api.frameInputs.set({ data: { value: '2' } });
-    const early = await api.device().getFrame(); // T+1 min
+    const early = await api.device().getFrame();
     expect(early.refresh).toBe('partial');
 
-    // 29 minutes after the last full: still small enough for a partial.
     api.clock.advance(28 * 60_000);
     api.frameInputs.set({ data: { value: '3' } });
-    const before = await api.device().getFrame(); // T+29 min
+    const before = await api.device().getFrame();
     expect(before.refresh).toBe('partial');
 
-    // Past 30 minutes since the last full: the next change is a full gray2.
     api.clock.advance(2 * 60_000);
     api.frameInputs.set({ data: { value: '4' } });
-    const after = await api.device().getFrame(); // T+31 min
+    const after = await api.device().getFrame();
     expect(after.refresh).toBe('full');
     expect(after.format).toBe('gray2');
     expect(after.body).toHaveLength(96_000);
@@ -165,7 +141,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     const first = await api.device().getFrame();
     expect(first.refresh).toBe('full');
 
-    // A different layout, even with one small change on it, needs 4 grays.
     api.frameInputs.set({
       layout: blockLayout('switched', { x: 0, y: 0, w: 24, h: 24 }),
     });
@@ -191,7 +166,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     const partial = await api.device().getFrame();
     expect(partial.refresh).toBe('partial');
 
-    // The device enforces "full after 5 non-full refreshes" with ?full=1.
     const forced = await api.device().getFrame({
       full: true,
       ifNoneMatch: partial.etag!,
@@ -202,7 +176,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     expect(forced.headers.get('x-paperboy-window')).toBeNull();
     expect(forced.body).toHaveLength(96_000);
 
-    // Even with nothing changed, ?full=1 draws a full frame rather than a 304.
     const again = await api.device().getFrame({
       full: true,
       ifNoneMatch: forced.etag!,
@@ -215,7 +188,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
   it('switches at the small/large threshold, a named constant', async () => {
     expect(PARTIAL_MAX_PIXELS).toBe(96_000);
 
-    // A full-width band that changes is exactly the threshold at 120 px tall...
     const at = await harness({
       frameInputs: createFakeFrameInputs({
         layout: blockLayout('at-threshold', {
@@ -234,7 +206,6 @@ describe('GET /api/v1/frame: choosing the refresh kind', () => {
     expect(atThreshold.refresh).toBe('partial');
     expect(atThreshold.window).toEqual({ x: 0, y: 0, w: PANEL_WIDTH, h: 120 });
 
-    // ...and just over it at 128 px tall it becomes a fast refresh.
     const over = await harness({
       frameInputs: createFakeFrameInputs({
         layout: blockLayout('over-threshold', {
