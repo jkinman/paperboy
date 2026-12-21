@@ -52,7 +52,33 @@ Missing from v2:
 - The stand has no stop at its open angle.
 - The cell fits the chin bar, but a real holder probably doesn't.
 
+## Form: v3, print in place (proposed)
+
+`source/build_unibody.py` builds this version and is where to change it; `source/paperboy-housing-v3.sc` and the files in `exports/` are its output. It replaces v2 if a test print works.
+
+- **One STL:** `exports/stl/paperboy-housing-v3-print.stl` holds the case with its stand already hinged, plus a snap-on left end cap lying beside it.
+- **Orientation:** the case prints standing on its right end, with the open left end on top. The grooves, rails and hinge are then vertical extrusions, so they need no supports.
+- **Size:** 154 × 71 mm of bed and 177.6 mm of height.
+- **Hinge:** a C-shaped socket holds the stand's barrel, with 0.35 mm clearance. The socket's lip stops the stand at 30.45°.
+- **Keys:** three flexible tabs cut into the right end.
+- **Window props:** a thin grid carries the top of the screen opening. Snap it out and trim it before fitting the panel.
+- **Assembly:** wire the panel, board and battery holder together, slide them in from the left, then press the cap on. The board clicks behind a latch, which has a release hole under the stand.
+- **EE05:** rails and the latch replace v2's standoffs, because a screwdriver can't reach inside a one-piece case.
+- **Battery lead:** a trough runs from the holder to the board.
+
+Print settings to start with: PETG, 0.4 mm nozzle, 0.2 mm layers, 4 walls, 15% infill, an outer brim only, elephant-foot compensation on, supports off.
+
+Not proven yet:
+- Nothing has been sliced or printed. Print `exports/stl/paperboy-housing-v3-coupon.stl` first: the bottom 30 mm of the case, with the hinge, keys, ports and grooves.
+- The key tabs end in short nubs that don't reach the EE05's keys.
+- The latch, rails and openings follow the guessed EE05 size.
+- The FPC bend needs checking against the real ribbon.
+- The holder is a guessed 77.7 × 21 × 19.5 mm block.
+
 ## Parameters
+
+These are v2's names; v3 has the same values as constants at the top of its script.
+
 
 | Name | Value | Notes |
 |---|---|---|
@@ -70,12 +96,12 @@ The port, switch and key openings are guesses too.
 ## Process (when we pick this up)
 1. Measure the panel, FPC and EE05 → `measurements/`.
 2. Put the measurements into the model and move the openings to match the EE05.
-3. Print a **fit-test coupon** first: one corner of the panel pocket, plus the EE05 mount. Tune `fit_clearance`.
+3. Print a **fit-test coupon** first: the v3 coupon. Tune the hinge gap (`GAP`) and the panel clearance (`FIT`).
 4. Full print. Log the settings in `prints/`.
 5. Export STL and STEP to `exports/` and tag the version.
 
 ## Open questions
-- [ ] Printer model, bed size and nozzle? v2 needs about 185 × 151 mm of bed for each of its two large parts.
+- [ ] Printer model, bed size and nozzle? v3 needs 154 × 71 mm of bed and 178 mm of height; v2 needs about 185 × 151 mm for each of its two large parts.
 - [x] CAD tool: SolidCraft.
 - [x] Tilt angle: fixed at 18°.
 - [ ] Which 18650 holder (and cell length) from the hardware kickoff? It drives the size of the chin bar.

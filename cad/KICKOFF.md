@@ -44,3 +44,8 @@ Split out of `hardware/enclosure/`. We have a 3D printer. Parked until the parts
 - The unit should also hang on a wall or a fridge, so the back has to be flat. The 18650 moved from the stand's base into a chin bar below the panel.
 - Modelled v2 in SolidCraft with a fold-out stand, keyholes, magnet pockets, EE05 standoffs and a battery lead path. What it still lacks is listed in [SPEC.md](SPEC.md).
 - Still open: every EE05 dimension, the holder, and the printer's bed size.
+
+### 2026-12-20: housing v3, print in place
+- Modelled a one-STL version: the case prints standing on its right end with the stand already hinged, and a snap cap closes the left end. No supports in the slicer.
+- Checked on the mesh only: watertight, no layer starts in mid-air, bridges of 20 mm or less, and the stand turns from 0 to 30.45° without touching.
+- Next: print the coupon, then choose between v2 and v3.
