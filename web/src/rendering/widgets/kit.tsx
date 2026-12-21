@@ -170,15 +170,17 @@ export function SegmentBar({
   fraction,
   segments,
   height,
+  weekLeft = null,
 }: {
   fraction: number;
   segments: number;
   height: number;
+  weekLeft?: number | null;
 }) {
   const filled = Math.round(clamp(fraction, 0, 1) * segments);
   const gap = segments > 12 ? 3 : 2;
   return (
-    <div style={{ display: 'flex', flexGrow: 1, gap, height }}>
+    <div style={{ display: 'flex', position: 'relative', flexGrow: 1, gap, height }}>
       {Array.from({ length: segments }, (_, index) => (
         <div
           key={index}
@@ -191,7 +193,26 @@ export function SegmentBar({
           }}
         />
       ))}
+      {weekLeft === null ? null : <WeekChevron left={weekLeft} height={chevronHeight(height)} />}
     </div>
+  );
+}
+
+export function chevronHeight(barHeight: number): number {
+  return Math.round(clamp(barHeight * 0.6, 9, 20));
+}
+
+function WeekChevron({ left, height }: { left: number; height: number }) {
+  const width = Math.round(height * 1.5);
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox="0 0 3 2"
+      style={{ position: 'absolute', top: -height - 1, left: `${clamp(left, 0, 100)}%`, marginLeft: -width / 2 }}
+    >
+      <polygon points="0,0 3,0 1.5,2" fill={INK} />
+    </svg>
   );
 }
 
