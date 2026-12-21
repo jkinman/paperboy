@@ -2,6 +2,13 @@
 
 **A calm e-ink display for your desk that shows your day, and how much AI you have left this week.**
 
+<p align="center">
+  <img src="docs/images/paperboy-desk.jpg" alt="paperboy on its fold-out stand on a desk, showing AI usage" height="360">
+  <img src="docs/images/paperboy-fridge.jpg" alt="paperboy held to a fridge by its magnets, showing a shopping list in portrait" height="360">
+</p>
+
+<sub>Concept mock-ups. The scenes are AI-generated; the screens are paperboy's own renders, and the housing is sized to the real 180 × 121 × 18 mm case. Portrait screens like the shopping list are on the roadmap.</sub>
+
 paperboy is a 7.5" paper-like screen that updates itself every minute or so. It shows your calendar, the weather, your to-do list, and your Claude, Grok and OpenRouter usage in one quiet place. There's no glow and no notifications, and it's designed to run for weeks on a charge.
 
 ![A paperboy screen with today's calendar, AI usage and the weather](web/test/golden-frames/showcase-desk.png)
