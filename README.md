@@ -1,103 +1,129 @@
 # paperboy
 
-A desk-sized e-ink smart display, built from scratch. Every few minutes it gets your day's information: calendar, AI token usage across providers, and whatever else you add.
+**A calm e-ink display for your desk that shows your day, and how much AI you have left this week.**
 
-- **Device:** a Seeed EE05 board (ESP32-S3 built in) driving a 7.5" 800×480 4-gray e-ink panel, powered by a single 18650 cell and recharged over USB-C.
-- **Web app:** one Next.js app on Vercel. It fetches data, renders frames, serves devices, and hosts the dashboard and a device emulator.
+paperboy is a 7.5" paper-like screen that updates itself every minute or so. It shows your calendar, the weather, your to-do list, and your Claude, Grok and OpenRouter usage in one quiet place. There's no glow and no notifications, and it's designed to run for weeks on a charge.
 
-> Status: the web app (server, dashboard, emulator, browser display) runs on Vercel; the firmware is in progress. See [`research/`](research/) and [`docs/`](docs/).
+![A paperboy screen with today's calendar, AI usage and the weather](web/test/golden-frames/showcase-desk.png)
+
+<sub>Every screen on this page is rendered by paperboy's own code, with sample data.</sub>
+
+## Why paperboy
+
+- **Know your AI budget at a glance.** See how much of each weekly allowance is left, and whether you're on pace to last the week.
+- **Easy on the eyes.** E-ink looks like paper, reads well in daylight and doesn't light up the room at night.
+- **Built to sip power.** It wakes, checks for a new screen, and goes back to sleep, aiming for weeks per charge. Charge it over USB-C.
+- **Stand it, hang it, or stick it on the fridge.** The slim printed case has a fold-out stand, wall keyholes and magnet pockets.
+- **Yours, end to end.** Open source and built from scratch. The server runs on your own Vercel account, with your keys in your own secrets store, and nothing goes through a third-party paperboy service.
+
+## What it shows
+
+Arrange widgets on the screen from a web dashboard. Most work at full screen, half screen or smaller.
+
+### AI usage
+
+Claude's weekly and 5-hour limits, Grok's weekly limit, and OpenRouter spend and balance, all on one screen.
+
+![AI usage widget](web/test/golden-frames/ai-usage-full.png)
+
+**The arrow shows how much of the week is left.** If the black bar reaches past the arrow, you have budget to spare. If it stops short, you're using it too fast, and you'll know days before you hit the limit.
+
+### Spend by model
+
+Where this week's OpenRouter money went, model by model, with a trend line for each.
+
+![OpenRouter spend by model](web/test/golden-frames/openrouter-models-busy.png)
+
+### One gauge, big
+
+One allowance or balance, readable from across the room.
+
+![A single weekly gauge](web/test/golden-frames/gauge-week-marker.png)
+
+### Calendar
+
+Today's events on a timeline, what's next, and the days ahead, merged from as many calendars as you like.
+
+![Calendar widget](web/test/golden-frames/calendar-busy.png)
+
+### Weather
+
+Current conditions, today's high and low, and the chance of rain over the next 24 hours.
+
+![Weather widget](web/test/golden-frames/weather-rainy.png)
+
+### Document summary
+
+Point it at a Google Doc or Sheet and it lists what still needs doing, grouped and tagged.
+
+![Document summary widget](web/test/golden-frames/showcase-document.png)
+
+## No hardware yet? Use an iPad
+
+Any device paperboy knows about can also be shown full screen in a browser. Open the link on an old iPad in Safari, add it to the home screen, and it becomes a paperboy screen that stays awake and repaints quietly. Tap the screen to switch layouts.
+
+## The hardware
+
+A Seeed EE05 board (ESP32-S3) drives a 7.5" 800×480 grayscale e-ink panel, powered by a flat 2500 mAh battery. The parts cost about $65 a unit before shipping, plus the printed case.
+
+| Front | Back |
+|---|---|
+| ![Front of the housing](cad/notes/paperboy-housing-v4-front.png) | ![Back, with the fold-out stand, keyholes and magnet pockets](cad/notes/paperboy-housing-v4-back.png) |
+
+The case is 180 × 121 × 18 mm, with the glass flush in a flat front. It prints as one piece with the stand already hinged, and needs no supports.
+
+- [Parts list, prices and where to buy](hardware/bom.md)
+- [Wiring](hardware/wiring.md)
+- [The case: print files, settings and assembly](cad/SPEC.md)
 
 ## How it works
 
 ```
-data sources ──▶ server (fetch → layout → render → dither) ──▶ PNG/bitmap ──▶ ESP32-S3 ──▶ e-ink
-                     ▲
-                     └── dashboard (web CMS: widgets, layouts, devices)
+your calendars, weather, AI providers
+            │
+            ▼
+   paperboy server (Vercel) ── draws each screen as an image
+            │                      ▲
+            ▼                      └── web dashboard: widgets, layouts, devices
+   paperboy display ── wakes, downloads only what changed, sleeps
 ```
 
-The device stays simple: it connects to Wi‑Fi, asks the server for its current frame, draws it, then waits. All layout work happens on the server, written in HTML/CSS.
+All the layout work happens on the server, so the display stays simple, and you can change what it shows without touching the device.
 
-## Repository layout
+## Status
 
-| Folder | What lives there |
+paperboy is a personal project, built in the open.
+
+| Part | Status |
 |---|---|
-| [`firmware/`](firmware/) | ESP32-S3 code (C++17, ESP-IDF 6.1): Wi‑Fi, provisioning, frame fetch, panel driver, OTA |
-| [`web/`](web/) | One Next.js app on Vercel: the server (sources, rendering, device and ingest APIs), the dashboard, the browser **device emulator** and the full-screen **browser display** |
-| [`reporter/`](reporter/) | On hold: a planned helper for data only your computers have. Claude plan limits no longer need it; the server fetches them |
-| [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
-| [`hardware/`](hardware/) | Parts list, wiring, datasheet links |
-| [`cad/`](cad/) | 3D-printed desk stand and enclosure: CAD source, STL/STEP exports, print logs |
-| [`docs/`](docs/) | Architecture, setup guides, and decision records (`docs/adr/`) |
-| [`research/`](research/) | Dated research notes: hardware options, reference projects, data sources |
-| [`tools/`](tools/) | Dev helpers: frame previewer/simulator, flashing scripts, image dithering tests |
+| Server, dashboard and widgets | Running |
+| Browser display and emulator | Running |
+| Device firmware | In progress |
+| Printed case | Designed, not printed yet |
 
-## Local development
+## For developers
 
-Requires Node 26 LTS and pnpm. From the repo root:
+paperboy is TypeScript (Next.js on Vercel) and C++ (ESP-IDF). You need Node 26 and pnpm:
 
 ```sh
-pnpm install   # install every workspace package
-pnpm test      # Vitest across protocol, web and reporter
-pnpm typecheck # tsc --noEmit
+pnpm install
+pnpm test        # every package
+pnpm typecheck
 ```
 
-The frame renderer in [`web/src/rendering/`](web/src/rendering/) is pinned by
-**golden frames** (a PNG plus the packed `gray2`/`bw1` bytes). A mismatch fails
-with a byte-level diff; regenerate them deliberately with `pnpm update-goldens`.
+Screens are pinned by golden frames in [`web/test/golden-frames/`](web/test/golden-frames/); regenerate them on purpose with `pnpm update-goldens`.
 
-The [`protocol/`](protocol/) package is the device↔server contract: zod schemas
-for every request and response body, the `X-Paperboy-*` header names, and the
-`gray2`/`bw1` frame codecs. Both the server and the emulator import it by name
-(`import { packGray2 } from 'protocol'`), so they can't drift.
-
-## Browser devices
-
-Two ways to use paperboy without the hardware: an **emulator**, an ordinary Device exercised behind the dashboard sign-in, and a **browser display**, a full-screen view of one Device you already have ([ADR 0011](docs/adr/0011-browser-displays-and-addressable-emulators.md), [ADR 0013](docs/adr/0013-browser-display-views-an-existing-device.md)):
-
-- **Browser display** (`/display/<deviceId>`): open on an iPad in Safari from **Open in browser** on a Device's row on the Devices page. It runs full-screen landscape, fits the 800×480 panel centered on black, stays awake with Screen Wake Lock (iPadOS 18.4+; Guided Access hides the status bar) and repaints quietly by default. Tap the panel for Next / Mode / Full; Next and Mode change the real Device. The credential travels in the URL fragment as a revocable **view link**, so Add to Home Screen and a lapsed dashboard session both keep working. The bare `/display` lists the view links this browser holds. It never pairs and never creates a Device row.
-- **Emulator** (`/emulator`): behind the dashboard sign-in. It keeps one emulator per browser — a stored hardware id and token — pairs with a code on the Devices page, and resumes across reloads. **Reset emulator** forgets it and pairs a fresh one. The Devices page links emulator rows to `/emulator`.
-
-## Hardware to buy
-
-Two complete units (one bench, one desk). Full details, links and live-price checks: [`hardware/bom.md`](hardware/bom.md) and [`hardware/SPEC.md`](hardware/SPEC.md).
-
-| Item | Qty | Unit ~ | Subtotal ~ | Notes |
-|---|---|---|---|---|
-| Seeed XIAO ePaper Display Board EE05 (ESP32-S3 Plus built in) | 2 | $9.90 | $19.80 | 24-pin FPC, USB-C, 3 user buttons, JST-PH 2.0 battery header (J3), battery switch |
-| Seeed 7.5" Monochrome ePaper Display, 800×480 (UC8179, 4-gray) | 2 | $35.00 | $70.00 | Check the listing still says UC8179 on arrival |
-| USB-C **data** cable, 1 m | 2 | ~$6 | ~$12 | Must carry data (not charge-only) for flashing |
-| USB power adapter, 5 V ≥ 1 A | 1 | ~$8 | ~$8 | Any USB-C phone charger works; bench unit charges from the computer |
-| 18650 Li-ion cell (3.6/3.7 V, 4.2 V max) | 2 | $0 | $0 | Already owned. Standard Li-ion only (not LiFePO4); check length before choosing holders |
-| 18650 single-cell holder | 2 | $1–3 | $2–6 | Must fit the measured cell length and mount in the printed stand |
-| JST-PH 2.0 2-pin **female** pigtail, 100 mm | 2 | $0.75–2 | $1.50–4 | Mates with EE05 J3 (pin 1 = +, pin 2 = −); skip if the holder already has the plug |
-| Optional: external 18650 charger, 2-bay | 0–1 | $15–25 | — | Not required; EE05 USB-C charges at ~100 mA (~30 h from empty). Buy only for spare-cell rotation |
-| PLA/PETG filament for the stand | — | — | — | Printed in-house; see [`cad/`](cad/) |
-
-**Estimated total: ~$115 plus shipping** (optional external charger extra). No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery pigtail.
-
-### Where to order (Canada)
-
-Canadian links — Amazon.ca, DigiKey Canada, Canada Robotix and RobotShop Canada. Check live prices, stock and shipping; links are examples, not endorsements. Seeed Studio ships to Canada in USD; watch for duties/customs.
-
-| Item | Order links |
+| Folder | What's in it |
 |---|---|
-| EE05 board | [Amazon.ca](https://www.amazon.ca/dp/B0GZP18LLC) · [Seeed Studio](https://www.seeedstudio.com/XIAO-ePaper-Display-Board-EE05-p-6755.html) |
-| 7.5" UC8179 panel | [Amazon.ca XIAO 7.5" ePaper Panel](https://www.amazon.ca/dp/B0FCF1X6Y7) (check it is UC8179) · [DigiKey Canada (Seeed 104990861)](https://www.digikey.ca/en/products/detail/seeed-technology-co-ltd/104990861/22109367) · [Seeed Studio](https://www.seeedstudio.com/7-5-Monochrome-ePaper-Display-with-800x480-Pixels-p-5788.html) |
-| USB-C data cable | [Amazon.ca Anker USB-C to USB-C 100W, 1 m, 2-pack](https://www.amazon.ca/dp/B09LCD851Z) (480 Mbps data) |
-| USB power adapter | [Amazon.ca Anker 20W USB-C charger](https://www.amazon.ca/dp/B09491172V) |
-| 18650 cells (spares) | Already owned — [Amazon.ca search: protected 18650 button-top](https://www.amazon.ca/s?k=protected+18650+button+top+battery); measure your owned cells first |
-| 18650 holder | [Amazon.ca 2-pack with bare leads](https://www.amazon.ca/dp/B092TGQ7PB) · [Canada Robotix 1x holder](https://canadarobotix.com/products/2913) · [RobotShop Canada SparkFun PTH holder](https://ca.robotshop.com/products/sparkfun-battery-holder-18650-pth) · [RobotShop Canada 1x holder with wire leads](https://ca.robotshop.com/products/18650-battery-cell-holder) |
-| JST-PH 2.0 female pigtail | [DigiKey Canada Adafruit #261](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/261/5353586) · [Amazon.ca JST-PH 2.0 connector kit](https://www.amazon.ca/dp/B0F9PD2LPW) (includes female sockets) |
-| Optional 2-bay charger | [Amazon.ca XTAR VC2SL](https://www.amazon.ca/dp/B09WRDVS34) · [Canada Robotix Nitecore D2](https://www.canadarobotix.com/products/3049) |
-| PLA/PETG filament | [Amazon.ca OVERTURE PLA black, 1 kg](https://www.amazon.ca/dp/B07PGY2JP1) |
+| [`web/`](web/) | Server, dashboard, emulator and browser display |
+| [`firmware/`](firmware/) | ESP32-S3 firmware |
+| [`protocol/`](protocol/) | The contract between the device and the server |
+| [`hardware/`](hardware/) | Parts, wiring and datasheets |
+| [`cad/`](cad/) | The 3D-printed case |
+| [`docs/`](docs/) | Specs and decision records |
 
-## Decisions so far
-- Battery powered: single 18650 charged over USB-C by the EE05, desk size (~7.5", 800×480) ([ADR 0008](docs/adr/0008-battery-power.md)). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
-- Everything is written from scratch. No TRMNL or OpenDisplay firmware or cloud.
-- TypeScript on Node.js for the web app and reporter; widgets rendered with Satori ([ADR 0007](docs/adr/0007-satori-rendering.md)).
-- Panel: 7.5" 800×480 4-gray, UC8179 ([ADR 0003](docs/adr/0003-grayscale-panel.md)).
-
-Shared vocabulary: [GLOSSARY.md](GLOSSARY.md). Preliminary specs for each part: [docs/specs.md](docs/specs.md). Kickoff order and status: [docs/kickoff.md](docs/kickoff.md).
+Start with [docs/specs.md](docs/specs.md) for how the parts fit together, and [GLOSSARY.md](GLOSSARY.md) for the words we use.
 
 ## License
+
 MIT. See [LICENSE](LICENSE).

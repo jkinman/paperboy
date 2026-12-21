@@ -1,6 +1,6 @@
 # 0008: Power v1 from a single 18650, charged over USB-C by the EE05
 
-**Status:** accepted (2026-12-18)
+**Status:** accepted (2026-12-18). The choice of an 18650 was replaced by a flat pouch in [ADR 0014](0014-flat-pouch-battery.md); the charging, switch, sensing and firmware parts still apply.
 
 **Context:** Hardware v1 was originally specified as USB-powered only. The same day, we reconsidered giving the desk unit a battery so it works without a cable. The EE05 already has a battery connector, a battery switch and an onboard single-cell charger; the user has 18650 cells on hand. The target stays ~1-minute polling with weeks of battery life.
 
@@ -13,7 +13,7 @@
 
 **Consequences:**
 - **BOM:** add 2 holders and 2 female JST-PH 2.0 pigtails (~$5–10 total); cells $0 (already owned); keep the USB-C power adapter for charging. Total goes from ~$110 to ~$115 plus shipping.
-- **CAD:** add an 18650 holder bay in the base of the stand, make the battery slide switch and USB-C reachable, keep the cell swappable by hand, and strain-relieve the battery lead clear of the FPC ribbon.
+- **CAD:** add an 18650 holder bay in the housing (first in the base of the stand; moved to a chin bar below the panel on 2026-12-20 so the back is flat), make the battery slide switch and USB-C reachable, keep the cell swappable by hand, and strain-relieve the battery lead clear of the FPC ribbon.
 - **Firmware:** needs a power module — deep sleep between polls, wake on timer and keys (GPIO2/3/8 are RTC-capable), panel power-down (`PWR_EN` = GPIO43), ADC sampling with `ADC_EN` off when idle, and a low-voltage cutoff (~3.0–3.2 V) for unprotected cells.
 - **Protocol:** `/status` currently has no battery field; add one when the firmware reports battery state. `X-Paperboy-Next` and quiet hours already let the server stretch intervals.
 - **USB presence** is not routed to a GPIO, so firmware can't distinguish charging from battery operation; charging must not change the wake policy.

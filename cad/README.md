@@ -1,8 +1,8 @@
 # cad
 
-Physical design for paperboy: the 3D-printed desk stand and enclosure. Printed in-house; we have a 3D printer.
+Physical design for paperboy: the 3D-printed housing for a desk, a wall or a fridge. Printed in-house; we have a 3D printer.
 
-**Status:** parked, to be picked up after the parts arrive and are measured. Start with [KICKOFF.md](KICKOFF.md) and [SPEC.md](SPEC.md).
+**Status:** modelled, with guessed EE05 dimensions; waiting for the parts to be measured. Start with [KICKOFF.md](KICKOFF.md) and [SPEC.md](SPEC.md).
 
 | Folder | What lives there |
 |---|---|

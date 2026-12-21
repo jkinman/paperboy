@@ -9,6 +9,6 @@ Preliminary specs, one per part of the project:
 | Firmware | [firmware/SPEC.md](../firmware/SPEC.md) | hardware, protocol |
 | Web (server, dashboard, emulator) | [web/SPEC.md](../web/SPEC.md) | protocol |
 | Reporter | [reporter/SPEC.md](../reporter/SPEC.md) | web ingest API |
-| CAD (stand) | [cad/SPEC.md](../cad/SPEC.md) | hardware (measured parts) |
+| CAD (housing) | [cad/SPEC.md](../cad/SPEC.md) | hardware (measured parts) |
 
 Each spec ends with **open questions**. Settle them before building that part.

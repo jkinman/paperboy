@@ -1,16 +1,15 @@
 # Wiring
 
-The panel plugs straight into the EE05's 24-pin FPC connector. The only added wiring is the 18650 holder to the EE05's JST-PH 2.0 battery header.
+The panel plugs straight into the EE05's 24-pin FPC connector. The battery pouch plugs into the EE05's JST-PH 2.0 battery header. Nothing else is wired.
 
 ## Battery and charging
 
 - **Connector:** EE05 **J3**, 2-pin **JST-PH 2.0 mm** (A2001WF-02A). **Pin 1 = +, pin 2 = −.** The board side is a header; you need a mating **female JST-PH 2.0** plug on the battery lead.
-- **18650 holder:** red (+) lead → pigtail pin 1 (+); black (−) lead → pigtail pin 2 (−). Verify the finished pigtail against the J3 silkscreen/schematic with a meter before plugging it in. If the pigtail's pin order is reversed, release the two metal crimps from the plastic housing with a pin and swap them — don't cut and splice.
+- **Polarity:** check the pouch's plug against the J3 silkscreen/schematic with a meter before plugging it in: red (+) goes to pin 1, black (−) to pin 2. JST-PH polarity isn't standard between vendors. If it's reversed, release the metal crimps from the plastic housing one at a time and swap them; don't let the bare crimps touch each other.
 - **Battery switch:** SW6. Slide it **ON** to run from the battery; OFF disconnects the cell.
-- **Charging:** plug any USB-C 5 V source (phone charger or laptop) into the EE05. The XIAO ESP32-S3 Plus module has an onboard SGM40567-4.2 single-cell 4.2 V CC/CV charger; no external charger or regulator is needed. The red CHG LED on the XIAO module flashes while charging and goes off when full. Charge current is **~100 mA** (about 30 h for a 3000 mAh cell from empty), so top up at the desk or overnight. With the battery connected and switch ON, USB-C runs the device and charges the cell at the same time.
-- **External charger (optional):** if a cell is charged in an external 2-bay charger, take it out of the holder first; don't charge it externally while still connected to the EE05.
+- **Charging:** plug any USB-C 5 V source (phone charger or laptop) into the EE05. The XIAO ESP32-S3 Plus module has an onboard SGM40567-4.2 single-cell 4.2 V CC/CV charger; no external charger or regulator is needed. The red CHG LED on the XIAO module flashes while charging and goes off when full. Charge current is **~100 mA** (about 25 h for the 2500 mAh pouch from empty), so top up at the desk or overnight. With the battery connected and switch ON, USB-C runs the device and charges the cell at the same time.
 - **Never connect 5 V or a 2S pack to J3.** J3 takes a single 1S Li-ion cell only (3.6/3.7 V nominal, 4.2 V max; not LiFePO4).
-- **Battery mounting:** put the holder in the base of the stand, with the cell removable by hand. Keep the JST lead strain-relieved and routed clear of the FPC ribbon. Leave the USB-C port and battery switch accessible.
+- **Battery mounting:** the pouch stands on the ribs behind the left of the panel, held to the back wall with foam tape. Its leads run between the two ribs to the board, clear of the FPC ribbon. Never put screws or sharp edges near it.
 
 ## Battery voltage sensing
 
