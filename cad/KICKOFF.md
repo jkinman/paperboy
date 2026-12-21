@@ -49,3 +49,9 @@ Split out of `hardware/enclosure/`. We have a 3D printer. Parked until the parts
 - Modelled a one-STL version: the case prints standing on its right end with the stand already hinged, and a snap cap closes the left end. No supports in the slicer.
 - Checked on the mesh only: watertight, no layer starts in mid-air, bridges of 20 mm or less, and the stand turns from 0 to 30.45° without touching.
 - Next: print the coupon, then choose between v2 and v3.
+
+### 2026-12-21: housing v4, flat front
+- Chose glass flush with the front, with its blank border showing, and a flat pouch battery instead of the 18650. The chin bar is gone.
+- The battery, board and ribbon now go in from the front and the glass closes the case, so v3's end cap and window props are gone too. v4 replaces v3, whose files are in the git history.
+- Checked on the mesh only: watertight, no layer starts in mid-air, the stand turns from 0 to 30.45° without touching, and the battery, board and glass all have a clear way in.
+- Next: print the coupon.

@@ -1,6 +1,6 @@
 # 0008: Power v1 from a single 18650, charged over USB-C by the EE05
 
-**Status:** accepted (2026-12-18)
+**Status:** accepted (2026-12-18). The choice of an 18650 was replaced by a flat pouch in [ADR 0014](0014-flat-pouch-battery.md); the charging, switch, sensing and firmware parts still apply.
 
 **Context:** Hardware v1 was originally specified as USB-powered only. The same day, we reconsidered giving the desk unit a battery so it works without a cable. The EE05 already has a battery connector, a battery switch and an onboard single-cell charger; the user has 18650 cells on hand. The target stays ~1-minute polling with weeks of battery life.
 
