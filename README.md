@@ -68,9 +68,11 @@ Two complete units (one bench, one desk). Full details, links and live-price che
 | USB-C **data** cable, 1 m | 2 | ~$6 | ~$12 | Must carry data (not charge-only) for flashing |
 | USB power adapter, 5 V ≥ 1 A | 1 | ~$8 | ~$8 | Any USB-C phone charger works; bench unit charges from the computer |
 | LiPo pouch, 2500 mAh, protected, JST-PH 2.0 plug (60 × 50 × 7.3 mm) | 2 | $14.95 | $29.90 | [Adafruit #328](https://www.adafruit.com/product/328). Check the plug polarity against EE05 J3 (pin 1 = +, pin 2 = −) |
-| PLA/PETG filament for the housing | — | — | — | Printed in-house; see [`cad/`](cad/) |
+| PLA/PETG filament for the housing | — | — | — | Printed in-house; see [Housing](#housing) |
+| Neodymium disc magnets, 10 × 2 mm | 12 | — | — | Optional, for a fridge; six per unit. Not priced |
+| Thin double-sided tape (~0.2 mm) and foam tape | — | — | — | Holds the glass and the battery. Not priced |
 
-**Estimated total: ~$140 plus shipping**. No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery.
+**Estimated total: ~$140 plus shipping**, without the magnets and tape. No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery.
 
 ### Where to order (Canada)
 
@@ -84,6 +86,45 @@ Canadian links — Amazon.ca, DigiKey Canada, Canada Robotix and RobotShop Canad
 | USB power adapter | [Amazon.ca Anker 20W USB-C charger](https://www.amazon.ca/dp/B09491172V) |
 | LiPo pouch, 2500 mAh | [Adafruit #328](https://www.adafruit.com/product/328) (ships from the US; check that lithium batteries can be sent to Canada) |
 | PLA/PETG filament | [Amazon.ca OVERTURE PLA black, 1 kg](https://www.amazon.ca/dp/B07PGY2JP1) |
+
+## Housing
+
+A slim 3D-printed case for a desk, a wall or a fridge, 180 × 121 × 18 mm. The glass sits flush in a flat front, and the battery and board sit behind it. Full details: [`cad/SPEC.md`](cad/SPEC.md).
+
+> Status: modelled, not printed yet. The board's size, the port and button positions and the ribbon notch are guesses until the parts are measured.
+
+| Front | Back |
+|---|---|
+| ![Front of the housing on its stand](cad/notes/paperboy-housing-v4-front.png) | ![Back, with the fold-out stand, keyholes and magnet pockets](cad/notes/paperboy-housing-v4-back.png) |
+| **Inside, glass hidden** | **As printed** |
+| ![Battery on the left, board on the right](cad/notes/paperboy-housing-v4-inside.png) | ![The case standing on its right end](cad/notes/paperboy-housing-v4-print.png) |
+
+The orange stand is only coloured for the renders; it prints in the same colour as the case.
+
+- **Desk:** the stand folds out from the back and tilts the screen 18°.
+- **Wall or fridge:** the stand folds flush. The back has two keyholes and pockets for six 10 × 2 mm magnets.
+- **Right side:** three flexible buttons, the battery switch and USB-C for charging.
+
+### Print it
+
+| File | What it is |
+|---|---|
+| [`paperboy-housing-v4-coupon.stl`](cad/exports/stl/paperboy-housing-v4-coupon.stl) | A 30 mm test slice with the hinge, buttons and ports. **Print this first** |
+| [`paperboy-housing-v4-print.stl`](cad/exports/stl/paperboy-housing-v4-print.stl) | The whole housing: the case with its stand already hinged. No other printed parts |
+| [`build_unibody.py`](cad/source/build_unibody.py) | Generates every v4 file. Change dimensions here (needs `solidcraft-cli`) |
+
+Print it standing on its right end, as exported, without supports. It needs 179.8 mm of height. Start with PETG, a 0.4 mm nozzle, 0.2 mm layers, 4 walls, 15% infill and an 8–10 mm brim.
+
+### Put it together
+
+Everything goes in from the front, and the glass goes on last. There is no access panel: getting back in means lifting the glass.
+
+1. Slide the board to the right between its rails until the latch clicks.
+2. Put the battery in, slide it left and lower it onto the ribs, with foam tape behind it.
+3. Check the battery plug's polarity with a meter, then connect it.
+4. Hold the glass tilted open and connect its ribbon to the board.
+5. Test the display, buttons, charging and battery power.
+6. Press the glass down onto thin double-sided tape.
 
 ## Decisions so far
 - Battery powered: a flat LiPo pouch charged over USB-C by the EE05, desk size (~7.5", 800×480) ([ADR 0008](docs/adr/0008-battery-power.md), [ADR 0014](docs/adr/0014-flat-pouch-battery.md)). The web app is hosted on Vercel ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
