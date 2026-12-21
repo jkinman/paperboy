@@ -17,6 +17,20 @@ data sources ──▶ server (fetch → layout → render → dither) ──▶
 
 The device stays simple: it connects to Wi‑Fi, asks the server for its current frame, draws it, then waits. All layout work happens on the server, written in HTML/CSS.
 
+## AI usage on the display
+
+The AI usage widget shows how much of each allowance is left, what you've spent, and when each allowance resets. These are real renders at the panel's 800×480 size, with sample numbers.
+
+![AI usage widget, full screen: Claude and Grok allowances left, and OpenRouter spend and balance](docs/images/widget-ai-usage.png)
+
+It also works at half width, here beside the OpenRouter models widget, which breaks this week's spend down by model:
+
+![AI usage widget at half width, next to spend per model](docs/images/widget-ai-usage-half.png)
+
+The gauge widget shows one balance or allowance on its own:
+
+![Gauge widget showing an OpenRouter balance](web/test/golden-frames/gauge-healthy.png)
+
 ## Repository layout
 
 | Folder | What lives there |
