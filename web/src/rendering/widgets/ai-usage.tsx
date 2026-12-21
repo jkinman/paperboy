@@ -14,7 +14,7 @@ import {
   type GrokBotUsage,
 } from '../../sources/grokbot';
 import type { Widget, WidgetData, WidgetSize } from '../types';
-import { formatInstant, gaugesFrom, percentLeft } from './gauge';
+import { formatInstant, gaugesFrom, percentLeft, weekLeftFrom } from './gauge';
 import {
   DARK,
   DISPLAY,
@@ -84,8 +84,8 @@ export const aiUsageWidget: Widget = (data, size) => {
       height: GROUP_HEADER + rowHeight(roomy) * 2,
       body: (
         <>
-          <AllowanceRow name="Weekly" gauge={weekly} timezone={timezone} size={size} roomy={roomy} />
-          <AllowanceRow name="5-hour" gauge={fiveHour} timezone={timezone} size={size} roomy={roomy} />
+          <AllowanceRow name="Weekly" gauge={weekly} weekLeft={weekLeftFrom(data, 'anthropic.week')} timezone={timezone} size={size} roomy={roomy} />
+          <AllowanceRow name="5-hour" gauge={fiveHour} weekLeft={null} timezone={timezone} size={size} roomy={roomy} />
         </>
       ),
     },
@@ -108,7 +108,7 @@ export const aiUsageWidget: Widget = (data, size) => {
           {grokLeft === null ? (
             <Note text="Weekly limit not connected" />
           ) : (
-            <PercentRow name="Weekly" percent={grokLeft} detail={grokReset} warning={null} size={size} roomy={roomy} />
+            <PercentRow name="Weekly" percent={grokLeft} detail={grokReset} weekLeft={weekLeftFrom(data, GROKBOT_SOURCE_ID)} warning={null} size={size} roomy={roomy} />
           )}
           <Note text={creditLine(grokBot, grok)} />
         </>
@@ -165,12 +165,14 @@ function rowHeight(roomy: boolean): number {
 function AllowanceRow({
   name,
   gauge,
+  weekLeft,
   timezone,
   size,
   roomy,
 }: {
   name: string;
   gauge: Gauge | null;
+  weekLeft: number | null;
   timezone: string;
   size: WidgetSize;
   roomy: boolean;
@@ -193,6 +195,7 @@ function AllowanceRow({
           ? 'Empty'
           : null
       }
+      weekLeft={weekLeft}
       size={size}
       roomy={roomy}
     />
@@ -204,6 +207,7 @@ function PercentRow({
   percent,
   detail,
   warning,
+  weekLeft,
   size,
   roomy,
 }: {
@@ -211,6 +215,7 @@ function PercentRow({
   percent: number;
   detail: string | null;
   warning: string | null;
+  weekLeft: number | null;
   size: WidgetSize;
   roomy: boolean;
 }) {
@@ -221,7 +226,7 @@ function PercentRow({
       <span style={{ width: narrow ? 58 : roomy ? 88 : 78, flexShrink: 0, fontSize: narrow ? 14 : roomy ? 18 : 16, fontWeight: 800 }}>
         {name}
       </span>
-      <SegmentBar fraction={percent / 100} segments={narrow ? 8 : 16} height={narrow ? 12 : roomy ? 24 : 16} />
+      <SegmentBar fraction={percent / 100} segments={narrow ? 8 : 16} height={narrow ? 12 : roomy ? 24 : 16} weekLeft={weekLeft} />
       <span
         style={{
           display: 'flex',

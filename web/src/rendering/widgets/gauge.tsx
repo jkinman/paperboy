@@ -13,6 +13,7 @@ import {
   Pill,
   SectionLabel,
   SegmentBar,
+  chevronHeight,
 } from './kit';
 
 const PROVIDER_NAMES: Readonly<Record<string, string>> = {
@@ -48,6 +49,14 @@ export function secondaryGauge(gauges: readonly Gauge[]): Gauge | null {
   const shorter = others.filter((gauge) => rankOf(gauge) > rankOf(primary));
   return shorter.length === 0 ? null : shorter[shorter.length - 1]!;
 }
+export function weekLeftFrom(data: WidgetData, id: string): number | null {
+  const weekLeft = data.weekLeft;
+  if (typeof weekLeft !== 'object' || weekLeft === null) {
+    return null;
+  }
+  const left = (weekLeft as Record<string, unknown>)[id];
+  return typeof left === 'number' ? left : null;
+}
 function gaugesForInstance(
   data: WidgetData,
   settings: Readonly<Record<string, unknown>> | undefined,
@@ -68,6 +77,9 @@ export const gaugeWidget: Widget = (data, size, settings) => {
   const secondary = secondaryGauge(gauges);
   const short = size.height <= 160;
   const narrow = size.width <= 200;
+  const weekLeft = weekLeftFrom(data, primary.id);
+  const barHeight = short ? 14 : size.height >= 480 ? 30 : 22;
+  const barGap = Math.max(short ? 8 : 14, weekLeft === null ? 0 : chevronHeight(barHeight) + 3);
   const showSecondary = secondary !== null && !(short && narrow);
 
   return (
@@ -87,11 +99,12 @@ export const gaugeWidget: Widget = (data, size, settings) => {
         }}
       >
         <Headline gauge={primary} timezone={timezone} size={size} />
-        <div style={{ display: 'flex', marginTop: short ? 8 : 14 }}>
+        <div style={{ display: 'flex', marginTop: barGap }}>
           <SegmentBar
             fraction={percentLeft(primary) / 100}
             segments={narrow ? 10 : 20}
-            height={short ? 14 : size.height >= 480 ? 30 : 22}
+            height={barHeight}
+            weekLeft={weekLeft}
           />
         </div>
         {narrow || !short ? (
