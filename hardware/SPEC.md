@@ -16,7 +16,7 @@ Status: **v1 agreed** in the hardware kickoff, 2026-12-18; amended the same day 
 | Battery | **Single 18650 Li-ion** (3.6/3.7 V nominal, 4.2 V max), owned; protected preferred, standard Li-ion only (not LiFePO4) | The user already has cells; swappable, ~3000–3500 mAh, no extra battery purchase |
 | Battery mount | **Single 18650 holder** + **female JST-PH 2.0 2-pin pigtail** into the EE05's J3 header | Matching cell length to the holder matters (65 mm bare vs ~69–70 mm protected/button-top) |
 | Charging | **USB-C 5 V into the EE05**; onboard XIAO charger, no external charger needed | Slow (~100 mA, ~30 h from empty for 3000 mAh); an external 18650 charger is optional for fast turnaround/spare cells |
-| Enclosure | 3D-printed tilted desk stand with an 18650 bay in the base | See [`../cad/`](../cad/) |
+| Enclosure | 3D-printed housing for a desk, wall or fridge, with the 18650 in a chin bar below the panel | See [`../cad/`](../cad/) |
 | Quantity | **2 complete units** | One for the bench, one for the desk |
 
 Parts list and costs: [bom.md](bom.md) (about $115 for two units, plus shipping). Connections: [wiring.md](wiring.md).

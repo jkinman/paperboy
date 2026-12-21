@@ -14,7 +14,8 @@ We buy **two complete units**: one stays on the bench for development, and one g
 | 6 | **18650 single-cell holder** | 2 | $1–3 | $2–6 | e.g. [SparkFun holder](https://www.sparkfun.com/battery-holder-18650-pth.html) (~$0.95 PTH) or [BerryBase holder with JST-PH 2.0 lead](https://www.berrybase.de/en/battery-holder-for-1x-18650-with-connection-cable-and-jst-ph-2.0-connector) (~€0.75) | Must fit the measured cell length (~70–71 mm interior for protected cells) and have mounting tabs/screw holes or be held in the printed stand. Buy 2 holders + 2 pigtails unless the holder includes the JST-PH 2.0 plug |
 | 7 | **JST-PH 2.0 2-pin female pigtail**, 100 mm | 2 | $0.75–2 | $1.50–4 | e.g. [Adafruit #261](https://www.adafruit.com/product/261) ($0.75) | Mates with EE05 J3. Pin 1 = +, pin 2 = −; verify polarity before plugging in and repin the housing if reversed. Skip if item 6 has the plug |
 | 8 | **Optional:** external 18650 charger, 2-bay | 0–1 | $15–25 | — | e.g. XTAR or Nitecore | **Not required:** the EE05's onboard ~100 mA charger charges the cell from USB-C (~30 h from empty for 3000 mAh). Buy only for fast turnaround or rotating spare cells |
-| 9 | PLA/PETG filament for the stand | — | — | — | — | Printed in-house; see [`../cad/`](../cad/) |
+| 9 | PLA/PETG filament for the housing | — | — | — | — | Printed in-house; see [`../cad/`](../cad/) |
+| 10 | **Neodymium disc magnets**, 10 × 2 mm | 12 | not priced | — | any | Fridge mounting only; six per unit. Check the grip with a real print |
 
 **Estimated total: about $115 plus shipping** (~$113–120 for two units depending on holder and pigtail; optional external charger extra).
 
@@ -24,11 +25,11 @@ We buy **two complete units**: one stays on the bench for development, and one g
 - **Charge current is ~100 mA** (~110 mA from the schematic's current-setting resistor; Seeed quotes 100 mA fast / 0.9 mA trickle). It's slow for an 18650 but safe. Top up at the desk or overnight: a 12 h charge at ~100 mA adds ~1200 mAh, several weeks of runtime at 1-minute polling.
 - **Do not** connect 5 V or a 2S pack (7.4 V) to the battery header. Use a single 1S Li-ion cell (3.0–4.2 V).
 - **Polarity:** EE05 J3 pin 1 = +, pin 2 = −. JST-PH polarity is not universal; check the pigtail and repin the housing if reversed. Don't rely on the board's P-MOSFET (Q3) as a polarity safety net.
-- **18650 vs LiPo pouch:** the 18650 route is slightly cheaper per Wh and the cells are already owned; the LiPo pouch is slimmer and needs no holder/pigtail. Fallback if the 18650 bay doesn't fit the stand: a protected 2500 mAh LiPo pouch with JST-PH 2.0 (~$14.95, Adafruit #328).
+- **18650 vs LiPo pouch:** the 18650 route is slightly cheaper per Wh and the cells are already owned; the LiPo pouch is slimmer and needs no holder/pigtail. Fallback if the 18650 bay doesn't fit the housing: a protected 2500 mAh LiPo pouch with JST-PH 2.0 (~$14.95, Adafruit #328).
 
 ## Check before ordering
 - [ ] Inspect the owned 18650s: chemistry (Li-ion, not LiFePO4), protected/unprotected, wrapper condition, and exact length. Pick a holder that fits the longest cell.
-- [ ] Confirm the chosen holder has mounting tabs/holes or a mounting plan for the stand base.
+- [ ] Confirm the chosen holder has mounting tabs/holes or a mounting plan for the housing's chin bar.
 - [ ] Confirm the pigtail is **female** JST-PH 2.0 (2.0 mm pitch, 2-pin), not JST-XH 2.54 mm or JST-SH 1.25 mm. If a holder already includes a JST-PH 2.0 plug, skip item 7 for that unit.
 - [ ] The EE05 and the panel are both in stock. Check whether Seeed sells a bundle with this panel for less than the two separately.
 - [ ] Check the panel listing still says UC8179. Seeed also sells look-alike 7.5" panels with other controllers.

@@ -26,7 +26,7 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 | [`reporter/`](reporter/) | On hold: a planned helper for data only your computers have. Claude plan limits no longer need it; the server fetches them |
 | [`protocol/`](protocol/) | The device↔server contract (endpoints, frame format), shared by firmware and server |
 | [`hardware/`](hardware/) | Parts list, wiring, datasheet links |
-| [`cad/`](cad/) | 3D-printed desk stand and enclosure: CAD source, STL/STEP exports, print logs |
+| [`cad/`](cad/) | 3D-printed housing for a desk, wall or fridge: CAD source, STL/STEP exports, print logs |
 | [`docs/`](docs/) | Architecture, setup guides, and decision records (`docs/adr/`) |
 | [`research/`](research/) | Dated research notes: hardware options, reference projects, data sources |
 | [`tools/`](tools/) | Dev helpers: frame previewer/simulator, flashing scripts, image dithering tests |
@@ -68,10 +68,10 @@ Two complete units (one bench, one desk). Full details, links and live-price che
 | USB-C **data** cable, 1 m | 2 | ~$6 | ~$12 | Must carry data (not charge-only) for flashing |
 | USB power adapter, 5 V ≥ 1 A | 1 | ~$8 | ~$8 | Any USB-C phone charger works; bench unit charges from the computer |
 | 18650 Li-ion cell (3.6/3.7 V, 4.2 V max) | 2 | $0 | $0 | Already owned. Standard Li-ion only (not LiFePO4); check length before choosing holders |
-| 18650 single-cell holder | 2 | $1–3 | $2–6 | Must fit the measured cell length and mount in the printed stand |
+| 18650 single-cell holder | 2 | $1–3 | $2–6 | Must fit the measured cell length and mount in the printed housing |
 | JST-PH 2.0 2-pin **female** pigtail, 100 mm | 2 | $0.75–2 | $1.50–4 | Mates with EE05 J3 (pin 1 = +, pin 2 = −); skip if the holder already has the plug |
 | Optional: external 18650 charger, 2-bay | 0–1 | $15–25 | — | Not required; EE05 USB-C charges at ~100 mA (~30 h from empty). Buy only for spare-cell rotation |
-| PLA/PETG filament for the stand | — | — | — | Printed in-house; see [`cad/`](cad/) |
+| PLA/PETG filament for the housing | — | — | — | Printed in-house; see [`cad/`](cad/) |
 
 **Estimated total: ~$115 plus shipping** (optional external charger extra). No voltage regulator or charger board is needed; the EE05 handles charging and panel power rails. Verify J3 polarity with a meter before connecting the battery pigtail.
 
