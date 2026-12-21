@@ -21,15 +21,17 @@ The device stays simple: it connects to Wi‑Fi, asks the server for its current
 
 The AI usage widget shows how much of each allowance is left, what you've spent, and when each allowance resets. These are real renders at the panel's 800×480 size, with sample numbers.
 
-![AI usage widget, full screen: Claude and Grok allowances left, and OpenRouter spend and balance](docs/images/widget-ai-usage.png)
+The arrow on each weekly bar marks how much of the week is left. If the black bar reaches past the arrow, you have budget to spare. If it stops short, you're using it too fast.
+
+![AI usage widget, full screen: Claude and Grok allowances left, and OpenRouter spend and balance](web/test/golden-frames/ai-usage-full.png)
 
 It also works at half width, here beside the OpenRouter models widget, which breaks this week's spend down by model:
 
-![AI usage widget at half width, next to spend per model](docs/images/widget-ai-usage-half.png)
+![AI usage widget at half width, next to spend per model](web/test/golden-frames/ai-usage-half.png)
 
-The gauge widget shows one balance or allowance on its own:
+The gauge widget puts one allowance or balance up front:
 
-![Gauge widget showing an OpenRouter balance](web/test/golden-frames/gauge-healthy.png)
+![Gauge widget showing a weekly allowance that is running out too fast](web/test/golden-frames/gauge-week-marker.png)
 
 ## Repository layout
 
