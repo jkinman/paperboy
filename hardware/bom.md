@@ -25,6 +25,19 @@ We buy **two complete units**: one stays on the bench for development, and one g
 - **Polarity:** EE05 J3 pin 1 = +, pin 2 = −. JST-PH polarity is not universal; check the battery plug and repin the housing if reversed. Don't rely on the board's P-MOSFET (Q3) as a polarity safety net.
 - **LiPo pouch vs 18650:** the pouch costs about $15 more per unit and isn't swappable, but it lets the housing have a flat front.
 
+## Where to order (Canada)
+
+Canadian links — Amazon.ca, DigiKey Canada, Canada Robotix and RobotShop Canada. Check live prices, stock and shipping; links are examples, not endorsements. Seeed Studio ships to Canada in USD; watch for duties/customs.
+
+| Item | Order links |
+|---|---|
+| EE05 board | [Amazon.ca](https://www.amazon.ca/dp/B0GZP18LLC) · [Seeed Studio](https://www.seeedstudio.com/XIAO-ePaper-Display-Board-EE05-p-6755.html) |
+| 7.5" UC8179 panel | [Amazon.ca XIAO 7.5" ePaper Panel](https://www.amazon.ca/dp/B0FCF1X6Y7) (check it is UC8179) · [DigiKey Canada (Seeed 104990861)](https://www.digikey.ca/en/products/detail/seeed-technology-co-ltd/104990861/22109367) · [Seeed Studio](https://www.seeedstudio.com/7-5-Monochrome-ePaper-Display-with-800x480-Pixels-p-5788.html) |
+| USB-C data cable | [Amazon.ca Anker USB-C to USB-C 100W, 1 m, 2-pack](https://www.amazon.ca/dp/B09LCD851Z) (480 Mbps data) |
+| USB power adapter | [Amazon.ca Anker 20W USB-C charger](https://www.amazon.ca/dp/B09491172V) |
+| LiPo pouch, 2500 mAh | [Adafruit #328](https://www.adafruit.com/product/328) (ships from the US; check that lithium batteries can be sent to Canada) |
+| PLA/PETG filament | [Amazon.ca OVERTURE PLA black, 1 kg](https://www.amazon.ca/dp/B07PGY2JP1) |
+
 ## Check before ordering
 - [ ] Confirm the pouch is a protected 1S cell with a **JST-PH 2.0** plug, and no thicker than about 7.5 mm.
 - [ ] The EE05 and the panel are both in stock. Check whether Seeed sells a bundle with this panel for less than the two separately.
