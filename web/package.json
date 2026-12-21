@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "generate-fixtures": "UPDATE_FIXTURES=1 vitest run --root .. web/test/protocol-fixtures.test.ts",
-    "update-goldens": "UPDATE_GOLDENS=1 vitest run --root .. web/test/golden-frame.test.ts web/test/weather.test.ts web/test/calendar.test.ts web/test/gauge.test.ts web/test/openrouter-activity.test.ts",
+    "update-goldens": "UPDATE_GOLDENS=1 vitest run --root .. web/test/golden-frame.test.ts web/test/weather.test.ts web/test/calendar.test.ts web/test/gauge.test.ts web/test/openrouter-activity.test.ts web/test/week-marker.test.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

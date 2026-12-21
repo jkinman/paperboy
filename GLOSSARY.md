@@ -108,6 +108,10 @@ _Avoid_: cap, limit
 How much of an allowance or balance is left, always shown as remaining, never as used.
 _Avoid_: meter, usage bar, quota bar
 
+**Week marker**:
+The arrow on a weekly gauge that shows how much of the week is left before the reset, on the same scale as the gauge.
+_Avoid_: pace line, time bar
+
 **Burn rate**:
 How fast a gauge is falling, worked out from recent readings.
 _Avoid_: velocity, consumption
