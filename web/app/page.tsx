@@ -1,49 +1,15 @@
 import Link from 'next/link';
 
-import { DashboardShell } from '@/components/dashboard-shell';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-
-export default function DashboardHome() {
+export default function HomePage() {
   return (
-    <DashboardShell title="Overview">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Link href="/devices" className="block">
-          <Card className="h-full transition-colors hover:border-foreground/30">
-            <CardHeader>
-              <CardTitle>Devices</CardTitle>
-              <CardDescription>
-                Pair a device by code and see the ones already connected.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link href="/emulator" className="block">
-          <Card className="h-full transition-colors hover:border-foreground/30">
-            <CardHeader>
-              <CardTitle>Emulator</CardTitle>
-              <CardDescription>
-                A browser stand-in for the panel, for testing without hardware.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-        <Link href="/layouts" className="block">
-          <Card className="h-full transition-colors hover:border-foreground/30">
-            <CardHeader>
-              <CardTitle>Layouts</CardTitle>
-              <CardDescription>
-                Arrange widgets on the panel grid and see the real frame.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </Link>
-      </div>
-    </DashboardShell>
+    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center gap-4 px-4 py-16 sm:px-8">
+      <h1 className="text-3xl font-semibold tracking-tight">paperboy</h1>
+      <p className="text-muted-foreground">
+        Server-rendered frames for an e-ink desk display.
+      </p>
+      <Link href="/dashboard" className="text-sm font-medium underline">
+        Open the dashboard
+      </Link>
+    </main>
   );
 }

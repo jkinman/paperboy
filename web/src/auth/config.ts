@@ -21,6 +21,15 @@ export function createAuthConfig(
           typeof profile?.login === 'string' ? profile.login : null;
         return isAllowedOwner({ login }, ownerLogins(env));
       },
+      redirect({ url, baseUrl }) {
+        if (url === '/' || url === baseUrl || url === `${baseUrl}/`) {
+          return `${baseUrl}/dashboard`;
+        }
+        if (url.startsWith('/')) {
+          return `${baseUrl}${url}`;
+        }
+        return new URL(url).origin === baseUrl ? url : baseUrl;
+      },
     },
   };
 }

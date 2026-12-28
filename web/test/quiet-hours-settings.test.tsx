@@ -27,7 +27,7 @@ vi.mock('../src/api/runtime', async (importOriginal) => {
 });
 
 import { saveSettingsAction } from '../app/settings/actions';
-import DashboardHome from '../app/page';
+import DashboardHome from '../app/dashboard/page';
 import SettingsPage from '../app/settings/page';
 
 const open: ApiHarness[] = [];
