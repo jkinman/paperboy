@@ -10,6 +10,11 @@ Private vulnerability reporting is on for this repository, so your report stays 
 
 Only `main` is supported. There are no released versions or backports yet; fixes land on `main`.
 
-## Plain HTTP on the LAN
+## How paperboy is secured
 
-The device and the server were designed to talk over plain HTTP on the LAN, with a per-device token, rather than HTTPS ([ADR 0005](docs/adr/0005-plain-http-on-lan.md)). That was a deliberate choice, so the lack of TLS on the LAN is not a vulnerability by itself. The decision is superseded by [ADR 0006](docs/adr/0006-host-on-vercel.md), which hosts the server on Vercel and uses HTTPS.
+- The server is a Next.js app on your own Vercel account, reached over HTTPS ([ADR 0006](docs/adr/0006-host-on-vercel.md)).
+- Each device authenticates with its own token, issued when you pair it from the dashboard.
+- The dashboard is behind GitHub sign-in, restricted to the accounts named in `OWNER_GITHUB_LOGIN`.
+- Your API keys and calendar links live in your own secrets store and database, never in this repo.
+
+If you find a way around any of these, please report it.
