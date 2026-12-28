@@ -34,3 +34,10 @@ web/.data/
 # Rendered frames / local data
 server/data/
 *.log
+
+# Local agent config and skills (installed per machine, see skills-lock.json)
+.claude/
+
+# Vercel CLI link and TypeScript build cache
+.vercel/
+*.tsbuildinfo
