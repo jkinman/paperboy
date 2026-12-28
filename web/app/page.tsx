@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Hanken_Grotesk, Inter_Tight } from 'next/font/google';
 
+import { GetStarted } from './get-started';
+
 export const dynamic = 'force-static';
 
 const bodyFont = Hanken_Grotesk({
@@ -207,6 +209,8 @@ export default function HomePage() {
             ))}
           </ul>
         </section>
+
+        <GetStarted headingClassName={headingFont.className} />
 
         <section className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
           <figure className="relative m-0 overflow-hidden rounded-2xl bg-[#f3f3ef] md:row-span-2">
