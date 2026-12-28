@@ -27,10 +27,10 @@ const HERO_ALT =
   'paperboy on its fold-out stand on a desk, showing today\u2019s calendar, weekly AI usage and the weather';
 
 export const metadata: Metadata = {
-  title: 'paperboy \u2014 a calm screen for your desk',
+  title: 'paperboy \u2014 track your agent usage across all your accounts',
   description: DESCRIPTION,
   openGraph: {
-    title: 'paperboy \u2014 a calm screen for your desk',
+    title: 'paperboy \u2014 track your agent usage across all your accounts',
     description: DESCRIPTION,
     type: 'website',
     images: [
@@ -179,9 +179,12 @@ export default function HomePage() {
           </a>
         </nav>
         <h1
-          className={`${headingFont.className} absolute left-[clamp(16px,4vw,48px)] top-[clamp(96px,26vw,150px)] z-10 m-0 max-w-[11ch] text-[clamp(40px,6vw,80px)] font-bold leading-[0.98] tracking-[-0.03em] text-white sm:top-auto sm:bottom-[clamp(20px,3vw,40px)]`}
+          className={`${headingFont.className} absolute left-[clamp(16px,4vw,48px)] top-[clamp(96px,26vw,150px)] z-10 m-0 max-w-[13ch] text-[clamp(34px,4.2vw,64px)] sm:max-w-[10ch] font-bold leading-[0.98] tracking-[-0.03em] text-white sm:top-auto sm:bottom-[clamp(20px,3vw,40px)]`}
         >
-          A calm screen for your desk.
+          Track your agent usage across all your accounts.
+          <span className="mt-[0.5em] block text-[clamp(18px,2vw,26px)] font-medium leading-[1.3] tracking-[-0.01em] text-white/85">
+            Or anything else you want.
+          </span>
         </h1>
       </section>
 
