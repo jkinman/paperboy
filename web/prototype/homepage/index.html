@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>paperboy homepage prototype</title>
+<meta name="claude:search" content="Throwaway prototype of a product homepage for paperboy, a 7.5 inch e-ink desk display. Three layout variants (poster, broadsheet, object) switch from a floating bar at the bottom. Each uses large product photos, screen renders and expandable sections for hardware, case, firmware and software.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#f3f3ef;--ink:#121212;--mute:#5d5d58;--line:#d6d6d0;--accent:#ffd400}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%}
+a{color:inherit}
+.v{display:none}.v.on{display:block}
+details summary{list-style:none;cursor:pointer}
+details summary::-webkit-details-marker{display:none}
+.acc details{border-top:1px solid var(--line)}
+.acc details:last-child{border-bottom:1px solid var(--line)}
+.acc summary{display:flex;align-items:baseline;gap:16px;padding:22px 0;font-weight:600;font-size:22px}
+.acc summary small{font-weight:400;font-size:16px;color:var(--mute);flex:1}
+.acc summary::after{content:"+";font-weight:400;font-size:28px;line-height:1;transition:transform .25s}
+.acc details[open] summary::after{transform:rotate(45deg)}
+.acc .body{padding:0 0 28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.acc .body ul{margin:0;padding:0;list-style:none}
+.acc .body li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px}
+.acc .body li b{font-weight:500}
+.acc .body li span{color:var(--mute);text-align:right}
+.acc .body img{border-radius:10px}
+@media(max-width:700px){.acc .body{grid-template-columns:1fr}.acc summary{flex-wrap:wrap;font-size:20px}.acc summary small{flex-basis:100%;order:3}}
+
+#A{background:#fff;color:var(--ink)}
+#A .hero{position:relative;height:min(92vh,860px);min-height:520px;overflow:hidden}
+#A .hero img{width:100%;height:100%;object-fit:cover}
+#A .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),transparent 30%,transparent 55%,rgba(0,0,0,.6))}
+#A nav{position:absolute;z-index:2;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:24px clamp(16px,4vw,48px);color:#fff;font:600 18px "Inter Tight"}
+#A nav a{font-weight:500;font-size:15px;text-decoration:none;border:1px solid rgba(255,255,255,.5);padding:9px 16px;border-radius:99px}
+#A .hero h1{position:absolute;z-index:2;left:clamp(16px,4vw,48px);bottom:clamp(24px,6vw,64px);right:16px;margin:0;color:#fff;font:700 clamp(40px,7vw,96px)/.98 "Inter Tight";letter-spacing:-.03em;max-width:11ch}
+#A .wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+#A .lede{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:48px;padding:96px 0 72px}
+#A .lede p{margin:0;font:500 clamp(22px,2.6vw,32px)/1.3 "Inter Tight";letter-spacing:-.01em}
+#A .lede ul{margin:0;padding:0;list-style:none;color:var(--mute)}
+#A .lede li{padding:10px 0;border-top:1px solid var(--line)}
+#A .lede li b{color:var(--ink);font-weight:600}
+#A .trio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px}
+#A .trio figure{margin:0;border-radius:16px;overflow:hidden;background:var(--paper)}
+#A .trio .tall{grid-row:span 2}
+#A .trio .tall img{height:100%;object-fit:cover}
+#A .trio .screen{padding:clamp(20px,4vw,56px)}
+#A .trio .screen img{box-shadow:0 20px 50px rgba(0,0,0,.12);border:10px solid #1c1c1c;border-radius:6px}
+#A .trio .cad img{width:100%}
+#A h2{font:700 clamp(32px,4vw,48px)/1.05 "Inter Tight";letter-spacing:-.02em;margin:120px 0 32px}
+#A footer{margin-top:120px;padding:48px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--mute);font-size:15px;flex-wrap:wrap;gap:12px}
+@media(max-width:800px){#A .lede{grid-template-columns:1fr;gap:28px;padding:56px 0}#A .trio{grid-template-columns:1fr}#A .trio .tall{grid-row:auto}}
+
+#B{background:var(--paper);color:var(--ink);font-family:"Newsreader",Georgia,serif}
+#B .wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+#B .mast{display:flex;justify-content:space-between;align-items:end;padding:28px 0 14px;border-bottom:3px solid var(--ink);font:500 14px "Hanken Grotesk";color:var(--mute)}
+#B .mast strong{font:600 clamp(44px,8vw,112px)/.9 "Newsreader";letter-spacing:-.03em;color:var(--ink)}
+#B .rule{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--ink);font:500 13px "Hanken Grotesk";flex-wrap:wrap}
+#B .lead{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:40px;padding:40px 0}
+#B .lead h1{font:600 clamp(36px,5vw,64px)/1.02 "Newsreader";letter-spacing:-.02em;margin:0 0 20px}
+#B .lead p{font-size:20px;line-height:1.5;margin:0 0 16px}
+#B .lead figure{margin:0}
+#B figcaption{font:400 13px "Hanken Grotesk";color:var(--mute);padding-top:8px}
+#B .side{border-left:1px solid var(--line);padding-left:32px}
+#B .side img{filter:grayscale(1) contrast(1.05)}
+#B .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;border-top:3px double var(--ink);padding:32px 0}
+#B .cols h3{font:600 24px/1.1 "Newsreader";margin:14px 0 6px}
+#B .cols p{margin:0;font-size:17px;color:#333}
+#B .cols img{border:1px solid var(--ink)}
+#B .acc{font-family:"Hanken Grotesk"}
+#B .acc summary{font:600 28px "Newsreader"}
+#B .acc details,#B .acc details:last-child{border-color:var(--ink)}
+#B h2{font:600 clamp(30px,4vw,44px)/1 "Newsreader";border-top:3px solid var(--ink);padding-top:14px;margin:48px 0 8px}
+#B footer{border-top:3px solid var(--ink);margin-top:64px;padding:20px 0 120px;font:500 14px "Hanken Grotesk";display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:800px){#B .lead{grid-template-columns:1fr}#B .side{border:0;padding:0}#B .cols{grid-template-columns:1fr}}
+
+#C{background:#0f0f0f;color:#f2f2ee;--line:#2c2c2a;--mute:#9a9a94;font-family:"Inter Tight",system-ui}
+#C .wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+#C nav{display:flex;justify-content:space-between;align-items:center;padding:24px clamp(16px,4vw,48px);font-weight:600}
+#C nav a{text-decoration:none;font-weight:500;font-size:15px;background:#f2f2ee;color:#0f0f0f;padding:10px 18px;border-radius:99px}
+#C .stage{text-align:center;padding:48px 0 40px}
+#C .stage h1{font:700 clamp(44px,7vw,92px)/1 "Inter Tight";letter-spacing:-.035em;margin:0 auto 18px;max-width:12ch}
+#C .stage p{color:var(--mute);font-size:20px;max-width:34ch;margin:0 auto}
+#C .device{position:relative;margin:56px auto 0;width:min(920px,100%);aspect-ratio:180/121;background:linear-gradient(160deg,#ececea,#cfcfcb);border-radius:clamp(10px,2vw,22px);padding:7.5% 6.5% 9.5%;box-shadow:0 60px 120px rgba(0,0,0,.6),inset 0 1px 0 #fff}
+#C .device .glass{position:relative;width:100%;height:100%;background:#e8e8e3;overflow:hidden;border-radius:2px;box-shadow:inset 0 0 0 1px #b9b9b4}
+#C .device img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .08s}
+#C .device .flash{position:absolute;inset:0;background:#111;opacity:0;pointer-events:none}
+#C .device .flash.go{animation:eink .55s steps(3)}
+@keyframes eink{0%{opacity:0}30%{opacity:1}60%{opacity:.0;background:#fff}100%{opacity:0}}
+#C .dots{display:flex;justify-content:center;gap:8px;margin-top:28px;flex-wrap:wrap}
+#C .dots button{font:500 14px "Inter Tight";background:none;color:var(--mute);border:1px solid var(--line);border-radius:99px;padding:10px 16px;cursor:pointer;min-height:44px}
+#C .dots button.on{color:#0f0f0f;background:#f2f2ee;border-color:#f2f2ee}
+#C .row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center;padding:clamp(64px,10vw,140px) 0 0}
+#C .row.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+#C .row.flip figure{order:2}
+#C .row figure{margin:0;border-radius:18px;overflow:hidden}
+#C .row h2{font:700 clamp(30px,4vw,52px)/1.04 "Inter Tight";letter-spacing:-.025em;margin:0 0 16px}
+#C .row p{color:var(--mute);font-size:19px;margin:0}
+#C .row .cad{background:#e9e9e5}
+#C .acc summary{font-size:24px}
+#C .acc{padding-top:clamp(80px,10vw,140px)}
+#C footer{padding:72px 0 120px;color:var(--mute);font-size:15px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:800px){#C .row,#C .row.flip{grid-template-columns:1fr}#C .row.flip figure{order:0}}
+
+.bar{position:fixed;z-index:50;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:#ff3d7f;color:#fff;border-radius:99px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 14px system-ui;white-space:nowrap}
+.bar button{width:44px;height:44px;border:0;border-radius:99px;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer}
+.bar span{padding:0 14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<div class="v" id="A">
+  <section class="hero">
+    <nav><span>paperboy</span><a href="https://github.com/jkinman/paperboy">GitHub</a></nav>
+    <img src="img/paperboy-desk.jpg" alt="paperboy on its stand on a desk">
+    <h1>A calm screen for your desk.</h1>
+  </section>
+  <div class="wrap">
+    <div class="lede">
+      <p>paperboy is a 7.5" e-ink display that shows your day and how much AI you have left this week. No glow, no notifications, weeks on a charge.</p>
+      <ul>
+        <li><b>Your day.</b> Calendar, weather, to-dos.</li>
+        <li><b>Your AI budget.</b> Claude, Grok and OpenRouter, paced against the week.</li>
+        <li><b>Yours.</b> Open source, runs on your own Vercel account.</li>
+      </ul>
+    </div>
+    <div class="trio">
+      <figure class="tall"><img src="img/paperboy-fridge.jpg" alt="paperboy on a fridge"></figure>
+      <figure class="screen"><img src="img/showcase-desk.png" alt="A paperboy screen"></figure>
+      <figure class="cad"><img src="img/paperboy-housing-v4-back.png" alt="Back of the case"></figure>
+    </div>
+    <h2>How it's made</h2>
+    <div class="acc" data-acc></div>
+    <footer><span>paperboy · MIT licensed · built in the open</span><a href="https://github.com/jkinman/paperboy">github.com/jkinman/paperboy</a></footer>
+  </div>
+</div>
+
+<div class="v" id="B">
+  <div class="wrap">
+    <div class="mast"><strong>paperboy</strong><span>Delivered every minute</span></div>
+    <div class="rule"><span>Calendar · Weather · AI usage · To-dos</span><span>7.5 in · 800×480 · e-ink</span></div>
+    <div class="lead">
+      <div>
+        <h1>The morning paper, for the things you actually check.</h1>
+        <figure><img src="img/paperboy-desk.jpg" alt="paperboy on a desk"><figcaption>Concept scene. The screen is paperboy's own render.</figcaption></figure>
+        <p style="margin-top:24px">paperboy is a paper-like screen that updates itself quietly through the day: your calendar, the weather, your to-do list, and how much of your Claude, Grok and OpenRouter allowance is left this week.</p>
+        <p>It wakes, fetches only what changed, and goes back to sleep. Weeks on a charge. No glow, no pings.</p>
+      </div>
+      <aside class="side">
+        <figure><img src="img/paperboy-fridge.jpg" alt="paperboy on a fridge"><figcaption>Magnets in the back. Portrait screens are on the roadmap.</figcaption></figure>
+        <p style="margin-top:20px;font-size:18px">Open source end to end. The server runs on your own Vercel account, with your keys in your own secrets store.</p>
+      </aside>
+    </div>
+    <div class="cols">
+      <div><img src="img/ai-usage-full.png" alt="AI usage screen"><h3>Know your AI budget</h3><p>The arrow marks how much of the week is left. Bar past it: budget to spare.</p></div>
+      <div><img src="img/calendar-busy.png" alt="Calendar screen"><h3>Today, at a glance</h3><p>Every calendar merged onto one timeline, with the days ahead.</p></div>
+      <div><img src="img/weather-rainy.png" alt="Weather screen"><h3>Rain, before it rains</h3><p>Now, high and low, and the chance of rain for the next 24 hours.</p></div>
+    </div>
+    <h2>Inside the edition</h2>
+    <div class="acc" data-acc></div>
+    <footer><span>paperboy · MIT</span><a href="https://github.com/jkinman/paperboy">Read the source on GitHub</a></footer>
+  </div>
+</div>
+
+<div class="v" id="C">
+  <nav><span>paperboy</span><a href="https://github.com/jkinman/paperboy">Build one</a></nav>
+  <div class="wrap">
+    <section class="stage">
+      <h1>Your day, on paper.</h1>
+      <p>A 7.5" e-ink display for your calendar, weather, to-dos and AI budget.</p>
+      <div class="device"><div class="glass"><img id="cimg" src="img/showcase-desk.png" alt="paperboy screen"><div class="flash" id="flash"></div></div></div>
+      <div class="dots" id="dots"></div>
+    </section>
+    <div class="row"><figure><img src="img/paperboy-desk.jpg" alt="paperboy on a desk"></figure><div><h2>Quiet by design.</h2><p>No backlight, no notifications. It wakes, fetches only what changed, and sleeps again, for weeks on a charge.</p></div></div>
+    <div class="row flip"><figure class="cad"><img src="img/paperboy-housing-v4-back.png" alt="Back of the case"></figure><div><h2>Stand it, hang it, stick it.</h2><p>One printed piece, 180 × 121 × 18 mm, with a fold-out stand, wall keyholes and magnet pockets. No supports.</p></div></div>
+    <div class="row"><figure><img src="img/paperboy-fridge.jpg" alt="paperboy on a fridge" style="aspect-ratio:4/3;object-fit:cover"></figure><div><h2>Yours, end to end.</h2><p>Open source. The server runs on your own Vercel account, with your keys in your own secrets store.</p></div></div>
+    <div class="acc" data-acc></div>
+    <footer><span>paperboy · MIT licensed</span><a href="https://github.com/jkinman/paperboy">github.com/jkinman/paperboy</a></footer>
+  </div>
+</div>
+
+<div class="bar"><button id="prev" aria-label="Previous variant">←</button><span id="lbl"></span><button id="next" aria-label="Next variant">→</button></div>
+
+<script>
+{
+const sections=[
+  {t:"Hardware",s:"ESP32-S3, 7.5\" e-ink, about $65 in parts",img:"img/paperboy-housing-v4-inside.png",rows:[["Board","Seeed EE05 (ESP32-S3)"],["Panel",'7.5", 800×480 grayscale'],["Battery","2500 mAh flat LiPo"],["Charging","USB-C"],["Parts","≈ $65 a unit"]]},
+  {t:"Case",s:"One print, hinged stand, no supports",img:"img/paperboy-housing-v4-print.png",rows:[["Size","180 × 121 × 18 mm"],["Front","Glass flush in a flat face"],["Back","Fold-out stand, keyholes, magnets"],["Printing","One piece, stand pre-hinged"],["Status","Designed, not printed yet"]]},
+  {t:"Firmware",s:"Wake, fetch what changed, sleep",img:"img/gauge-week-marker.png",rows:[["Language","C++ on ESP-IDF"],["Cycle","Wake → check → draw → deep sleep"],["Updates","Downloads only changed frames"],["Target","Weeks per charge"],["Status","In progress"]]},
+  {t:"Software",s:"Next.js on your own Vercel",img:"img/openrouter-models-busy.png",rows:[["Server","Next.js on Vercel"],["Rendering","Every screen drawn server-side"],["Dashboard","Arrange widgets, layouts, devices"],["No hardware?","Any iPad works as a display"],["Status","Running"]]},
+  {t:"Widgets",s:"AI usage, calendar, weather, documents",img:"img/showcase-document.png",rows:[["AI usage","Claude, Grok, OpenRouter"],["Spend by model","OpenRouter, with trends"],["Calendar","Many calendars, one timeline"],["Weather","Now, high/low, 24h rain"],["Docs","Open items from a Doc or Sheet"]]}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const html=sections.map((x,i)=>`<details${i===0?"":""}><summary>${esc(x.t)}<small>${esc(x.s)}</small></summary><div class="body"><ul>${x.rows.map(r=>`<li><b>${esc(r[0])}</b><span>${esc(r[1])}</span></li>`).join("")}</ul>${x.img.endsWith(".png")?`<img src="${x.img}" alt="">`:""}</div></details>`).join("");
+document.querySelectorAll("[data-acc]").forEach(e=>e.innerHTML=html);
+
+const screens=[["Desk","img/showcase-desk.png"],["AI usage","img/ai-usage-full.png"],["Calendar","img/calendar-busy.png"],["Weather","img/weather-rainy.png"],["Docs","img/showcase-document.png"]];
+const dots=document.getElementById("dots"),cimg=document.getElementById("cimg"),flash=document.getElementById("flash");
+let cur=0,timer;
+const show=i=>{cur=i;flash.classList.remove("go");void flash.offsetWidth;flash.classList.add("go");setTimeout(()=>cimg.src=screens[i][1],160);[...dots.children].forEach((b,j)=>b.classList.toggle("on",j===i))};
+dots.innerHTML=screens.map((s,i)=>`<button${i===0?' class="on"':""}>${s[0]}</button>`).join("");
+[...dots.children].forEach((b,i)=>b.addEventListener("click",()=>{clearInterval(timer);show(i)}));
+timer=setInterval(()=>show((cur+1)%screens.length),4000);
+
+const variants=[["A","Poster"],["B","Broadsheet"],["C","Object"]];
+const lbl=document.getElementById("lbl");
+const pick=k=>{const i=Math.max(0,variants.findIndex(v=>v[0].toLowerCase()===k));variants.forEach((v,j)=>document.getElementById(v[0]).classList.toggle("on",j===i));lbl.textContent=`${variants[i][0]} · ${variants[i][1]}`;return i};
+let vi=pick(location.hash.slice(1));
+const go=d=>{vi=(vi+d+variants.length)%variants.length;location.hash=variants[vi][0].toLowerCase();scrollTo(0,0)};
+addEventListener("hashchange",()=>{vi=pick(location.hash.slice(1))});
+document.getElementById("prev").addEventListener("click",()=>go(-1));
+document.getElementById("next").addEventListener("click",()=>go(1));
+addEventListener("keydown",e=>{if(e.target.closest("input,textarea,[contenteditable]"))return;if(e.key==="ArrowLeft")go(-1);if(e.key==="ArrowRight")go(1)});
+}
+</script>
+</body>
+</html>
