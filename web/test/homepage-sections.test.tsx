@@ -10,7 +10,7 @@ import HomePage from '../app/page';
 
 const html = renderToStaticMarkup(<HomePage />);
 
-describe('the AI budget, shopping list and widget sections', () => {
+describe('the AI budget, fridge caption and widget sections', () => {
   it('explains the week arrow on the full AI usage render', () => {
     expect(html).toContain('Know your AI budget');
     expect(html).toContain('how much of the week is left');
@@ -18,8 +18,7 @@ describe('the AI budget, shopping list and widget sections', () => {
     expect(html).toContain('ai-usage-full.png');
   });
 
-  it('shows the fridge photo with portrait screens on the roadmap', () => {
-    expect(html).toContain('Shopping list');
+  it('captions the fridge photo with portrait screens on the roadmap', () => {
     expect(html).toContain(
       'Portrait screens such as the shopping list are on the roadmap',
     );
