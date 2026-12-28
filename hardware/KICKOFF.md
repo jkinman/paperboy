@@ -57,3 +57,8 @@ _Dated notes from the kickoff sessions go here: what was decided, and what's sti
 - Charge current is only ~100 mA (~30 h from empty for 3000 mAh), so charge at the desk/overnight; battery life target is weeks at 60 s polling via firmware deep sleep.
 - Updated [SPEC.md](SPEC.md), [bom.md](bom.md), [wiring.md](wiring.md), [datasheets/README.md](datasheets/README.md), [README.md](../README.md) and [`../cad/SPEC.md`](../cad/SPEC.md) (battery bay, switch/USB-C access, swappable cell).
 - Still open: measure the owned 18650s (chemistry/protection/length) to choose holders; verify J3 polarity and charge current on the real board; measure real battery life once deep sleep exists.
+
+### 2026-12-21: flat battery
+- Swapped the 18650 for a flat 2500 mAh LiPo pouch so the housing can have a flat front with flush glass. Recorded in [ADR 0014](../docs/adr/0014-flat-pouch-battery.md).
+- About $25 more for two units; no holders or pigtails to buy. Not swappable by hand.
+- Still open: the plug's polarity against J3, and where the pouch's leads exit.

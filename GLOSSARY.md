@@ -5,8 +5,20 @@ A desk e-ink display that shows server-rendered information (calendar, AI usage,
 ## Hardware and delivery
 
 **Device**:
-One physical paperboy unit: an EE05 board and its e-ink panel.
+One paperboy unit: either physical hardware (an EE05 board and its e-ink panel) or an emulator (a browser Device).
 _Avoid_: display, screen, client
+
+**Browser display**:
+A full-screen browser view of one existing Device, opened from its row on the Devices page; it mirrors what the Device shows and drives its Next and Mode keys. In the code a browser display's client is a **view** (`createBrowserView`, `/api/v1/view/*`).
+_Avoid_: iPad app, kiosk mode
+
+**View link**:
+A revocable per-Device credential the signed-in owner mints to open one Device in a browser. It travels in the URL fragment, so it survives Add to Home Screen and outlasts the dashboard session.
+_Avoid_: share link, guest link, password
+
+**Emulator**:
+A Device that runs in a dashboard browser tab for development and testing.
+_Avoid_: simulator, fake device
 
 **Frame**:
 The finished bitmap the server produces for one device, ready to put on the panel as-is.
@@ -25,7 +37,7 @@ One run of the firmware from deep sleep back to deep sleep: connect, poll, draw 
 _Avoid_: boot, cycle, tick
 
 **Interactive window**:
-The ~20 s after a key press during which the device stays on Wi‑Fi waiting for more presses, so clicking through a rotation is quick. Each press restarts it.
+The ~20 s after a key press during which the device stays on Wi‑Fi waiting for more presses, so clicking through a device's layouts is quick. Each press restarts it.
 _Avoid_: awake mode, session
 
 **System screen**:
@@ -51,20 +63,20 @@ _Avoid_: track, ring, branch
 ## Content
 
 **Layout**:
-An arrangement of widgets that fills the 800×480 panel. The device's button moves between layouts.
-_Avoid_: page, screen, template
-
-**Rotation**:
-A device's ordered list of layouts. The next-layout button steps through it and wraps around at the end.
-_Avoid_: playlist, carousel, pages
+An arrangement of widgets that fills the 800×480 panel. A device has an ordered list of layouts; the device's next button steps through them in order and wraps around at the end.
+_Avoid_: page, screen, template, rotation
 
 **Cycling**:
-The state in which a device moves through its rotation on a timer.
+The state in which a device moves through its ordered layouts on a timer.
 _Avoid_: auto mode, slideshow
 
 **Pinned**:
 The state in which a device stays on one layout until the button is pressed.
 _Avoid_: static mode, locked, paused
+
+**Quiet hours**:
+One nightly range on Settings (on/off, start and end, in the Settings timezone). During it the device keeps its last frame and the server tells it to sleep until the range ends. Buttons still work, and the device's layout and mode are untouched.
+_Avoid_: night mode, do not disturb, sleep schedule
 
 **Widget**:
 One block on a layout that presents data from one or more sources, e.g. the calendar or the usage bars.
@@ -95,6 +107,10 @@ _Avoid_: cap, limit
 **Gauge**:
 How much of an allowance or balance is left, always shown as remaining, never as used.
 _Avoid_: meter, usage bar, quota bar
+
+**Week marker**:
+The arrow on a weekly gauge that shows how much of the week is left before the reset, on the same scale as the gauge.
+_Avoid_: pace line, time bar
 
 **Burn rate**:
 How fast a gauge is falling, worked out from recent readings.

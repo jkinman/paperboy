@@ -1,10 +1,10 @@
 # Firmware spec (v1)
 
-Status: **v1 agreed** in the firmware kickoff, 2026-12-18 (decision log in [KICKOFF.md](KICKOFF.md)). Target: Seeed EE05 (XIAO ESP32-S3 Plus built in, 8 MB OPI PSRAM, 16 MB flash) plus the Seeed 7.5" UC8179 panel, powered by one 18650 ([ADR 0008](../docs/adr/0008-battery-power.md)). Builds against [`../protocol/SPEC.md`](../protocol/SPEC.md) and its fixtures. Terms are as defined in [`../GLOSSARY.md`](../GLOSSARY.md). Facts behind these choices: [research](../research/2026-12-18-firmware-facts.md).
+Status: **v1 agreed** in the firmware kickoff, 2026-12-18 (decision log in [KICKOFF.md](KICKOFF.md)). Target: Seeed EE05 (XIAO ESP32-S3 Plus built in, 8 MB OPI PSRAM, 16 MB flash) plus the Seeed 7.5" UC8179 panel, powered by a flat 2500 mAh LiPo pouch ([ADR 0014](../docs/adr/0014-flat-pouch-battery.md)). Builds against [`../protocol/SPEC.md`](../protocol/SPEC.md) and its fixtures. Terms are as defined in [`../GLOSSARY.md`](../GLOSSARY.md). Facts behind these choices: [research](../research/2026-12-18-firmware-facts.md).
 
 ## Goals
 - A thin client: Wi‑Fi in, bitmap out. All layout lives on the server.
-- Weeks on one 18650 at 60 s polling: every poll is a **wake** from deep sleep ([ADR 0009](../docs/adr/0009-firmware-wake-run-sleep-on-esp-idf.md)).
+- Weeks on one charge at 60 s polling: every poll is a **wake** from deep sleep ([ADR 0009](../docs/adr/0009-firmware-wake-run-sleep-on-esp-idf.md)).
 - Runs unattended for months: recovers by itself from Wi‑Fi loss, server downtime and bad updates.
 - Written from scratch. GxEPD2, Seeed_GFX and cale-idf are reference material for UC8179 init sequences and waveforms only.
 
