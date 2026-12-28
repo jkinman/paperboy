@@ -14,7 +14,8 @@ describe('Homepage', () => {
   it('renders the headline and the five build sections', () => {
     const html = renderToStaticMarkup(<HomePage />);
 
-    expect(html).toContain('A calm screen for your desk.');
+    expect(html).toContain('Track your agent usage across all your accounts.');
+    expect(html).toContain('Or anything else you want.');
     for (const title of SECTIONS) {
       expect(html).toContain(`>${title}</span>`);
     }
