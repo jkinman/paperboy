@@ -14,10 +14,9 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "baseUrl": ".",
     "paths": {
-      "protocol": ["protocol/src/index.ts"],
-      "protocol/*": ["protocol/src/*"],
+      "protocol": ["./protocol/src/index.ts"],
+      "protocol/*": ["./protocol/src/*"],
       "@/*": ["./web/src/*"]
     }
   },
