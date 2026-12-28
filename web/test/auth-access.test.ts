@@ -15,6 +15,15 @@ async function signInVerdict(
   return signIn({ profile });
 }
 
+async function redirectVerdict(baseUrl: string, url: string): Promise<string> {
+  const config = createAuthConfig({});
+  const redirect = config.callbacks?.redirect as unknown as (args: {
+    url: string;
+    baseUrl: string;
+  }) => string | Promise<string>;
+  return redirect({ url, baseUrl });
+}
+
 describe('the owner allow-list', () => {
   it('reads a comma-separated list of logins from the environment', () => {
     expect(ownerLogins({ OWNER_GITHUB_LOGIN: 'jkinman' })).toEqual(['jkinman']);
@@ -53,8 +62,10 @@ describe('the owner allow-list', () => {
 });
 
 describe('the dashboard gate', () => {
-  it('guards the dashboard and the emulator', () => {
-    expect(isProtectedPath('/')).toBe(true);
+  it('leaves the public homepage open and guards the dashboard', () => {
+    expect(isProtectedPath('/')).toBe(false);
+    expect(isProtectedPath('/dashboard')).toBe(true);
+    expect(isProtectedPath('/dashboard/anything')).toBe(true);
     expect(isProtectedPath('/devices')).toBe(true);
     expect(isProtectedPath('/devices/anything')).toBe(true);
     expect(isProtectedPath('/layouts')).toBe(true);
@@ -81,5 +92,34 @@ describe('the dashboard gate', () => {
     expect(isProtectedPath('/favicon.ico')).toBe(false);
     expect(isProtectedPath('/site.webmanifest')).toBe(false);
     expect(isProtectedPath('/apple-touch-icon.png')).toBe(false);
+  });
+});
+
+describe('where sign-in lands', () => {
+  const baseUrl = 'https://paperboy.example';
+
+  it('lands on the dashboard when there is no callbackUrl', async () => {
+    expect(await redirectVerdict(baseUrl, baseUrl)).toBe(
+      `${baseUrl}/dashboard`,
+    );
+    expect(await redirectVerdict(baseUrl, '/')).toBe(`${baseUrl}/dashboard`);
+    expect(await redirectVerdict(baseUrl, `${baseUrl}/`)).toBe(
+      `${baseUrl}/dashboard`,
+    );
+  });
+
+  it('honours a callbackUrl on this site', async () => {
+    expect(await redirectVerdict(baseUrl, '/devices')).toBe(
+      `${baseUrl}/devices`,
+    );
+    expect(await redirectVerdict(baseUrl, `${baseUrl}/layouts/1`)).toBe(
+      `${baseUrl}/layouts/1`,
+    );
+  });
+
+  it('refuses a callbackUrl on another site', async () => {
+    expect(await redirectVerdict(baseUrl, 'https://evil.example/steal')).toBe(
+      baseUrl,
+    );
   });
 });

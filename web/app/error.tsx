@@ -24,7 +24,7 @@ export default function ErrorPage({
         <Button type="button" onClick={reset}>
           Try again
         </Button>
-        <Button type="button" variant="outline" onClick={() => window.location.assign('/')}>
+        <Button type="button" variant="outline" onClick={() => window.location.assign('/dashboard')}>
           Go to the dashboard
         </Button>
       </div>

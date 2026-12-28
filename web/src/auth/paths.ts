@@ -1,6 +1,7 @@
 const PUBLIC_PREFIXES = ['/api/', '/_next/', '/display/'] as const;
 
 const PUBLIC_PATHS = [
+  '/',
   '/api',
   '/favicon.ico',
   '/robots.txt',

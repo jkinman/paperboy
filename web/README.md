@@ -79,12 +79,12 @@ applies the migrations. The variables it reads are:
 
 ## Dashboard and sign-in
 
-The dashboard (`/`) and the emulator (`/emulator`) are behind GitHub sign-in
-(Auth.js), restricted to the account named in **`OWNER_GITHUB_LOGIN`** — a
-comma-separated list, matched case-insensitively. Any other GitHub account is
+The dashboard (`/dashboard`) and the emulator (`/emulator`) are behind GitHub
+sign-in (Auth.js), restricted to the account named in **`OWNER_GITHUB_LOGIN`** —
+a comma-separated list, matched case-insensitively. Any other GitHub account is
 refused, and any dashboard request without a session is redirected to
-`/api/auth/signin`. `AUTH_SECRET`, `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET`
-come from the OAuth wizard above.
+`/api/auth/signin`. The root (`/`) is public. `AUTH_SECRET`, `AUTH_GITHUB_ID` and
+`AUTH_GITHUB_SECRET` come from the OAuth wizard above.
 
 The Devices page (`/devices`) lists paired devices and pairs a new one: the
 owner types the code the device shows, which claims it; the device then appears

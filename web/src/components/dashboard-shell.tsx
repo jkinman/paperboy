@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { signOutAction } from '@/auth/actions';
 
 const NAV = [
-  { href: '/', label: 'Overview' },
+  { href: '/dashboard', label: 'Overview' },
   { href: '/devices', label: 'Devices' },
   { href: '/layouts', label: 'Layouts' },
   { href: '/sources', label: 'Sources' },
@@ -25,7 +25,7 @@ export function DashboardShell({
       <header className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:gap-4">
           <Link
-            href="/"
+            href="/dashboard"
             className="flex items-center gap-2 text-lg font-semibold tracking-tight"
           >
             <img
