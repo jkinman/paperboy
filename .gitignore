@@ -9,10 +9,14 @@
 .env.*
 !.env.example
 secrets/
-firmware/include/secrets.h
 
-# PlatformIO
-firmware/.pio/
+# ESP-IDF — local config and build output (firmware/README.md)
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/sdkconfig.dev
+firmware/build/
+firmware/managed_components/
+firmware/dependencies.lock
 
 # Node / Python
 node_modules/

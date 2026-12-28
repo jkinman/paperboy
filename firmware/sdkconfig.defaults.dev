@@ -1,0 +1,7 @@
+# dev variant (firmware/SPEC.md, Toolchain): local development, louder logs.
+#
+# The server URL itself is machine-specific (a tunnel, e.g. cloudflared or
+# ngrok) and lives in the uncommitted sdkconfig.dev. Copy sdkconfig.dev.example
+# to sdkconfig.dev and point it at your dev server; never commit it.
+CONFIG_LOG_DEFAULT_LEVEL_DEBUG=y
+# CONFIG_LOG_DEFAULT_LEVEL_WARN is not set

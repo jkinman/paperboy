@@ -1,0 +1,6 @@
+# prod variant (firmware/SPEC.md, Toolchain): the deployed server. Built by CI.
+#
+# The deployment domain is deployment config and is deliberately not kept in the
+# repo (web/SPEC.md), so this is a placeholder. The release pipeline overrides
+# CONFIG_PAPERBOY_SERVER_URL with the real base URL.
+CONFIG_PAPERBOY_SERVER_URL="https://paperboy.example.com/api/v1"

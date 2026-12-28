@@ -1,0 +1,27 @@
+# Defaults shared by every build variant (firmware/SPEC.md, Toolchain).
+
+# Console on USB-Serial-JTAG: GPIO43/44 are the panel's UART0 (firmware/SPEC.md,
+# Pins).
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# CONFIG_ESP_CONSOLE_UART_DEFAULT is not set
+
+# XIAO ESP32-S3 Plus: 16 MB flash, 8 MB octal (OPI) PSRAM.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+# PSRAM is a working buffer only; the memtest costs ~2 s per wake
+# (firmware/SPEC.md, Memory).
+# CONFIG_SPIRAM_MEMTEST is not set
+
+# The frame store and system-screen assets live in their own partitions
+# (ADR 0010); sdkconfig cannot guess their sizes.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Fast wake: skip app validation and keep boot logs short (ADR 0009).
+CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+# CONFIG_BOOTLOADER_LOG_LEVEL_INFO is not set
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+# CONFIG_LOG_DEFAULT_LEVEL_INFO is not set
