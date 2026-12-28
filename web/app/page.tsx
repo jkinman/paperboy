@@ -177,7 +177,7 @@ export default function HomePage() {
           </a>
         </nav>
         <h1
-          className={`${headingFont.className} absolute left-[clamp(16px,4vw,48px)] top-[clamp(96px,26vw,150px)] z-10 m-0 max-w-[11ch] text-[clamp(40px,7vw,96px)] font-bold leading-[0.98] tracking-[-0.03em] text-white sm:top-auto sm:bottom-[clamp(24px,6vw,64px)]`}
+          className={`${headingFont.className} absolute left-[clamp(16px,4vw,48px)] top-[clamp(96px,26vw,150px)] z-10 m-0 max-w-[11ch] text-[clamp(40px,6vw,80px)] font-bold leading-[0.98] tracking-[-0.03em] text-white sm:top-auto sm:bottom-[clamp(20px,3vw,40px)]`}
         >
           A calm screen for your desk.
         </h1>
