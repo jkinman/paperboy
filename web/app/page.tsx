@@ -2,6 +2,10 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Hanken_Grotesk, Inter_Tight } from 'next/font/google';
 
+import { AiBudget } from '@/components/home/ai-budget';
+import { MakeItYours } from '@/components/home/make-it-yours';
+import { ShoppingList } from '@/components/home/shopping-list';
+
 export const dynamic = 'force-static';
 
 const bodyFont = Hanken_Grotesk({
@@ -237,6 +241,10 @@ export default function HomePage() {
             />
           </figure>
         </section>
+
+        <AiBudget headingClassName={headingFont.className} />
+        <ShoppingList headingClassName={headingFont.className} />
+        <MakeItYours headingClassName={headingFont.className} />
 
         <h2
           className={`${headingFont.className} mt-[120px] mb-8 text-[clamp(32px,4vw,48px)] font-bold leading-[1.05] tracking-[-0.02em]`}
