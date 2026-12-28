@@ -4,6 +4,7 @@ import { Hanken_Grotesk, Inter_Tight } from 'next/font/google';
 
 import { AiBudget } from '@/components/home/ai-budget';
 import { MakeItYours } from '@/components/home/make-it-yours';
+import { PartsList } from '@/components/home/parts-list';
 import { GetStarted } from './get-started';
 
 export const dynamic = 'force-static';
@@ -250,6 +251,7 @@ export default function HomePage() {
           </figure>
         </section>
 
+        <PartsList headingClassName={headingFont.className} />
         <AiBudget headingClassName={headingFont.className} />
         <MakeItYours headingClassName={headingFont.className} />
 
