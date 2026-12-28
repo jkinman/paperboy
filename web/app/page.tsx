@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Hanken_Grotesk, Inter_Tight } from 'next/font/google';
 
+import { AiBudget } from '@/components/home/ai-budget';
+import { MakeItYours } from '@/components/home/make-it-yours';
 import { GetStarted } from './get-started';
 
 export const dynamic = 'force-static';
@@ -222,6 +224,9 @@ export default function HomePage() {
               sizes="(min-width: 768px) 40vw, 100vw"
               className="h-full w-full object-cover"
             />
+            <figcaption className="absolute inset-x-3 bottom-3 rounded-xl bg-white/85 px-4 py-3 text-sm leading-snug text-[#121212] backdrop-blur">
+              Magnets in the back hold it to a fridge. Portrait screens such as the shopping list are on the roadmap.
+            </figcaption>
           </figure>
           <figure className="m-0 overflow-hidden rounded-2xl bg-[#f3f3ef] p-[clamp(20px,4vw,56px)]">
             <Image
@@ -244,6 +249,9 @@ export default function HomePage() {
             />
           </figure>
         </section>
+
+        <AiBudget headingClassName={headingFont.className} />
+        <MakeItYours headingClassName={headingFont.className} />
 
         <h2
           className={`${headingFont.className} mt-[120px] mb-8 text-[clamp(32px,4vw,48px)] font-bold leading-[1.05] tracking-[-0.02em]`}
