@@ -118,6 +118,8 @@ pnpm test        # every package
 pnpm typecheck
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the house rules and the branch and pull request flow.
+
 Screens are pinned by golden frames in [`web/test/golden-frames/`](web/test/golden-frames/); regenerate them on purpose with `pnpm update-goldens`.
 
 | Folder | What's in it |
