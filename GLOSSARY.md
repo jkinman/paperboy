@@ -36,6 +36,10 @@ _Avoid_: registration, setup, onboarding
 One run of the firmware from deep sleep back to deep sleep: connect, poll, draw if changed, report if due, sleep. Every poll is a wake.
 _Avoid_: boot, cycle, tick
 
+**Poll interval**:
+How long the server tells a device to sleep before its next wake. It is short when the device's frame could change soon and longer when nothing can.
+_Avoid_: TTL, sleep time, refresh rate
+
 **Interactive window**:
 The ~20 s after a key press during which the device stays on Wi‑Fi waiting for more presses, so clicking through a device's layouts is quick. Each press restarts it.
 _Avoid_: awake mode, session
